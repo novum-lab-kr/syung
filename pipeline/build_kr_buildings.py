@@ -2,11 +2,12 @@
 """국토부 GIS건물통합정보(V-World dsId=18) 시도 zip 들 → 건물 벡터 타일 한 파일(MBTiles).
 
     python3 pipeline/build_kr_buildings.py [--out build/kr-buildings.mbtiles] <시도 zip>…
-    예) python3 pipeline/build_kr_buildings.py ~/Downloads/kr-buildings/AL_D010_11_20261209.zip AL_D010_28_….zip AL_D010_41_….zip
+    예) python3 pipeline/build_kr_buildings.py ~/Downloads/kr-buildings/AL_D010_{11,28,41,51,44}_20261209.zip
+    운영 파일은 다섯 시도(서울 11 · 인천 28 · 경기 41 · 강원 51 · 충남 44)다 — 하나라도 빼고 지어 바꿔 끼우면 그 시도 건물이 지도에서 사라진다.
 
 - 출처: V-World 「GIS건물통합정보」 https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?svcCde=NA&dsId=18
   (CC BY — 영리 · 변경 가능 · 출처 표시). 받기는 V-World 로그인이 있어야 해서 이 스크립트는 받지 않는다 — 화면에서 받은 시도 zip 경로를 넘긴다.
-  시도 단위 파일뿐이다(서울 11 · 인천 28 · 경기 41). 월간 「전체데이터」를 받아 다시 돌린다.
+  시도 단위 파일뿐이다(서울 11 · 인천 28 · 경기 41 · 강원 51 · 충남 44). 월간 「전체데이터」를 받아 다시 돌린다.
 - zip 안은 shp 한 벌(AL_D010_<시도>_<기준일>.shp · .dbf · .shx · .prj — .cpg 없음 · 글자 CP949 · EPSG:5186).
   큰 시도는 100만 건씩 조각(경기: …(2).shp · …(3).shp 더)이라 zip 안 shp 를 모두 읽는다. 고유번호(A1)와 도형이 다 같은 줄(원본 중복)은 한 번만 싣는다.
   칸 뜻은 V-World 「컬럼 정의서」(국가중점데이터_컬럼정의서_배포용.xlsx · AL_D010): A24 건물명 · A26 지상층_수 · A16 높이(m).
@@ -21,6 +22,8 @@
            · web/map/building_use.mts, 모르는 코드는 용도 없음으로 본다)
 - 뺄 건물(EXCLUDE): 원본에 건물이 아닌 땅 윤곽이 건물로 든 것 — 고유번호(A1)로 뺀다. 이유 · 확인한 날을 같이 적는다.
   달마다 다시 받을 때 고유번호가 원본에서 사라지면 끝에 알린다(목록을 다시 볼 때).
+- 재건축 · 재개발로 사라진 옛 건물(REBUILT): 원본에 새 동 없이 옛 건물만 남아 OSM 새 동을 가리는 단지 — 고유번호가 많아
+  pipeline/kr_buildings_rebuilt.txt 에 단지별로 둔다(고른 법 · 확인한 날은 그 파일 머리).
 - 줌 13~14. 웹 도시 엔진이 바탕 타일을 z14 까지만 읽는다(web/city/buildings.mts). z14 는 건물을 하나도 버리지 않고 모양도 그대로,
   z13 은 타일이 Z13_BYTES(gzip)를 넘으면 작은 건물부터 덜어 낸다 — 두 번 지어 tile-join 으로 합친다.
 - 도구: ogr2ogr(GDAL — PATH 에 없으면 OGR2OGR=<경로>) · tippecanoe · tile-join(tippecanoe 2.x 에 같이 온다 — brew install tippecanoe).
@@ -29,7 +32,7 @@
   /api/buildings/{z}/{x}/{y}.pbf 로 낸다(server/routes/buildings.py). 옆 이름으로 올린 뒤 mv 로 바꿔 끼우면 서버가 다음 요청부터 새 파일을 연다(재시작 없음):
       scp build/kr-buildings.mbtiles <서버>:/var/lib/subway-live/kr-buildings.mbtiles.new
       ssh <서버> 'mv /var/lib/subway-live/kr-buildings.mbtiles.new /var/lib/subway-live/kr-buildings.mbtiles'
-- 월간 갱신: V-World 에 로그인해 서울 · 인천 · 경기 「전체데이터」 zip 을 새 기준일로 받는다 → 셋을 이 스크립트에 넘겨 다시 짓는다 → 위처럼 바꿔 끼운다.
+- 월간 갱신: V-World 에 로그인해 서울 · 인천 · 경기 · 강원 · 충남 「전체데이터」 zip 을 새 기준일로 받는다 → 다섯을 이 스크립트에 넘겨 다시 짓는다 → 위처럼 바꿔 끼운다.
 - 출처 표시(CC BY — 지도에 꼭): 「국토교통부 GIS건물통합정보(V-World)」 — 타일 metadata attribution 에도 넣는다(ATTRIBUTION).
 """
 
@@ -76,6 +79,15 @@ EXCLUDE: dict[str, str] = {
                                     " 안쪽 건물 11채(2018년 공장 등)가 원본에 따로 있다",
     "1973182355884418894600000000": "부천 소사구 소사본동 공장 — 약 1.1만 m² 옛 공장 자리가 지금은 아파트 공사장이다",
 }
+
+
+def read_rebuilt(path: Path) -> frozenset[str]:
+    """사라진 옛 건물 목록 파일 → 고유번호 묶음(# 줄 · 빈 줄은 설명)."""
+    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return frozenset(line for line in lines if line and not line.startswith("#"))
+
+
+REBUILT = read_rebuilt(Path(__file__).with_name("kr_buildings_rebuilt.txt"))
 GDAL_FALLBACK = "/Applications/Postgres.app/Contents/Versions/latest/bin/ogr2ogr"   # 맥 Postgres.app 에 딸린 GDAL
 
 
@@ -116,7 +128,7 @@ def clean(props: dict[str, Any]) -> dict[str, Any]:
 
 def feed(ogr2ogr: str, path: Path, sink: IO[str], seen: set[str], dropped: set[str]) -> tuple[int, int]:
     """시도 zip 하나(조각 모두)를 WGS84 GeoJSON 줄로 바꿔 sink 에 쓴다. (쓴 건물 수, 이미 본 고유번호라 건너뛴 수).
-    EXCLUDE 에 든 고유번호를 만나면 싣지 않고 dropped 에 넣는다."""
+    EXCLUDE · REBUILT 에 든 고유번호를 만나면 싣지 않고 dropped 에 넣는다."""
     written = skipped = 0
     for shp in shps_in(path):
         count, again = feed_shp(ogr2ogr, path, shp, sink, seen, dropped)
@@ -143,7 +155,7 @@ def feed_shp(ogr2ogr: str, path: Path, shp: str, sink: IO[str], seen: set[str],
                 continue
             props = feature.get("properties") or {}
             uid = props.get("uid") or ""
-            if uid in EXCLUDE:
+            if uid in EXCLUDE or uid in REBUILT:
                 if dropped is not None:
                     dropped.add(uid)
                 continue
@@ -192,7 +204,9 @@ def main() -> None:
                 count, skipped = feed(ogr2ogr, path, sink, seen, dropped)
                 total += count
                 print(f"{path.name}: 건물 {count:,} · 겹쳐 건너뜀 {skipped:,}", file=sys.stderr, flush=True)
-        print(f"뺄 건물: 목록 {len(EXCLUDE)} · 뺌 {len(dropped)}", file=sys.stderr, flush=True)
+        print(f"뺄 건물: 목록 {len(EXCLUDE)} · 뺌 {len(dropped & set(EXCLUDE))}", file=sys.stderr, flush=True)
+        print(f"재건축된 자리의 옛 건물: 목록 {len(REBUILT)} · 뺌 {len(dropped & REBUILT)}(나머지는 원본에서 사라짐)",
+              file=sys.stderr, flush=True)
         for uid in sorted(set(EXCLUDE) - dropped):
             print(f"  원본에 없음(목록 다시 보기): {uid} {EXCLUDE[uid]}", file=sys.stderr, flush=True)
         common = [tippecanoe, "-l", LAYER, "-P", "--no-tile-stats", "--quiet", str(features)]
