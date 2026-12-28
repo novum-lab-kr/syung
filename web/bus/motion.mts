@@ -9,8 +9,10 @@ export interface BusPath { points:LngLatPt[]; xy:XY[]; distances:Float64Array; t
 export interface BusPoint { coordinate:LngLatPt; heading:number; distance:number }
 export interface BusPass { distance:number; error:number }
 export interface BusSnap extends BusPass { score:number; segment:number; heading:number }
+// leave: 멀리 바로잡은 움직임이면 방금까지 그리던 자리(m) — 그 자리에서 흐려지고 새 자리에서 나타난다(busFade)
 // 화면의 움직임: from → to(m)를 startedAt 부터 duration ms 동안
-export interface BusMotion { from:number; to:number; startedAt:number; duration:number }
+// track: 시각마다 있을 자리(startedAt 부터 ms · m, 앞으로만) — 있으면 from → to 를 고르게 잇지 않고 이것을 따라간다(followBusPace)
+export interface BusMotion { from:number; to:number; startedAt:number; duration:number; track?:readonly { t:number; d:number }[]; leave?:number }
 const clamp = (n:number, lo:number, hi:number) => Math.max(lo, Math.min(hi, n));
 export const validCoordinate = (p:unknown):p is LngLatPt => Array.isArray(p) && p.length >= 2 &&
   Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 85;
@@ -101,6 +103,13 @@ export function snapBusToPath(path:BusPath | null | undefined, coordinate:unknow
 
 export function busMotionDistance(motion:BusMotion | null | undefined, now:number) {
   if (!motion) return 0;
+  if (motion.track) {
+    const at = now - motion.startedAt, k = motion.track.findIndex(p => p.t > at);
+    if (k < 0) return motion.to;
+    if (!k) return motion.from;
+    const a = motion.track[k - 1]!, b = motion.track[k]!;
+    return a.d + (b.d - a.d) * (at - a.t) / (b.t - a.t);
+  }
   const t = motion.duration > 0 ? clamp((now - motion.startedAt) / motion.duration, 0, 1) : 1;
   // Linear in travelled distance: bends stay on the route and stale feeds never extrapolate.
   return motion.from + (motion.to - motion.from) * t;
@@ -148,10 +157,40 @@ export function busPaceLead(pace:unknown, bin:number, distance:number, observed:
   return Math.min(pos, distance + cap);
 }
 
+// 배운 빠르기를 따라가는 움직임: 화면이 어느 순간에도 '그 시각에 있을 자리'(lead(지금부터 ms))를 그린다.
+// 다음 응답까지 고르게 가면 어긋난 만큼을 그동안 내내 안고 가고, 새 자리가 늦으면(노선 8개 70~90초) 먼저 닿아 섰다 — 실제보다 중앙 113 m 뒤(2026-12-28).
+// 그려 온 자리와 다르면 초속 10 m 로 좁힌다: 뒤였으면 조금 빨리, 앞이었으면 뒤로 가지 않고 서서 기다린다. 350 m 넘게 다르면 바로 옮긴다.
+export function followBusPace(previous:BusMotion | null | undefined, now:number, lead:(ahead:number) => number | null, until:number):BusMotion | null {
+  const first = lead(0);
+  if (first == null) return null;
+  const shown = previous ? busMotionDistance(previous, now) : first, gap = Math.abs(shown - first) > 350 ? 0 : shown - first;
+  const track = [{t: 0, d: first + gap}];
+  for (let t = 2000; t <= until; t += 2000) {
+    const rest = Math.sign(gap) * Math.max(0, Math.abs(gap) - t / 100);
+    track.push({t, d: Math.max(track.at(-1)!.d, (lead(t) ?? first) + rest)});
+  }
+  const last = track.at(-1)!;
+  return {from: track[0]!.d, to: last.d, startedAt: now, duration: last.t, track};
+}
+
+// 새 자리로 크게 바로잡을 때(뒤로 가거나 350 m 넘게 앞 등 — 한 순간에 옮겨지는 것): 길 위를 휙 지나가거나 뒤로 달리는 것처럼 보이지 않게
+// 옛 자리에서 0.3초 흐려진 뒤 새 자리에서 0.4초에 걸쳐 나타난다. 그릴 자리와 불투명도(0~1)를 준다
+const FADE_OUT_MS = 300, FADE_IN_MS = 400, JUMP_M = 30;
+export function withBusFade(motion:BusMotion, previous:BusMotion | null | undefined, now:number):BusMotion {
+  if (!previous || motion === previous) return motion;
+  const shown = busFade(previous, now).distance;
+  return Math.abs(busMotionDistance(motion, now) - shown) > JUMP_M ? {...motion, leave: shown} : motion;
+}
+export function busFade(motion:BusMotion, now:number):{ distance:number; alpha:number; fading:boolean } {
+  const distance = busMotionDistance(motion, now), age = now - motion.startedAt;
+  if (motion.leave == null || age >= FADE_OUT_MS + FADE_IN_MS) return {distance, alpha: 1, fading: false};
+  return age < FADE_OUT_MS ? {distance: motion.leave, alpha: 1 - clamp(age / FADE_OUT_MS, 0, 1), fading: true} : {distance, alpha: (age - FADE_OUT_MS) / FADE_IN_MS, fading: true};
+}
+
 // 새 관측이 없는 응답(그 차의 원자료가 안 바뀜 · 서버가 이번엔 못 받음): 가던 길은 이미 아는 목표까지만, 다음 새 응답 때 닿게 늦춘다.
 // 당기지는 않고(일찍 닿아 서지 않게) 이미 닿았으면 그대로 — 목표 너머로 지어내지 않는다.
 export function retimeBusMotion<T extends BusMotion | null | undefined>(motion:T, now:number, interval:number):T | BusMotion {
-  if (!motion || motion.duration <= 0) return motion;
+  if (!motion || motion.track || motion.duration <= 0) return motion;   // track 은 자료가 낡을 때까지의 자리를 이미 안다 — 끝 자리만 남기지 않는다
   const left = motion.startedAt + motion.duration - now;
   if (left <= 0 || left >= interval) return motion;
   return {from: busMotionDistance(motion, now), to: motion.to, startedAt: now, duration: clamp(interval, 1000, 90000)};

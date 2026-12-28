@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, nextBusMotion, retimeBusMotion, busLeadDistance, busPaceLead, busKstHour, busMotionDistance} from '../web/bus/motion.mts';
+import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, nextBusMotion, retimeBusMotion, busLeadDistance, busPaceLead, busKstHour, busMotionDistance, followBusPace, withBusFade, busFade} from '../web/bus/motion.mts';
 
 const corner = buildBusPath([[127, 37.5], [127.001, 37.5], [127.001, 37.501]]);
 
@@ -104,4 +104,32 @@ test('learned pace: the bus goes on by the time each 50 m piece took, slower whe
   assert.equal(busPaceLead(Array(100).fill(200), 50, 0, 0, 200000), 450, 'at most 90 s ahead');
   assert.equal(busPaceLead(undefined, 50, 0, 0, 5000), null, 'unknown hour → caller falls back');
   assert.equal(busKstHour(Date.UTC(2026, 9, 13, 23, 30)), 8, 'hours are Korean');
+});
+
+test('following a pace draws where the bus should be now, and closes a small error without running backwards (2026-12-28)', () => {
+  const lead = ahead => 1000 + ahead / 100;   // 10 m/s
+  const first = followBusPace(null, 0, lead, 60000);
+  assert.equal(busMotionDistance(first, 0), 1000);
+  assert.ok(Math.abs(busMotionDistance(first, 30000) - 1300) < 1e-6);
+  assert.ok(Math.abs(busMotionDistance(first, 200000) - 1600) < 1e-6, 'it stops at the end of its track');
+  const at = (d, now) => ({from: d, to: d, startedAt: now, duration: 0});
+  const behind = followBusPace(at(900, 0), 0, lead, 60000), front = followBusPace(at(1200, 0), 0, lead, 60000);
+  assert.equal(busMotionDistance(behind, 0), 900, 'no jump for a small error');
+  assert.ok(Math.abs(busMotionDistance(behind, 12000) - 1120) < 1e-6, '100 m closed in about 10 s');
+  let last = 0;
+  for (let t = 0; t <= 60000; t += 500) { const d = busMotionDistance(front, t); assert.ok(d >= last, 'never backwards'); last = d; }
+  assert.ok(Math.abs(busMotionDistance(front, 40000) - 1400) < 1e-6);
+  assert.equal(retimeBusMotion(first, 50000, 30000), first, 'an answer with nothing new keeps the track');
+  assert.equal(followBusPace(null, 0, () => null, 60000), null, 'no learned pace: nothing is made up');
+});
+
+test('a large correction fades out at the old place and in at the new one instead of racing there', () => {
+  const old = {from: 5000, to: 5000, startedAt: 0, duration: 0}, moved = withBusFade(followBusPace(old, 1000, ahead => 1000 + ahead / 100, 60000), old, 1000);
+  assert.equal(busFade(moved, 1000).distance, 5000);
+  assert.ok(busFade(moved, 1299).alpha < .01);
+  const back = busFade(moved, 1400);
+  assert.ok(back.distance < 1010 && back.alpha > 0 && back.alpha < 1);
+  assert.deepEqual([busFade(moved, 1800).alpha, busFade(moved, 1800).fading], [1, false]);
+  const near = followBusPace({...old, from: 1100, to: 1100}, 1000, ahead => 1000 + ahead / 100, 60000);
+  assert.equal(withBusFade(near, {...old, from: 1100, to: 1100}, 1000).leave, undefined, 'a small correction is not a jump');
 });

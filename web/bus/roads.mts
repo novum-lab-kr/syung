@@ -235,6 +235,7 @@ export class BusRoadNetwork {
     }
     straightenHops(samples,headings,step,xy);
     easeSwitches(samples,headings,xy);
+    smoothLanes(samples,step);
     return {samples,step,version:this.version};
   }
   // 심시티 차도(중심선 ± 폭/2) 안에 찍힌 정류장을 차도 끝 너머 인도로 옮긴다. 고가 도로도 위에서 보면 정류장을
@@ -354,6 +355,61 @@ function easeSwitches(S:LineSample[],H:number[],xy:Float64Array){
       S[k]={...S[k]!,coordinate:mix('coordinate'),lane:mix('lane')};
     }
   }
+}
+
+// 버스가 달리는 차로(lane)를 앞으로만 가는 한 줄로: 차로 점은 샘플마다 도로 중심선에서 오른쪽으로 민 자리라, 코너에서는 앞 도로의 차로가
+// 교차점을 지나쳤다가 다음 도로의 차로로 되돌아오고(우회전 — 버스가 엉뚱한 쪽으로 갔다 온다), 도로를 못 찾은 구간의 경계 · 옆 도로로 옮겨
+// 붙는 곳에서는 6 m 만에 옆으로 20~50 m 튀었다(2026-12-28 강남 · 종로 · 홍대). 그런 걸음의 앞뒤를 곡선 하나로 잇는다. 중심선(coordinate)은 그대로.
+const LANE_LONG=1.7,LANE_PAD=[2,1],LANE_WIDEN=6,LANE_RUN=16;   // 걸음 길이 한도(× step) · 곡선이 더 잡는 샘플(곧은 길 · 코너) · 더 넓혀 보는 횟수 · 한 번에 고치는 걸음 수
+function smoothLanes(S:LineSample[],step:number){
+  const lane=S.map(p=>metric(p.lane)),centre=S.map(p=>metric(p.coordinate)),last=S.length-1;
+  const unit=(a:XY,b:XY):XY=>{const x=b[0]-a[0],y=b[1]-a[1],l=Math.hypot(x,y);return l<.01?[0,0]:[x/l,y/l];};
+  const dot=(a:XY,b:XY)=>a[0]*b[0]+a[1]*b[1],at=(i:number)=>Math.max(0,Math.min(last,i));
+  const bad=(i:number)=>{
+    const v:XY=[lane[i]![0]-lane[i-1]![0],lane[i]![1]-lane[i-1]![1]],gap=S[i]!.distance-S[i-1]!.distance;
+    return Math.hypot(...v)>Math.max(gap,step)*LANE_LONG||dot(v,unit(centre[at(i-3)]!,centre[at(i+2)]!))<-.05;
+  };
+  for(let i=1;i<=last;i++){
+    if(!bad(i))continue;
+    let end=i;
+    for(let k=i+1;k<=Math.min(last,end+4);k++)if(bad(k))end=k;
+    if(end-i>LANE_RUN)end=i+LANE_RUN;
+    // 들어오는 · 나가는 방향은 그 앞뒤 중심선 30 m 로 본다(꺾임이 섞이지 않게)
+    const turning=dot(unit(centre[at(i-8)]!,centre[at(i-3)]!),unit(centre[at(end+2)]!,centre[at(end+7)]!))<.8;
+    const pad=LANE_PAD[turning?1:0]!;
+    for(let more=0;more<=LANE_WIDEN;more++){
+      const from=i-1-pad-more,to=end+pad+more;
+      if(from<1||to>=last)break;
+      const curve=laneCurve(lane[from]!,unit(lane[from-1]!,lane[from]!),lane[to]!,unit(lane[to]!,lane[to+1]!));
+      if(!curve)continue;
+      const a=S[from]!.distance,b=S[to]!.distance;
+      for(let k=from+1;k<to;k++){lane[k]=curve((S[k]!.distance-a)/(b-a));S[k]={...S[k]!,lane:coordinate(lane[k]!)};}
+      end=Math.max(end,to-1);break;
+    }
+    i=end;
+  }
+}
+// A 에서 u 방향으로 나가 B 에 v 방향으로 닿는 곡선(0~1, 길이에 고르게). 앞으로만 갈 수 없는 자리면 null — 부른 쪽이 더 넓게 잡는다
+function laneCurve(A:XY,u:XY,B:XY,v:XY):((t:number)=>XY) | null {
+  const d:XY=[B[0]-A[0],B[1]-A[1]],cross=u[0]*v[1]-u[1]*v[0],same=u[0]*v[0]+u[1]*v[1],length=Math.hypot(...d);
+  if(length<1||(!u[0]&&!u[1])||(!v[0]&&!v[1]))return null;
+  let P:XY,Q:XY;
+  if(Math.abs(cross)>.35){   // 코너: 두 차로가 만나는 점을 향해 돈다
+    const s=(d[0]*v[1]-d[1]*v[0])/cross,r=(u[0]*d[1]-u[1]*d[0])/cross;   // A 에서 · B 에서 만나는 점까지(m)
+    if(!(s>0)||!(r>0)||s>length*3||r>length*3)return null;
+    P=[A[0]+u[0]*s*2/3,A[1]+u[1]*s*2/3];Q=[B[0]-v[0]*r*2/3,B[1]-v[1]*r*2/3];
+  }else{   // 곧은 길의 옆 이동 · 유턴
+    if(same>0&&(d[0]*u[0]+d[1]*u[1]<length*.6||d[0]*v[0]+d[1]*v[1]<length*.6))return null;
+    const k=length*(same>0?.4:.66);P=[A[0]+u[0]*k,A[1]+u[1]*k];Q=[B[0]-v[0]*k,B[1]-v[1]*k];
+  }
+  const N=24,point=(t:number):XY=>{const m=1-t,a=m*m*m,b=3*m*m*t,c=3*m*t*t,e=t*t*t;return [a*A[0]+b*P[0]+c*Q[0]+e*B[0],a*A[1]+b*P[1]+c*Q[1]+e*B[1]];};
+  const points=Array.from({length:N+1},(_,i)=>point(i/N)),cum=[0];
+  for(let i=1;i<=N;i++)cum.push(cum[i-1]!+Math.hypot(points[i]![0]-points[i-1]![0],points[i]![1]-points[i-1]![1]));
+  return t=>{
+    const want=clamp(t,0,1)*cum[N]!;let i=1;while(i<N&&cum[i]!<want)i++;
+    const f=(want-cum[i-1]!)/((cum[i]!-cum[i-1]!)||1),a=points[i-1]!,b=points[i]!;
+    return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+  };
 }
 
 // 노선 선(snapLine) 위 distance 지점의 버스 자리: 그 도로의 진행 방향 오른쪽 차로. 선이 끊기지 않으므로 늘 있다.

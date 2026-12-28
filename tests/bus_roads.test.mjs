@@ -198,3 +198,21 @@ test('바뀐 타일만 받아도(drawn) 전부 받은 것과 같다: 안 바뀐 
     assert.equal(part.graph.edges.size,whole.graph.edges.size);
   }
 });
+
+test('코너에서 버스가 앞 도로의 차로로 지나쳤다가 되돌아오지 않는다: 1 m 마다 앞으로만 · 튀지 않고 · 중심선은 그대로(2026-12-28)',()=>{
+  const n=network([road([[0,-140],[0,0]]),road([[0,0],[140,0]]),road([[0,0],[-140,0]])]);
+  for(const [name,points] of [['우회전',[[0,-120],[0,0],[120,0]]],['좌회전',[[0,-120],[0,0],[-120,0]]]]){
+    const p=path(points),line=n.snapLine(p);let last=null;
+    for(let s=20;s<p.total-20;s+=1){
+      const [x,y]=xy(busLinePointAt(line,s).coordinate);
+      if(last){
+        const a=xy(line.samples[Math.max(0,Math.floor(s/6)-3)].coordinate),b=xy(line.samples[Math.min(line.samples.length-1,Math.floor(s/6)+3)].coordinate),length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        const along=((x-last[0])*(b[0]-a[0])+(y-last[1])*(b[1]-a[1]))/length;
+        assert.ok(along>-.05,`${name} ${s} m 에서 뒤로 ${along.toFixed(2)} m`);
+        assert.ok(Math.hypot(x-last[0],y-last[1])<3,`${name} ${s} m 에서 튐`);
+      }
+      last=[x,y];
+    }
+    for(const sample of line.samples){const [x,y]=xy(sample.coordinate);assert.ok(Math.min(Math.abs(x),Math.abs(y))<3,'중심선은 도로 가운데 그대로');}
+  }
+});

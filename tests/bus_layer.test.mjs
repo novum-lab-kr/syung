@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {prepareBusData, visibleBusRoutes, busRequestURL, busPollDelay, createBusLayer, busRoutesNearStops, journeyBusRouteIds, journeyBusRange, arrivalParts, countdownText, placeStopPosts, busRowByName, busRoadScale} from '../web/bus/layer.mts';
-import {buildBusPath, busMotionDistance} from '../web/bus/motion.mts';
+import {busFade, buildBusPath, busMotionDistance} from '../web/bus/motion.mts';
 import {busMercator} from '../web/bus/mesh.mts';
 import {createJourneyMap} from '../web/ui/journey.mts';
 
@@ -350,10 +350,35 @@ test('learned pace: one observation is already drawn ahead, and the pace file is
   layer.setLiveData(feed(t0), [route.id]);
   assert.equal(layer.fleet.get('vehicle-1').motion.to, layer.fleet.get('vehicle-1').snapped, 'pace not here yet: as before');
   for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  const waiting = layer.fleet.get('vehicle-1');
+  assert.ok(waiting.motion.track, 'it leaves as soon as the pace file is here, not at the next answer');
   layer.setLiveData(feed(t0 + 1000), [route.id]);
-  const bus = layer.fleet.get('vehicle-1');
-  assert.ok(bus.motion.to > bus.snapped + 500, `about 70 s at 10 m/s ahead, without two observations (${bus.snapped.toFixed(0)} → ${bus.motion.to.toFixed(0)} m)`);
-  assert.ok(bus.motion.to <= bus.snapped + 800 + 1e-6);
+  const bus = layer.fleet.get('vehicle-1'), ahead = busFade(bus.motion, bus.motion.startedAt + 1000).distance - bus.snapped;
+  assert.ok(Math.abs(ahead - 400) < 30, `39 s old at 10 m/s: drawn where it is now (${ahead.toFixed(0)} m ahead of the GPS)`);
+  assert.ok(bus.motion.to <= bus.snapped + 1200 + 30, 'never past what 2 minutes of the learned pace gives');
+  // 앞질러 서서 기다리는 버스: 다시 그리기는 이어지지만 가마꾼은 제자리에서 달리지 않는다
+  let drawn = null; const draw = layer.renderer.render, start = bus.motion.startedAt;
+  layer.renderer.render = (gl, matrix, scene) => { drawn = scene.vehicles; };
+  const realNow = performance.now, followed = bus.motion;
+  const spot = [127.005, 37.505], K = 512 * 2 ** 16, [ox, oy] = busMercator(spot), sx = K * 2 / 400, sy = K * 2 / 300;
+  const matrix = [sx, 0, 0, 0, 0, -sy, 0, 0, 0, 0, 0, 0, -ox * sx, oy * sy, 0, 1], box = layer.map.getBounds;
+  const middle = bus.path.total / 4;   // spot 이 있는 자리(오가는 노선이라 4분의 1)
+  layer.map.getBounds = () => ({getWest: () => spot[0] - .002, getSouth: () => spot[1] - .002, getEast: () => spot[0] + .002, getNorth: () => spot[1] + .002});
+  layer.selectedRoute = route.id;
+  try {
+    performance.now = () => start + 5000;
+    bus.motion = {from: middle, to: middle + 300, startedAt: start, duration: 60000, track: [{t: 0, d: middle}, {t: 60000, d: middle + 300}]};
+    layer.render({}, matrix); assert.equal(drawn[0]?.moving, true, 'it runs while it goes');
+    bus.motion = {...bus.motion, track: [{t: 0, d: middle}, {t: 30000, d: middle}, {t: 60000, d: middle + 300}]};
+    layer.render({}, matrix); assert.equal(drawn[0]?.moving, false, 'it stands while it waits');
+    // 보는 도중 움직임 줄이기를 켜면 지금 자리에 선다
+    bus.motion = followed; const shown = busMotionDistance(followed, start + 5000);
+    layer.reduced = {...layer.reduced, matches: true, removeEventListener() {}}; layer.motionChanged();
+    assert.ok(Math.abs(bus.motion.to - shown) < 1e-6 && !bus.stale, 'reduced motion does not jump to the end of the track');
+    layer.reduced = {...layer.reduced, matches: false}; bus.motion = followed;
+  } finally { performance.now = realNow; layer.renderer.render = draw; layer.map.getBounds = box; layer.selectedRoute = null; }
+  layer.freeze(bus);
+  assert.ok(bus.motion.to < bus.snapped + 500, 'an error stops it where it is, not at the end of its track');
   assert.deepEqual(asked, ['/data/bus/pace/index.json', `/data/bus/pace/${route.id}.json`]);
 }));
 

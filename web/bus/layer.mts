@@ -2,7 +2,7 @@
 // Selected routes sit below the subway. Buses and BUS posts share the train WebGL overlay.
 import { liveText, locale, tr, trPieces } from '../i18n/index.mts';
 import { busLabel, busWords, placeLabel } from '../lib/place-name.mts';
-import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, nextBusMotion, retimeBusMotion, busLeadDistance, busPaceLead, busKstHour, busMotionDistance,
+import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, nextBusMotion, retimeBusMotion, followBusPace, withBusFade, busFade, busLeadDistance, busPaceLead, busKstHour, busMotionDistance,
   validCoordinate, intersects, contains} from './motion.mts';
 import {BusRenderer, busMercator, projectBusPoint, busModelScale, busPostScale, busStopGrowFrom} from './mesh.mts';
 import {BusRoadNetwork,busLinePointAt,busMetresPerPixel} from './roads.mts';
@@ -509,7 +509,11 @@ class BusLayer {
       this.stopLive();
       if (!document.hidden) this.refreshView(); else this.clearScene();
     };
-    this.motionChanged = () => { this.stopAnimation(); this.draw(); };
+    this.motionChanged = () => {
+      // 움직임 줄이기는 motion.to 에 그린다 — 따라가던 버스를 track 끝(최대 2분 앞)이 아니라 지금 자리에 세운다
+      if (this.reduced.matches) for (const bus of this.fleet.values()) if (bus.motion.track) this.stand(bus);
+      this.stopAnimation(); this.draw();
+    };
     this.zoom = () => {
       if (!this.active()) this.stopLive();
       // 핀치로 줌 from 을 넘는 중이면 손 떼기(moveend)를 기다리지 않고 도로에 붙인 선을 만든다 — 없으면 표시선만 남았다가 손 뗄 때 툭 바뀐다
@@ -824,8 +828,8 @@ class BusLayer {
       const pace = this.paceFor(row.routeId), hourPace = pace && observed != null ? pace.hours[busKstHour(observed)] : null;
       const target = stale || observed == null ? snap.distance
         : busPaceLead(hourPace, pace?.bin!, snap.distance, observed, wall + interval) ?? busLeadDistance(history, snap.distance, observed, wall + interval, path.stops.map(s => s.distance));
-      const motion = same ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {interval, reduced: this.reduced.matches, stale, hold: true});   // 앞질렀던 자리에서 뒤로 끌려가지 않게
-      const bus = {row, route, path, motion, observed, fetched, received, stale, receivedWall: wall, snapped: snap.distance, history,
+      const motion = (stale ? null : this.follow(row.routeId, previous?.motion, snap.distance, observed)) ?? (same ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {interval, reduced: this.reduced.matches, stale, hold: true}));   // 앞질렀던 자리에서 뒤로 끌려가지 않게
+      const bus = {row, route, path, motion: this.reduced.matches ? motion : withBusFade(motion, previous?.motion, now), observed, fetched, received, stale, receivedWall: wall, snapped: snap.distance, history,
         mock: payload.mode === 'mock' || row.mock === true || row.id.startsWith('mock:'), status: state.status};
       if (stale) this.freeze(bus);
       this.fleet.set(row.id, bus);
@@ -846,12 +850,33 @@ class BusLayer {
     this.paceIndex ??= json('/data/bus/pace/index.json').then(j => new Set(Array.isArray(j?.routes) ? j.routes : [])).catch(() => new Set());
     const pending = this.paceIndex.then(ids => ids.has(id) ? json(`/data/bus/pace/${encodeURIComponent(id)}.json`) : null)
       .then(j => j?.schemaVersion === 1 && j.bin > 0 && j.hours && typeof j.hours === 'object' ? {bin: j.bin, hours: j.hours} : null)
-      .catch(() => null).then(v => { this.paces.set(id, v); });
+      .catch(() => null).then(v => { this.paces.set(id, v); if (v) this.followWaiting(id); });
     this.paces.set(id, pending);
     return null;
   }
 
-  freeze(bus:FleetBus) { bus.stale = true; bus.motion = {...bus.motion, from: bus.motion.to, duration: 0}; }
+  // 배운 빠르기가 있는 노선: 원자료 시각부터 흐른 만큼 간 자리를 매 순간 그린다(처음 본 버스도 바로). 없으면 null — 지어내지 않는다. 자료가 2분 지나면 선다(STALE_MS)
+  follow(id:string, previous:BusMotion | undefined, distance:number, observed:number | null):BusMotion | null {
+    const pace = this.paceFor(id);
+    if (!pace || observed == null || this.reduced.matches) return null;
+    const wall = Date.now(), hourPace = pace.hours[busKstHour(observed)];
+    return followBusPace(previous, performance.now(), ahead => busPaceLead(hourPace, pace.bin, distance, observed, wall + ahead, {horizon: STALE_MS, cap: 1600}), Math.min(STALE_MS, observed + STALE_MS - wall));   // 기기 시계가 늦어도 2분치까지만
+  }
+  // 배운 빠르기는 첫 위치보다 조금 늦게 온다 — 다음 응답(30초 뒤)을 기다리지 않고 그때 출발시킨다
+  followWaiting(id:string) {
+    if (this.disposed) return;
+    for (const bus of this.fleet.values()) if (bus.route.id === id && !bus.stale && bus.snapped != null) {
+      const motion = this.follow(id, bus.motion, bus.snapped, bus.observed);
+      if (motion) bus.motion = withBusFade(motion, bus.motion, performance.now());
+    }
+    this.draw();
+  }
+
+  freeze(bus:FleetBus) { bus.stale = true; this.stand(bus); }
+  stand(bus:FleetBus) {
+    const to = bus.motion.track ? busMotionDistance(bus.motion, performance.now()) : bus.motion.to;   // 따라가던 버스는 지금 자리에 선다(끝 자리로 건너뛰지 않게)
+    bus.motion = {from: to, to, startedAt: bus.motion.startedAt, duration: 0, ...(bus.motion.leave == null ? {} : {leave: bus.motion.leave})};
+  }
   checkFreshness() {
     const now = Date.now();
     for (const [id, bus] of this.fleet) {
@@ -1053,7 +1078,7 @@ class BusLayer {
     if(this.active()&&!this.vehiclesOff())for(const bus of [...this.fleet.values()].sort((a,b)=>Number(b.row.id===this.selection?.id)-Number(a.row.id===this.selection?.id))){
       if(!(allowed.has(bus.route.id)||bus.row.id===this.ridden?.id)||wall-bus.receivedWall>EXPIRE_MS)continue;   // 탄 차는 다른 노선을 골라도 그린다
       if(bus.observed!=null&&wall-bus.observed>STALE_MS)this.freeze(bus);
-      const distance=this.shownDistance(bus,now);
+      const fade=this.ridden?.id===bus.row.id||this.reduced.matches?null:busFade(bus.motion,now),distance=fade?.fading?fade.distance:this.shownDistance(bus,now);
       if(ends&&!(ends.get(bus.route.id)||[[-Infinity,Infinity]] as [number, number][]).some(([a,b])=>distance>=a&&distance<=b+30))continue;   // 길찾기: 탈 곳으로 오는 차 · 탄 구간 안의 차만
       // API 좌표는 노선 선 위 지점(distance)으로만 쓴다. 멀리서는 그 선 위, 줌 15 부터는 심시티 도로의 진행 방향 오른쪽 차로.
       const overview=zoom<BUS_ZOOM.buses||!this.map.querySourceFeatures,pose:BusPoint & { laneWidth?:number }=overview?busPointAt(bus.path,distance):busLinePointAt(this.snappedLine(bus.route,bus.path),distance);
@@ -1076,11 +1101,12 @@ class BusLayer {
       if(corners.length!==8)continue;const rectangle=bounds(corners);
       if(!intersects(rectangle,[0,0,width,height]))continue;
       const p=project(world,.7*scale*unit),selected=this.selection?.kind==='bus'&&this.selection.id===bus.row.id||this.stopFollow===bus.row.id;
-      const run=!this.reduced.matches&&!bus.stale&&now<bus.motion.startedAt+bus.motion.duration;   // 조선 모드의 가마꾼은 이 동안 달린다
+      const run=!this.reduced.matches&&!bus.stale&&now<bus.motion.startedAt+bus.motion.duration;
+      const moves=run&&busMotionDistance(bus.motion,now+250)-busMotionDistance(bus.motion,now)>.01;   // 조선 모드의 가마꾼은 실제로 나아가는 동안만 달린다(앞질러 서서 기다리는 동안은 선다)
       const body=routeView?rgb(color(bus.route,this.theme)).map(v=>v*(this.theme==='dark'?.65:.88)):rgb(bus.route.type==='circular'?'#EAB308':color(bus.route,this.theme));
-      vehicles.push({world,yaw,scale,rgb:body,alpha:bus.stale?.55:1,label:vehicleLabel(bus.route.name),selected:routeView?(this.stopFollow===bus.row.id?3:2):selected,moving:run,phase:stepPhase(bus.row.id)});
+      vehicles.push({world,yaw,scale,rgb:body,alpha:(bus.stale?.55:1)*(fade?.alpha??1),label:vehicleLabel(bus.route.name),selected:routeView?(this.stopFollow===bus.row.id?3:2):selected,moving:moves,phase:stepPhase(bus.row.id)});
       this.hits.push({x:p!.x,y:p!.y,bounds:hitBox(rectangle,this.phone?44:24),bus,coordinate:pose.coordinate,heading:pose.heading,laneWidth:pose.laneWidth,scale});
-      if(run||selected)moving=true;   // 고른 버스의 바닥 파장도 움직이는 동안처럼 다시 그린다
+      if(run||selected||fade?.fading)moving=true;   // 고른 버스의 바닥 파장도 움직이는 동안처럼 다시 그린다
       if(vehicles.length>=(this.phone?160:320))break;
     }
     // 정류장 기둥 자리: 카메라(행렬) · 화면 크기 · 정류장 · 출구 · 고른 것 · 테마 · 모양이 그대로면 지난번 결과를 그대로 쓴다 — 열차가 움직여 다시 그릴 때마다(1초 20~30번)
