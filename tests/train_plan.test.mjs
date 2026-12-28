@@ -142,6 +142,75 @@ test('planTrain: 출퇴근 밖(주말 종일)에는 배운 정차(stops · zone)
   assert.equal(standAt(planner.planTrain(train),3),27,'주말은 아침에도 출퇴근 밖');
 });
 
+// 공휴일(live-timing.json 맨 위 holidays — 한국 날짜)은 평일이어도 주말처럼 종일 출퇴근 밖이다(build_live_timing.py rush 와 같은 규칙)
+const HOLIDAY_LINE={zone:60,stops:{'3':70},waits:{'2:하행:am':80,'2:하행:pm':220,'2:하행:day':100},dayZone:-3};
+const holidayFile=extra=>({lines:{'9호선':HOLIDAY_LINE},default:{pace:1,zone:62,approach:40},...extra});
+const standsAt=p=>[2,3].map(id=>p.phases.find(ph=>Number.isFinite(ph.dur)&&ph.k0===0&&ph.k1===0&&ph.from.id===id).dur);
+// 나는 대피 waits(정차 20 + 배운 값 − 60), 다는 stops 70 → 정차 30(출퇴근 밖이면 dayZone −3)
+const AM=[40,30],PM=[180,30],OFF=[60,27];
+
+test('planTrain: 평일 공휴일은 한국 날짜로 보고 주말처럼 종일 출퇴근 밖',async t=>{
+  let now=0;t.mock.method(Date,'now',()=>now);
+  const {planner}=await setup(t,holidayFile({holidays:['2026-12-25','2027-01-01']}));
+  const train=record({station:'가'});
+  for(const [at,want,why] of [
+    ['2026-12-31T23:00:00Z',OFF,'1/1(금) 08:00 KST — UTC 로는 아직 12/31'],
+    ['2027-01-01T18:00:00+09:00',OFF,'1/1 저녁'],
+    ['2026-12-25T08:00:00+09:00',OFF,'성탄절(금) 아침'],
+    ['2026-12-31T08:00:00+09:00',AM,'공휴일 전날(목) 아침'],
+    ['2026-12-31T18:00:00+09:00',PM,'공휴일 전날 저녁'],
+    ['2027-01-04T08:00:00+09:00',AM,'다음 월요일 아침'],
+    ['2027-01-04T18:00:00+09:00',PM,'다음 월요일 저녁'],
+    ['2027-01-04T13:00:00+09:00',OFF,'평일 낮'],
+    ['2027-01-02T08:00:00+09:00',OFF,'토요일 아침'],
+  ]){
+    now=Date.parse(at);
+    assert.deepEqual(standsAt(planner.planTrain(train)),want,why);
+  }
+});
+
+test('planTrain: 공휴일은 한국 자정에 시작하고 끝난다',async t=>{
+  // 출퇴근 시간대는 자정에 닿지 않으니, 자정 앞뒤 하루씩을 공휴일로 두고 그날 아침 · 저녁이 갈리는지 본다
+  let now=0;t.mock.method(Date,'now',()=>now);
+  const {planner}=await setup(t,holidayFile({holidays:['2026-12-30']}));   // 수요일
+  const train=record({station:'가'});
+  for(const [at,want,why] of [
+    ['2026-12-29T19:59:59+09:00',PM,'전날 저녁 끝'],
+    ['2026-12-29T23:59:59+09:00',OFF,'자정 1초 전(밤)'],
+    ['2026-12-30T00:00:00+09:00',OFF,'자정(밤)'],
+    ['2026-12-30T07:00:00+09:00',OFF,'공휴일 아침 — UTC 로는 전날 22시'],
+    ['2026-12-30T17:30:00+09:00',OFF,'공휴일 저녁'],
+    ['2026-12-31T07:00:00+09:00',AM,'다음 날 아침 — UTC 로는 공휴일 날짜'],
+  ]){
+    now=Date.parse(at);
+    assert.deepEqual(standsAt(planner.planTrain(train)),want,why);
+  }
+});
+
+test('planTrain: holidays 칸이 없거나 배열이 아니면 요일만 본다',async t=>{
+  let now=0;t.mock.method(Date,'now',()=>now);
+  const train=record({station:'가'});
+  for(const extra of [{},{holidays:null},{holidays:'2027-01-01'},{holidays:{'2027-01-01':true}},{holidays:20270101},{holidays:[]}]){
+    const {planner}=await setup(t,holidayFile(extra)),why=JSON.stringify(extra);
+    now=Date.parse('2027-01-01T08:00:00+09:00');
+    assert.deepEqual(standsAt(planner.planTrain(train)),AM,`${why} 금요일 아침`);
+    now=Date.parse('2027-01-02T08:00:00+09:00');
+    assert.deepEqual(standsAt(planner.planTrain(train)),OFF,`${why} 토요일 아침`);
+  }
+});
+
+test('planTrain: 공휴일 아침에는 rushPace 도 쓰지 않는다',async t=>{
+  let now=0;t.mock.method(Date,'now',()=>now);
+  const run=async holidays=>{
+    const {planner}=await setup(t,{lines:{'9호선':{pace:1,rushPace:2}},default:{pace:1,zone:62,approach:40},holidays});
+    return planner.planTrain(record({station:'가'})).phases.filter(ph=>Number.isFinite(ph.dur)&&ph.k0!==ph.k1).reduce((sum,ph)=>sum+ph.dur,0);
+  };
+  now=Date.parse('2027-01-01T13:00:00+09:00');const noon=await run([]);
+  now=Date.parse('2027-01-01T08:00:00+09:00');
+  assert.ok(await run([])>noon,'목록에 없으면 금요일 아침은 rushPace');
+  assert.equal(await run(['2027-01-01']),noon,'공휴일 아침은 낮과 같은 pace');
+});
+
 test('rebuild · clear · plans: 현재 배열 참조를 그대로 읽고 교체한다',async t=>{
   const {planner,setTrains}=await setup(t),initial=planner.plans;
   assert.equal(planner.plans,initial);

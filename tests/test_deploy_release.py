@@ -201,6 +201,19 @@ class StaticDeployTest(ReleaseFixture):
         self.assertEqual(json.loads((self.web / "live-timing.json").read_text()), {"source": "state"})
         self.assertEqual(json.loads((self.web / "admin/learning.json").read_text()), {"learned": 2})
 
+    def test_holidays_are_written_into_the_published_timing(self):
+        """밤 학습이 남긴 옛 파일에도 공휴일 목록이 들어간다. 밤 학습 폴더의 파일은 그대로."""
+        for name in ("pipeline/timing_holidays.py", "server/__init__.py", "server/clock.py"):
+            self.write(name, (ROOT / name).read_text(encoding="utf-8"))
+        self.commit("holidays")
+        self.adopt()
+        (self.state / "live-timing.json").write_text('{"source":"state"}')
+        self.deploy()
+        published = json.loads((self.web / "live-timing.json").read_text())
+        self.assertEqual(published["source"], "state")
+        self.assertIn("2027-01-01", published["holidays"])
+        self.assertEqual((self.state / "live-timing.json").read_text(), '{"source":"state"}')
+
     def test_optional_bus_data_can_be_absent(self):
         self.git("rm", "-qr", "data/bus")
         sha = self.commit("without bus catalog")

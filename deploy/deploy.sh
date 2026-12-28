@@ -134,6 +134,8 @@ for f in "${DATA[@]}"; do mv "$tmp/$f" "$out/"; done
 if [ -d "$tmp/data/bus" ]; then mkdir -p "$out/data/bus" && mv "$tmp"/data/bus/*.json "$out/data/bus/"; fi
 # live timing: 밤마다 다시 배운 것(pipeline/retrain_live_timing.py)이 있으면 그것
 if [ -f "$STATE/live-timing.json" ]; then cp "$STATE/live-timing.json" "$out/"; else mv "$tmp/data/live-timing.json" "$out/"; fi
+# 공휴일 목록(server/clock.py)을 그 파일에 적는다: 밤 학습이 새 값을 올리지 않은 날에도 지도가 공휴일을 안다. 실패해도 배포는 한다(지도는 요일만 본다)
+python3 "$ROOT/pipeline/timing_holidays.py" "$out/live-timing.json" || echo "공휴일 목록을 적지 못함 — live-timing.json 은 그대로"
 # bus pace: 밤마다 배운 노선 구간 빠르기(pipeline/bus_pace.mjs)가 있으면 새 릴리스에도(/data/bus/pace/)
 if [ -d "$STATE/bus-pace/web" ]; then mkdir -p "$out/data/bus/pace" && cp -p "$STATE"/bus-pace/web/*.json "$out/data/bus/pace/" 2>/dev/null || true; fi
 for f in "${CARRY[@]}"; do

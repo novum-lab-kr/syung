@@ -10,7 +10,8 @@ predicts yesterday at least as well as the one in use.
   worse (until 2026-10-07 the rule was median ≤ current + 0.5 s, and 10/6 published a timing whose
   도착→출발 went 7.0 → 8.0 s): relearn with yesterday included, write it to
   /var/lib/subway-live/live-timing.json and the web folder; otherwise keep the current one
-- first, the finished days' record files are gzipped (sample_files.compress_old)
+- first, the finished days' record files are gzipped (sample_files.compress_old), and the file in use gets the current holiday
+  list (timing_holidays.py) — the map must know a holiday even when the candidate is not published
 - every run appends one JSON line to /var/lib/subway-live/retrain.log (the learned values without the
   per-edge runs, only their count: they would add ~20 kB a night)
 deploy/deploy.sh publishes /var/lib/subway-live/live-timing.json when it exists, so a deploy does
@@ -30,6 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_live_timing import OUT as REPO_TIMING, WINDOW, brief, evaluate, learn  # noqa: E402
 from sample_files import compress_old, day_files  # noqa: E402
+from timing_holidays import stamp_holidays  # noqa: E402
 
 STATE = Path("/var/lib/subway-live")
 TIMING = STATE / "live-timing.json"
@@ -76,6 +78,16 @@ def publish(timing: dict, web: Path) -> None:
         tmp.replace(target)
 
 
+def refresh_holidays(web: Path) -> None:
+    """쓰던 파일(다음 배포가 올릴 것 · 지금 웹에 걸린 것)의 공휴일 목록을 맞춘다. 실패해도 학습은 계속한다."""
+    for path in (TIMING, web / "live-timing.json"):
+        try:
+            if path.exists() and stamp_holidays(path):
+                print(f"holidays updated: {path}")
+        except (OSError, ValueError) as e:
+            print(f"holidays failed: {path}: {type(e).__name__}: {str(e)[:200]}")
+
+
 def main() -> None:
     web = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/var/www/syung")
     today = datetime.now(timezone(timedelta(hours=9)))
@@ -83,6 +95,7 @@ def main() -> None:
         packed = compress_old(today.date(), STATE)
     except OSError as e:
         packed = [f"failed: {e}"]
+    refresh_holidays(web)
     holdout = files(today - timedelta(days=1))
     replay_score(today - timedelta(days=1))   # 새 학습 값을 올리기 전에: 어제 화면을 어제 쓰던 학습 값으로
     train = [f for d in range(2, DAYS + 2) for f in files(today - timedelta(days=d))]

@@ -3,7 +3,9 @@
 
 Output (data/live-timing.json), read by the map runtime:
   {"lines": {"<line>": {"pace": x, "zone": s, "approach": s}}, "default": {...}, "from": [...],
-   "n": {"<line>": {"pace": spans, ...}}}   (n: how many spans each value was learned from)
+   "n": {"<line>": {"pace": spans, ...}}, "holidays": ["YYYY-MM-DD", ...]}   (n: how many spans each value was learned from)
+- holidays: server/clock.py HOLIDAYS (KST dates). A weekday holiday has no rush hours, like a weekend, here and on the map
+  (12/25 금 was learned and drawn as a commuting morning). timing_holidays.py writes the list into a file already in use.
 - pace: observed ÷ timetable time over 1–4 stations between two records of the same status
   (first sightings only)
   (도착→도착, 출발→출발), median. The feed's 도착/출발 mark a train entering and leaving the
@@ -21,7 +23,7 @@ Output (data/live-timing.json), read by the map runtime:
   from stops by WAIT_DIFF s or more: the median + 5, like stops. 9호선 완행 wait ~200 s at 가양 · 동작 · 샛강 · 사평 · 송파나루
   for an express to pass (대피), by direction and rush hour (동작 in the day, 샛강 · 사평 하행 at rush), while stops mixed both
   kinds into one 70–92 s — the map left waiting trains ~2–3 min early and ran them up to three stations ahead (화면 재현 9호선
-  p90 63–99 s against 7 · 2호선 24–37 s, 2026-10-22). Only position-feed records say express, so only they teach waits.
+  p90 63–99 s against 7 · 2호선 24–37 s, 2026-10-22). Both feeds say express, so both teach waits; records without it do not.
   <direction> is the all-stations feed's (what /live gives the map); load() turns the position feed's around where it is reversed.
   Lines in HALVES_LINES (9호선) also get {"<station id>:<direction>:am|pm": zone}: rush split into morning and evening, as the
   express passes at other stations then (샛강 상행 아침 71 · 저녁 217초). Read am|pm → rush → stops → zone. "rush" stays for pages
@@ -77,6 +79,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_live_samples import key, node_of, scheduled, times, ts  # noqa: E402
 from sample_files import day_of, lines  # noqa: E402
+from timing_holidays import HOLIDAYS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "live-timing.json"
@@ -90,14 +93,14 @@ DAY_MIN_N, DAY_STOP_MIN_N, DAY_MIN_ABS = 100, 5, 2   # dayZone: 노선의 출퇴
 WINDOW = 14   # days a nightly retrain learns from (retrain_live_timing.py)
 MIN_N = {"pace": 200, "zone": 100, "approach": 100, "rushPace": 60}
 CLAMP = {"pace": (0.95, 1.05), "zone": (40, 95), "approach": (25, 85), "rushPace": (0.95, 1.12)}
-# weekday rush hours, KST minutes of the day [start, end) — maplibre_runtime.mjs RUSH is the same
+# weekday rush hours, KST minutes of the day [start, end) — trains/plan.mts RUSH is the same
 RUSH = ((7 * 60, 9 * 60 + 30), (17 * 60 + 30, 20 * 60))
 
 
 def rush(stamp: str) -> bool:
-    """A receivedAt ("YYYY-MM-DD HH:MM:SS", KST) in weekday rush hours."""
+    """A receivedAt ("YYYY-MM-DD HH:MM:SS", KST) in weekday rush hours; holidays have none."""
     from datetime import date
-    if date.fromisoformat(stamp[:10]).weekday() >= 5:
+    if stamp[:10] in HOLIDAYS or date.fromisoformat(stamp[:10]).weekday() >= 5:
         return False
     m = int(stamp[11:13]) * 60 + int(stamp[14:16])
     return any(a <= m < b for a, b in RUSH)
@@ -315,7 +318,7 @@ def learn(paths: list[str], verbose: bool = False) -> dict:
                                        ("zone", len(zone[line])), ("approach", len(approach[line])),
                                        ("runs", sum(len(v) for (l, _, _), v in leave.items() if l == line))) if n}
               for line in sorted(set(pace) | set(zone) | set(approach))}
-    return {"lines": lines, "default": DEFAULT, "from": [Path(p).name for p in paths], "n": counts}
+    return {"lines": lines, "default": DEFAULT, "from": [Path(p).name for p in paths], "n": counts, "holidays": sorted(HOLIDAYS)}
 
 
 def brief(lines: dict) -> dict:

@@ -10,7 +10,8 @@ import type { LiveTrain, MapStation, Merc, Phase, TrackGeom, TrainPlan } from '.
 // 노선마다 배운 실시간 시간(live-timing.json · pipeline/build_live_timing.py): 이 파일이 읽는 칸
 interface LineTiming { pace:number; zone:number; approach:number; rushPace?:number; stand?:number;
   stops?:Record<string,number>; waits?:Record<string,number>; runs?:Record<string,number>; dayZone?:number }
-interface LiveTiming { lines:Record<string,Partial<LineTiming>>; default:LineTiming }
+interface LiveTiming { lines:Record<string,Partial<LineTiming>>; default:LineTiming;
+  holidays?:unknown }   // 공휴일 ["2027-01-01", …](한국 날짜). 옛 파일에는 없다 — 배열일 때만 쓴다
 export interface TrainPlannerDeps {
   stations:MapStation[]; stationByLine:Map<string,MapStation>; key:(v:unknown)=>string; normStatus:(v:unknown)=>string;
   route:(t:FeedTrain, s:MapStation)=>TrainRoute; merc:(s:MapStation)=>Merc; realGeom:(line:string, a:number, b:number)=>TrackGeom;
@@ -53,7 +54,9 @@ export function createTrainPlanner({stations,stationByLine,key,normStatus,route,
   // weekday rush hours (KST minutes of the day; pipeline/build_live_timing.py RUSH): lines that run
   // slower then have their own pace (rushPace)
   const RUSH:['am'|'pm',number,number][]=[['am',420,570],['pm',1050,1200]];
-  const rushHalf=()=>{const k=new Date(Date.now()+9*3600e3),d=k.getUTCDay(),m=k.getUTCHours()*60+k.getUTCMinutes();return d>0&&d<6?RUSH.find(([,a,b])=>m>=a&&m<b)?.[0]:undefined};   // 지금이 아침(am) · 저녁(pm) 출퇴근인가, 아니면 undefined
+  // 평일 공휴일은 주말처럼 종일 출퇴근 밖이다(build_live_timing.py rush 와 같은 규칙)
+  const isHoliday=(date:string)=>Array.isArray(liveTiming.holidays)&&liveTiming.holidays.includes(date);
+  const rushHalf=()=>{const k=new Date(Date.now()+9*3600e3),d=k.getUTCDay(),m=k.getUTCHours()*60+k.getUTCMinutes();return d>0&&d<6&&!isHoliday(k.toISOString().slice(0,10))?RUSH.find(([,a,b])=>m>=a&&m<b)?.[0]:undefined};   // 지금이 아침(am) · 저녁(pm) 출퇴근인가, 아니면 undefined
   const timingFor=(line:string):LineTiming=>{const tm={...liveTiming.default,...liveTiming.lines[line]};if(tm.rushPace&&rushHalf())tm.pace=tm.rushPace;return tm};
   fetch(serverUrl('./edge_times.json'),{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then((d:{edges?:Record<string,number>,dwell?:Record<string,number>})=>{edgeTimes=d.edges||{};lineDwell=d.dwell||{};plans=getTrains().map(planTrain).filter(Boolean) as TrainPlan[]}).catch(()=>{});
   function segmentSeconds(a:MapStation,b:MapStation,line?:string):number{
