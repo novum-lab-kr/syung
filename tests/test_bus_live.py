@@ -133,8 +133,10 @@ class ProxyTest(unittest.TestCase):
     def proxy(self, **kwargs):
         return bus.BusProxy(self.config(**kwargs), routes=ROUTES, fetch=self.fetch, clock=lambda: self.now)
 
-    def get(self, proxy, *ids, focus=None):
+    def get(self, proxy, *ids, focus=None, follow=None):
         query = {"routes": [",".join(ids)]}
+        if follow:
+            query["follow"] = [follow]
         if focus:
             query["focus"] = [focus]
         body, status = bus_routes.positions(proxy, query)
@@ -166,6 +168,8 @@ class ProxyTest(unittest.TestCase):
         for query in ({"routes": ["../../secret"]}, {"routes": ["999999999"]},
                       {"routes": [R1], "focus": [R2]}, {"focus": [R1]},
                       {"routes": [R1], "focus": [R1, R1]},
+                      {"routes": [R1], "follow": [R2]}, {"follow": [R1]},
+                      {"routes": [R1], "follow": [R1, R1]},
                       {"routes": [",".join(str(100100000+i) for i in range(10))]}):
             with self.subTest(query=query):
                 self.assertEqual(bus_routes.positions(proxy, query)[1], 400)
@@ -425,6 +429,150 @@ class ProxyTest(unittest.TestCase):
         body = self.get(proxy, R1, R2, focus=R1)
         self.assertEqual(body["routes"][R1]["status"], "stale", "이미 받아 둔 노선은 간격을 지킨다")
         self.assertEqual(len(self.calls), 2)
+
+    def test_followed_route_is_fetched_every_ten_seconds(self):
+        self.now += 6 * 3600   # 낮
+        proxy = self.proxy(daily_limit=9500)
+        for turn in range(6):
+            state = self.get(proxy, R1, focus=R1, follow=R1)["routes"][R1]
+            self.assertEqual((state["status"], state["retryAfterSeconds"], state["refreshSeconds"]), ("fresh", 10, 10))
+            self.now += 5
+            state = self.get(proxy, R1, focus=R1, follow=R1)["routes"][R1]   # 이르게 물으면 부르지 않고 남은 때만
+            self.assertEqual((state["status"], state["retryAfterSeconds"]), ("cached", 5))
+            self.assertEqual(len(self.calls), turn + 1)
+            self.now += 5
+
+    def test_viewers_of_a_followed_route_share_one_call(self):
+        self.now += 6 * 3600
+        started, release = threading.Event(), threading.Event()
+        def fetch(rid, config):
+            self.calls.append(rid)
+            started.set()
+            release.wait(5)
+            return [ROW]
+        self.fetch = fetch
+        proxy = self.proxy(daily_limit=9500)
+        with ThreadPoolExecutor(4) as pool:
+            first = pool.submit(self.get, proxy, R1, follow=R1)
+            self.assertTrue(started.wait(5))
+            others = [pool.submit(self.get, proxy, R1, follow=R1) for _ in range(3)]
+            for other in others:
+                self.assertEqual(other.result(5)["routes"][R1]["reason"], "in_flight")
+            release.set()
+            first.result(5)
+        self.now += 9
+        for _ in range(3):
+            self.assertEqual(self.get(proxy, R1, follow=R1)["routes"][R1]["status"], "cached")
+        self.assertEqual(self.calls, [R1])
+        self.assertEqual(proxy.ledger.view(self.now)["used"], 1)
+
+    def test_without_follow_a_route_keeps_the_thirty_second_cache_and_answer_shape(self):
+        self.now += 6 * 3600
+        proxy = self.proxy(daily_limit=9500)
+        body = self.get(proxy, R1, focus=R1)
+        self.assertEqual(body["routes"][R1]["retryAfterSeconds"], 30)
+        self.assertEqual(set(body["routes"][R1]), {"status", "fetchedAt", "ageSeconds", "busCount", "retryAfterSeconds"})
+        for _ in range(2):
+            self.now += 10
+            self.get(proxy, R1, focus=R1)
+        self.assertEqual(self.calls, [R1])
+        self.now += 10
+        self.get(proxy, R1, focus=R1)
+        self.assertEqual(self.calls, [R1, R1])
+        self.assertNotIn("follow", json.loads(self.path.read_text()))   # 장부 모양도 그대로
+
+    def test_followed_calls_do_not_push_back_other_routes(self):
+        self.now += 6 * 3600
+        proxy = self.proxy(daily_limit=9500)
+        self.get(proxy, R2)
+        gate = json.loads(self.path.read_text())["nextAt"]
+        for _ in range(3):
+            self.get(proxy, R1, follow=R1)
+            self.now += 10
+        self.assertEqual(json.loads(self.path.read_text())["nextAt"], gate)
+        self.assertEqual(proxy.next_at, gate)
+        self.assertEqual(self.get(proxy, R2)["routes"][R2]["status"], "fresh")   # 30초가 지난 다른 노선은 제때
+
+    def test_followed_route_returns_to_the_usual_pace_when_its_share_is_spent(self):
+        self.now += 12 * 3600
+        proxy = self.proxy(daily_limit=20)   # follow 몫 6번
+        for _ in range(6):
+            body = self.get(proxy, R1, follow=R1)
+            self.now += 10
+        self.assertEqual(len(self.calls), 6)
+        self.assertEqual(body["routes"][R1]["refreshSeconds"], 30)   # 마지막 몫을 쓴 답이 평소 간격을 알린다
+        self.assertEqual(body["routes"][R1]["retryAfterSeconds"], 30)
+        state = self.get(proxy, R1, follow=R1)["routes"][R1]
+        self.assertEqual((state["status"], state["retryAfterSeconds"]), ("cached", 20))
+        self.now += 20
+        state = self.get(proxy, R1, follow=R1)["routes"][R1]   # 평소 길: 하루치를 나눠 쓰는 차례
+        self.assertEqual((state["status"], state["refreshSeconds"], len(self.calls)), ("fresh", 30, 7))
+        self.now += 30
+        self.assertEqual(self.get(proxy, R1, follow=R1)["routes"][R1]["reason"], "paced")
+        self.assertEqual(len(self.calls), 7)
+        self.now += 12 * 3600   # 다음 날엔 몫이 다시 찬다
+        self.assertEqual(self.get(proxy, R1, follow=R1)["routes"][R1]["refreshSeconds"], 10)
+
+    def test_followed_calls_stop_when_the_rest_of_the_day_needs_the_calls(self):
+        noon = self.now + 12 * 3600
+        ledger = bus.QuotaLedger(self.config(daily_limit=9500))
+        day = datetime.fromtimestamp(noon, bus_samples_kst()).date().isoformat()
+        need = 6650 * 12 * 3600 / (0.25 * 5 * 3600 + 19 * 3600)   # 다른 노선 몫 가운데 남은 반나절치(약 3,941번)
+        for left, allowed in ((int(need) + 1, True), (int(need), False)):
+            self.path.write_text(json.dumps({"day": day, "used": 9500 - left, "nextAt": 0}))
+            self.assertEqual(ledger.reserve(noon, follow=True)[0], allowed, left)
+
+    def test_rotating_followed_routes_cannot_drain_the_share_quickly(self):
+        self.now += 6 * 3600
+        ids = [f"1001{i:05d}" for i in range(60)]
+        proxy = bus.BusProxy(self.config(daily_limit=9500), routes={rid: ROUTES[R1] for rid in ids}, fetch=self.fetch, clock=lambda: self.now)
+        for second in range(600):   # 10분 동안 초마다 다른 노선 열 개를 follow 로
+            for turn in range(10):
+                self.get(proxy, ids[(second * 10 + turn) % 60], follow=ids[(second * 10 + turn) % 60])
+            self.now += 1
+        self.assertLessEqual(json.loads(self.path.read_text())["follow"], 600 / 10 * 3 + 3)   # 1분 18번 + 처음 몰아 부르기 셋
+
+    def test_a_fourth_followed_route_waits_its_turn(self):
+        self.now += 6 * 3600
+        ids = [f"1001{i:05d}" for i in range(4)]
+        proxy = bus.BusProxy(self.config(daily_limit=9500), routes={rid: ROUTES[R1] for rid in ids}, fetch=self.fetch, clock=lambda: self.now)
+        self.get(proxy, ids[0])   # 공용 호출 차례를 먼저 쓴다: 넷째가 평소 길로 새지 않게
+        self.now += 1
+        for rid in ids[1:]:
+            self.assertEqual(self.get(proxy, rid, follow=rid)["routes"][rid]["status"], "fresh")
+        self.now += 1
+        ledger = proxy.ledger
+        self.assertEqual(ledger.reserve(self.now, follow=True)[1], "follow_paced")
+        ready = ledger.follow_next(self.now)
+        self.assertAlmostEqual(ready - self.now, 10 / 3 - 1, places=3)
+        self.assertTrue(ledger.reserve(ready, follow=True)[0])
+        self.now += 20   # 다 쉬고 나면 다시 셋을 한꺼번에
+        self.assertTrue(all(ledger.reserve(self.now, follow=True)[0] for _ in range(3)))
+
+    def test_following_all_day_never_passes_the_daily_limit(self):
+        proxy = self.proxy(daily_limit=300)
+        for _ in range(2879):   # 하루 내내 30초마다 두 노선
+            self.get(proxy, R1, R2, follow=R1)
+            self.now += 30
+        saved = json.loads(self.path.read_text())
+        self.assertEqual(saved["used"], len(self.calls))
+        self.assertLessEqual(saved["used"], 300)
+        self.assertLessEqual(saved["follow"], 90)
+        self.assertGreater(self.calls.count(R2), 50)   # 다른 노선도 하루 끝까지 받는다
+
+    def test_a_401_on_the_followed_route_is_retried_within_its_share(self):
+        self.now += 6 * 3600
+        results = [bus.BusError("upstream_auth"), [ROW]]
+        def fetch(rid, config):
+            self.calls.append(rid)
+            result = results.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+        self.fetch = fetch
+        body = self.get(self.proxy(daily_limit=9500), R1, follow=R1)
+        self.assertEqual((body["routes"][R1]["status"], body["routes"][R1]["retryAfterSeconds"]), ("fresh", 10))
+        self.assertEqual(json.loads(self.path.read_text())["follow"], 2)   # 다시 부른 것도 몫에 센다
 
     def test_stale_fallback_expires(self):
         proxy = self.proxy()

@@ -1,6 +1,7 @@
 """/bus/live · /api/bus/live: 입력 검사와 상태 코드. 응답 본문(schemaVersion 1)은 버스 서비스가 만든다.
 
-GET /api/bus/live?routes=<standard IDs>&focus=<one of those IDs>
+GET /api/bus/live?routes=<standard IDs>&focus=<one of those IDs>&follow=<one of those IDs>
+  focus: 먼저 받을 노선. follow: 지도에서 버스를 눌러 따라 보는 노선 하나 — 약 10초마다 새로 받고 routes[id].refreshSeconds 를 더 준다
 GET /api/bus/live?stop=<arsId>   정류장 도착 정보: 같은 주소라 Caddy 설정을 바꾸지 않는다.
 /api/ 아래지만 이미 화면이 읽는 옛 주소라 새 오류 모양({"error":{…}})을 쓰지 않는다.
 """
@@ -23,16 +24,18 @@ def invalid(message: str) -> dict[str, Any]:
     return {"schemaVersion": 1, "ok": False, "error": "invalid_request", "message": message}
 
 
-def parse_routes(query: dict[str, list[str]], known: dict[str, Any]) -> tuple[list[str], str]:
+def parse_routes(query: dict[str, list[str]], known: dict[str, Any]) -> tuple[list[str], str, str]:
     ids = list(dict.fromkeys(value.strip() for entry in query.get("routes", [])
                              for value in entry.split(",") if value.strip()))
     focus_values = query.get("focus", [])
     focus = focus_values[0].strip() if focus_values else ""
-    if (len(ids) > MAX_ROUTES or len(focus_values) > 1
+    follow_values = query.get("follow", [])
+    follow = follow_values[0].strip() if follow_values else ""
+    if (len(ids) > MAX_ROUTES or len(focus_values) > 1 or len(follow_values) > 1
             or any(not re.fullmatch(r"\d{9}", rid) or rid not in known for rid in ids)
-            or (focus and focus not in ids)):
-        raise ValueError("routes must contain at most 8 known route IDs; focus must be one of them")
-    return ids, focus
+            or (focus and focus not in ids) or (follow and follow not in ids)):
+        raise ValueError("routes must contain at most 8 known route IDs; focus and follow must be one of them")
+    return ids, focus, follow
 
 
 def positions(service: BusLiveService, query: dict[str, list[str]]) -> tuple[dict[str, Any], int]:
@@ -41,10 +44,10 @@ def positions(service: BusLiveService, query: dict[str, list[str]]) -> tuple[dic
     if service.data_error:
         return service.catalog_error(now), 503
     try:
-        ids, focus = parse_routes(query, service.routes)
+        ids, focus, follow = parse_routes(query, service.routes)
     except ValueError as error:
         return invalid(str(error)), 400
-    return service.snapshot(ids, focus, now), 200
+    return service.snapshot(ids, focus, now, follow), 200
 
 
 def arrivals(service: BusArrivalService, query: dict[str, list[str]]) -> tuple[dict[str, Any], int]:

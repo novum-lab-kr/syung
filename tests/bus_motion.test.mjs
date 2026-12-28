@@ -133,3 +133,15 @@ test('a large correction fades out at the old place and in at the new one instea
   const near = followBusPace({...old, from: 1100, to: 1100}, 1000, ahead => 1000 + ahead / 100, 60000);
   assert.equal(withBusFade(near, {...old, from: 1100, to: 1100}, 1000).leave, undefined, 'a small correction is not a jump');
 });
+
+test('10초마다 새 위치를 받아 앞서 그린 것을 알아도 뒤로 가지 않고, 다시 떠나면 따라간다', () => {
+  const pace = Array(100).fill(100);   // 1 m 에 100 ms = 초속 10 m
+  let motion = null, previous = 0;
+  for (let now = 0; now <= 90000; now += 250) {
+    const real = 500 + Math.max(0, now - 40000) / 100;   // 40초 동안 500 m 에 서 있다가 초속 10 m 로 간다
+    if (now % 10000 === 0) motion = followBusPace(motion, now, ahead => busPaceLead(pace, 50, real, now, now + ahead), 90000);
+    const shown = busMotionDistance(motion, now);
+    assert.ok(shown >= previous - .01, `${now} ms 에 ${previous} → ${shown}`); previous = shown;
+  }
+  assert.ok(Math.abs(previous - 1000) < 30, `떠난 뒤 실제 자리 가까이: ${previous}`);
+});

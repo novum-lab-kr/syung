@@ -28,7 +28,7 @@ export interface BusRoute {
 export interface BusData { routeById:Map<string, BusRoute>; stopById:Map<string, BusStop>; routesByStop:Map<string, BusRoute[]>; source?:unknown }
 // 실시간 응답(/api/bus/live?routes=…)
 interface LiveRow { id:string; routeId:string; lng:number; lat:number; heading?:number | null; receivedAt?:unknown; stopSequence?:unknown; mock?:boolean }
-interface RouteState { status?:string; retryAfterSeconds?:number; fetchedAt?:unknown; ageSeconds?:unknown }
+interface RouteState { status?:string; retryAfterSeconds?:number; refreshSeconds?:number; fetchedAt?:unknown; ageSeconds?:unknown }
 interface LivePayload { schemaVersion?:number; mode?:string; buses:LiveRow[]; routes?:Record<string, RouteState>; fetchedAt?:unknown; pollAfterSeconds?:unknown }
 // 도착 정보 응답(/api/bus/live?stop=…)의 줄 · 버스(etaAt 은 이 화면이 붙인다)
 interface ArrivalBus { message?:string; seconds?:number; last?:boolean; etaAt?:number | null }
@@ -277,10 +277,12 @@ export function visibleBusRoutes(data:BusData, box:Readonly<Box>, selected:strin
   return found.sort((a, b) => a.rank - b.rank || a.route.id.localeCompare(b.route.id));
 }
 
-export function busRequestURL(routeIds:Iterable<string>, selected:string | null = null) {
+// follow: 직접 누른 버스의 노선 — 서버가 그 노선만 10초마다 새로 받는다(하루 몫을 다 쓰면 평소 간격 · server/services/bus.py)
+export function busRequestURL(routeIds:Iterable<string>, selected:string | null = null, follow:string | null = null) {
   const ids = [...new Set(routeIds)].slice(0, 8);
   const query = new URLSearchParams({routes: ids.join(',')});
   if (selected && ids.includes(selected)) query.set('focus', selected);
+  if (follow && ids.includes(follow)) query.set('follow', follow);
   return `/api/bus/live?${query}`;
 }
 
@@ -288,10 +290,11 @@ export function busRequestURL(routeIds:Iterable<string>, selected:string | null 
 // 대개 막 받은 자리를 받는다(30초마다 따로 물으면 캐시 나이 0~30초가 그대로 늦음에 더해졌다 — 2026-10-11 143번 중앙 69초).
 // 고른 노선이 여럿이면 가장 먼저 새로워질 노선에 맞춘다. 서울시 호출은 서버가 노선마다 캐시 30초 · 하루 장부로 정해서
 // 화면이 더 자주 물어도 노선마다 30초에 한 번을 넘지 않는다. 상한 60초: 서버는 90초 안에 물은 노선만 '보는 중'으로 먼저 새로 받는다.
-const POLL_SLACK_MS = 2000, POLL_MIN_MS = 5000, POLL_MAX_MS = 60000;
-// 그 노선의 다음 새 자리가 서버에 생길 때까지(ms) — 모르면 null
+const POLL_SLACK_MS = 2000, POLL_MIN_MS = 5000, POLL_MAX_MS = 60000, ROUTE_REFRESH_S = 30;
+// 그 노선의 다음 새 자리가 서버에 생길 때까지(ms) — 모르면 null. 자주 받는 노선(refreshSeconds 10)은 묻는 그때 서버가 새로 받으니 여유 없이 묻는다
+const pollSlack = (state:RouteState) => state.refreshSeconds != null && state.refreshSeconds < ROUTE_REFRESH_S ? 0 : POLL_SLACK_MS;
 export const busRouteRefreshMs = (state:RouteState | null | undefined) => state && ['fresh', 'cached', 'stale'].includes(state.status!) && Number.isFinite(state.retryAfterSeconds)
-  ? Math.min(POLL_MAX_MS, Math.max(POLL_MIN_MS, state.retryAfterSeconds! * 1000 + POLL_SLACK_MS)) : null;
+  ? Math.min(POLL_MAX_MS, Math.max(POLL_MIN_MS, state.retryAfterSeconds! * 1000 + pollSlack(state))) : null;
 export function busPollDelay(payload:Partial<LivePayload> | null | undefined, ids:readonly string[] = []) {
   const base = Math.min(POLL_MAX_MS, Math.max(15000, (Number(payload?.pollAfterSeconds) || 30) * 1000));   // 서버가 권하는 간격: 새 때를 모르는 노선(아직 못 받음 등)은 이대로
   return ids.length ? Math.min(...ids.map(id => busRouteRefreshMs(payload?.routes?.[id]) ?? base)) : base;
@@ -642,7 +645,7 @@ class BusLayer {
     const nearby=this.nearbyOn();
     this.requested=nearby?this.nearbyRoutes(this.data,screen):this.liveIds().length?busRoutesNearStops(this.data,boundsArray(this.map.getBounds()),this.liveIds(),screen):[];
     this.renderStatic(); this.renderCheck(); this.draw(); this.updateStatus();
-    const ids = this.requested, key = `${ids.join(',')}|${this.selectedRoute || this.journeyIds[0] || ''}`;
+    const ids = this.requested, key = `${ids.join(',')}|${this.selectedRoute || this.journeyIds[0] || ''}|${this.pressedBusRoute() || ''}`;
     if (!this.active() || !ids.length) { this.stopLive(); return; }
     if (key !== this.requestKey) { 
       this.stopLive(); this.requestKey = key;
@@ -747,7 +750,7 @@ class BusLayer {
     if (this.nearbyOn()) this.nearbyAt = performance.now();
     const timeout = setTimeout(() => controller.abort(), 12000), started = performance.now();
     try {
-      const r = await this.fetcher(busRequestURL(ids, this.selectedRoute||this.journeyIds[0]), {cache: 'no-store', signal: controller.signal});
+      const r = await this.fetcher(busRequestURL(ids, this.selectedRoute||this.journeyIds[0], this.pressedBusRoute()), {cache: 'no-store', signal: controller.signal});
       if (!r.ok) throw new Error('Bus live unavailable');
       const payload = await r.json();
       this.rtt = this.rtt * .7 + Math.min(5000, performance.now() - started) * .3;   // 묻고 받기까지(서울시를 새로 부르면 그만큼 길다)
@@ -1066,6 +1069,11 @@ class BusLayer {
     }
     this.ends={legs:this.journeyLegs,data:this.data,map};
     return map;
+  }
+  // 지도에서 직접 누른 버스의 노선(정류장에서 따라가기 · 노선 고르기 · 길찾기는 아니다). 버스가 지도에서 사라지면 null
+  pressedBusRoute():string | null {
+    const bus = this.selection?.kind === 'bus' ? this.fleet.get(this.selection.id) : null;
+    return bus && bus.route.id === this.selectedRoute ? bus.route.id : null;
   }
   // 정류장 팝업에서 고른 노선 하나는 노선 전체가 보이게 멀리 빼도 그 노선 버스를 계속 받는다(호출은 노선 1개)
   // 길찾기 버스 노선(맞춘 것만)도 고른 노선처럼 멀리서도 받는다(경로 전체를 보는 줌에서 탈 버스가 보이게, 2026-10-11) — 1~2개 노선

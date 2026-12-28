@@ -51,6 +51,8 @@ JOURNEY_PENDING = 8       # 답을 기다리는 호출이 이만큼 쌓이면 �
 JOURNEY_RESERVE = 0.2     # 하루 한도의 이 몫은 정류장을 누른 사람에게 남긴다
 # 달리는 버스의 문구만 믿는다. 출발대기 · 회차대기 · [차고지출발] · 운행종료는 초가 있어도 언제 올지 모른다
 RUNNING_MESSAGE = re.compile(r"곧 도착|\d+분후\[\d+번째 전\]")
+# 지도에서 누른 버스의 노선(follow)을 새로 받는 간격. 서울시 위치는 중앙 15초 · p90 21초마다 바뀐다(101번 18대 3분, 2026-12-28)
+FOLLOW_SECONDS = 10
 WATCH_SECONDS = 90   # 지도가 이 안에 물은 노선은 '보는 중': 수집보다 먼저 새로 받아 둔다
 
 
@@ -67,7 +69,7 @@ def note_failure(proxy: BusLiveService | BusArrivalService, key: str, code: str,
         proxy.backoff_until = now + 300
 
 
-def retry_reserve(proxy: BusLiveService | BusArrivalService, key: str) -> bool:
+def retry_reserve(proxy: BusLiveService | BusArrivalService, key: str, *, follow: bool = False) -> bool:
     """방금 부른 게 섞여 온 401 이면 바로 한 번 더 부를 자리를 잡는다(장부에 센다).
     사람이 누른 그 응답에서 바로 보이게: 안 그러면 지도가 다시 물을 때(15초)까지 비어 있다."""
     with proxy.lock:
@@ -75,7 +77,7 @@ def retry_reserve(proxy: BusLiveService | BusArrivalService, key: str) -> bool:
         if not failure or failure[1] != "upstream_auth" or proxy.backoff_until > proxy.clock() or key in proxy.pending:
             return False
         try:
-            allowed, _, _ = proxy.ledger.reserve(proxy.clock(), paced=False)
+            allowed, _, _ = proxy.ledger.reserve(proxy.clock(), paced=False, follow=follow)
         except BusError:
             return False
         if allowed:
@@ -226,8 +228,16 @@ class BusLiveService:
         """정적 노선 자료를 못 읽었을 때의 응답 본문."""
         return self._body([], now, errors=[error_entry(None, "data_unavailable")])
 
-    def snapshot(self, ids: list[str], focus: str, now: float) -> Row:
+    def _follow_next(self, now: float) -> float | None:
+        try:
+            return self.ledger.follow_next(now)
+        except BusError:
+            return None
+
+    def snapshot(self, ids: list[str], focus: str, now: float, follow: str = "") -> Row:
         """검사를 마친 노선들(routes/bus.py)의 버스 · 노선별 상태. 필요하면 한 노선을 새로 받는다.
+        follow: 지도에서 버스를 눌러 따라 보는 노선 — FOLLOW_SECONDS 마다 받는다. 같은 노선을 여럿이 봐도 캐시 · pending 을
+        같이 써서 호출은 하나다. 하루 몫을 다 쓰면(QuotaLedger FOLLOW_SHARE) follow 가 없는 것과 같다.
         now: 요청을 받은 때(routes 가 검사 전에 잡는다)."""
         with self.lock:
             for rid in ids:
@@ -244,10 +254,22 @@ class BusLiveService:
 
         chosen: str | None = None
         storage_error: str | None = None
+        following = False   # 이번 호출이 follow 몫인가
+        follow_seconds = min(FOLLOW_SECONDS, self.config.cache_seconds)
         with self.lock:
-            due = [rid for rid in ids if rid not in self.pending
-                   and now - self.cache.get(rid, (-math.inf, []))[0] >= self.config.cache_seconds
-                   and now >= self.failures.get(rid, (0, ""))[0]]
+            if (follow and follow not in self.pending and now >= self.backoff_until
+                    and now - self.cache.get(follow, (-math.inf, []))[0] >= follow_seconds
+                    and now >= self.failures.get(follow, (0, ""))[0]):
+                try:
+                    following, _, gate = self.ledger.reserve(now, follow=True)
+                    if following:
+                        chosen, self.next_at = follow, gate   # 같이 물은 다른 노선에 공용 차례를 맞게 알린다
+                        self.pending.add(follow)
+                except BusError as error:
+                    storage_error = error.code
+            due = [] if chosen else [rid for rid in ids if rid not in self.pending
+                                       and now - self.cache.get(rid, (-math.inf, []))[0] >= self.config.cache_seconds
+                                       and now >= self.failures.get(rid, (0, ""))[0]]
             # Unknown/oldest first prevents the first visible route starving its neighbours.
             due.sort(key=lambda rid: (0 if rid == focus else 1, self.cache.get(rid, (-math.inf, []))[0], ids.index(rid)))
             if due and now >= self.backoff_until:
@@ -261,9 +283,10 @@ class BusLiveService:
                         self.pending.add(chosen)
                 except BusError as error:
                     storage_error = error.code
-        if chosen and not self._fetch(chosen) and retry_reserve(self, chosen):
+        if chosen and not self._fetch(chosen) and retry_reserve(self, chosen, follow=following):
             self._fetch(chosen)
         now = self.clock()
+        follow_at = self._follow_next(now) if follow else None   # 자주 받는 호출을 또 해도 되는 때(None = 평소 간격으로)
         buses, statuses, errors = cast("list[Row]", []), cast("dict[str, Row]", {}), cast("list[Row]", [])
         with self.lock:
             for rid in ids:
@@ -278,12 +301,16 @@ class BusLiveService:
                     status = "stale"
                 else:
                     status = "error" if failure or storage_error else "deferred"
+                if rid == follow and follow_at is not None:   # 하루치를 나눠 쓰는 간격(next_at)은 기다리지 않는다
+                    retry = max(self.backoff_until, failure[0] if failure else 0, (stamp or 0) + follow_seconds, follow_at)
                 reason = storage_error or (failure[1] if failure else "in_flight" if rid in self.pending
                                           else "backoff" if now < self.backoff_until else self.last_block or "paced")
                 # Keep recent stale observations for display, but never resurrect old buses.
                 visible = cached if stamp is not None and age is not None and age <= self.config.stale_seconds else []
                 buses.extend(visible)
                 statuses[rid] = status_entry(status, stamp, now, visible, max(1, math.ceil(retry - now)))
+                if rid == follow:
+                    statuses[rid]["refreshSeconds"] = math.ceil(follow_seconds if follow_at is not None else self.config.cache_seconds)
                 if status in ("stale", "deferred", "error"):
                     statuses[rid]["reason"] = reason
                 if failure:

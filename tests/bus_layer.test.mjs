@@ -1040,3 +1040,37 @@ test('도착정보로 정류장을 지난 것을 안 버스는 지도에서도 �
     layer.reduced.matches = true; start(200); await open('8분후[5번째 전]'); assert.equal(after(0), stop + 20);
   } finally { arrivalBody = saved; }
 }));
+
+test('직접 누른 버스의 노선만 follow 로 자주 받고, 선택을 풀거나 화면이 숨으면 멈춘다', () => withLayerFixture(async (layer, requested) => {
+  const settle = () => new Promise(resolve => setImmediate(resolve)), last = () => new URL(requested.filter(url => url.includes('routes=')).at(-1), 'http://test').searchParams;
+  const row = {id: 'bus-1', routeId: route.id, lng: 127.001, lat: 37.501, receivedAt: new Date().toISOString()};
+  const feed = () => layer.setLiveData({schemaVersion: 1, mode: 'live', buses: [row], routes: {[route.id]: {status: 'fresh', retryAfterSeconds: 10, refreshSeconds: 10}}}, [route.id]);
+  await settle();
+  assert.equal(last().has('follow'), false, '안 누르면 보내지 않는다');
+  layer.select({kind: 'route', id: route.id}, route.id); await settle();
+  assert.equal(last().get('focus'), route.id); assert.equal(last().has('follow'), false, '노선만 고르면 보내지 않는다');
+  feed();
+  assert.equal(layer.pollMs, 10000, '서버가 알려 준 때에 맞춘다');
+  let asked = requested.length;
+  layer.select({kind: 'bus', id: 'bus-1'}, route.id);
+  assert.equal(requested.length, asked + 1, '같은 노선이 이미 골라져 있어도 누르자마자 새로 묻는다');
+  assert.equal(last().get('follow'), route.id); assert.equal(last().get('focus'), route.id);
+  await settle(); feed();
+  layer.select({kind: 'stop', id: stops.stops[0].id}, null); layer.stopRoute(route.id); await settle();
+  assert.equal(last().has('follow'), false, '정류장에서 따라가기는 보내지 않는다');
+  feed(); layer.select({kind: 'bus', id: 'bus-1'}, route.id); await settle();
+  document.hidden = true; layer.visibility(); asked = requested.length;
+  assert.equal(layer.pollTimer, 0, '화면이 숨으면 멈춘다');
+  await layer.pollLive(); assert.equal(requested.length, asked);
+  document.hidden = false; feed(); layer.clearSelection(); await settle();
+  assert.equal(layer.pressedBusRoute(), null);
+  assert.equal(requested.slice(asked).some(url => url.includes('follow=')), false, '선택을 풀면 보내지 않는다');
+}));
+
+test('다음 받기: 자주 받는 노선은 여유 없이, 하루 몫을 다 써 평소 간격이면 예전처럼', () => {
+  const at = (retryAfterSeconds, refreshSeconds) => busPollDelay({pollAfterSeconds: 30, routes: {a: {status: 'cached', retryAfterSeconds, refreshSeconds}}}, ['a']);
+  assert.equal(at(10, 10), 10000);
+  assert.equal(at(1, 10), 5000);
+  assert.equal(at(28, 30), 30000);
+  assert.equal(at(10, undefined), 12000);
+});
