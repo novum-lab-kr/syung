@@ -8,7 +8,7 @@ from server.services import journey_graph as graph
 from server.store import journey_data
 
 TEN = 10 * 3600
-UNSURE = {"마포13", "동작05-1", "관악02", "노원13"}   # 근거가 약해 시간표 그대로 두는 노선
+UNSURE = {"마포13", "동작05-1", "관악02", "노원13", "동대문01", "동작19", "성동12", "성북22"}   # 근거가 약해 시간표 그대로 두는 노선
 STOP = ("100000001", "01001")
 HOURS = [[1.0] * 24, [0.9] * 24, [0.8] * 24]
 MAEUL = {"hours": HOURS, "routes": {"종로09": [{"t": [0, 100, 200], "real": [0, 160, 400]}]}}
@@ -52,7 +52,7 @@ class MaeulRunsTest(unittest.TestCase):
         self.assertEqual(set(pace), {"source", "days", "hours", "routes"})
         self.assertEqual([len(day) for day in pace["hours"]], [24, 24, 24])
         self.assertTrue(all(0.5 < value < graph.SLOWEST_BUS for day in pace["hours"] for value in day))
-        self.assertEqual(len(pace["routes"]), 243)
+        self.assertEqual(len(pace["routes"]), 239)
         self.assertFalse(UNSURE & set(pace["routes"]))
         self.assertFalse([name for name in pace["routes"] if name.startswith("중구")])   # 인천 영종도
         self.assertIsNone(re.search(r"[가-힣]{2}\d{2}[가-힣]\d{4}", text))   # 차량번호
@@ -71,7 +71,7 @@ class MaeulRunsTest(unittest.TestCase):
         maeul = {pi for pi in paced if graph.BROUTES[graph.BPATS[pi]["r"]][0] in names}
         self.assertEqual(paced - maeul, set(graph.SEOUL))
         self.assertFalse(maeul & set(graph.SEOUL))
-        self.assertEqual({graph.BROUTES[graph.BPATS[pi]["r"]][0] for pi in maeul}, names)   # 243개 노선 모두에 들어간다
+        self.assertEqual({graph.BROUTES[graph.BPATS[pi]["r"]][0] for pi in maeul}, names)   # 239개 노선 모두에 들어간다
         for pi, pat in enumerate(graph.BPATS):
             if pi not in paced:
                 self.assertEqual(pat["t"], raw[pi]["t"])

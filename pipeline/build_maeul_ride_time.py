@@ -37,7 +37,9 @@ MIN_TOTAL = 30         # 날들을 합쳐 이만큼은 — 하루만 겨우 넘�
 MIN_BEFORE = 0.5       # 앞 정류장 건수가 이 비율은 되어야 — 앞이 덜 찍히면 여행시간에 찍히지 않은 구간과 종점 대기까지 든다
 MIN_CELLS = 5          # 노선의 배율은 구간이 이만큼은 있어야
 MIN_HOUR = 100         # 시간대 표본이 이보다 적으면 가장 가까운 시간대 값(밤 0~5시)
-UNSURE = {"마포13", "동작05-1", "관악02", "노원13"}   # 차례로: 완주 시간의 약 2배로 나옴 · 한 방향만 있음 · 파일에 없음 · 파일에 없음(2026-12-28 사용자 결정)
+UNSURE = {"마포13", "동작05-1", "관악02", "노원13",   # 차례로: 완주 시간의 약 2배로 나옴 · 한 방향만 있음 · 파일에 없음 · 파일에 없음(2026-12-28 사용자 결정)
+          "동대문01", "동작19", "성동12", "성북22"}   # 실제 값이 있는 구간이 절반 미만: 0% · 31% · 48% · 48%(2026-12-28 사용자 결정)
+MIN_REAL = 0.5         # 노선의 구간 중 실제 값이 이 비율보다 적은데 UNSURE 에 없으면 이름을 알린다
 MIN_SHARE = 0.6        # 운행이 노선의 이만큼은 달려야 시간대를 배운다
 
 
@@ -261,6 +263,10 @@ def main() -> int:
     print("날", days, "| 서울 마을버스 패턴", len(patterns), "· 노선", len(names), "| 파일에 없음", sorted(p.name for p in patterns if not p.days),
           "| 탐색 자료에 없음", sorted({name for name, _day in stops} - names))
     print("구간", sum(len(p.steps) for p in patterns), "· 실제 값", sum(any(cells[k] for cells in p.days.values()) for p in patterns for k in range(len(p.steps))))
+    seen: dict[str, list[bool]] = defaultdict(list)
+    for pattern in patterns:
+        seen[pattern.name] += [any(cells[k] for cells in pattern.days.values()) for k in range(len(pattern.steps))]
+    print(f"실제 값이 {MIN_REAL:.0%} 미만인데 UNSURE 에 없음", [f"{name} {mean(cells):.0%}" for name, cells in seen.items() if mean(cells) < MIN_REAL and name not in UNSURE])
     grade(patterns, days)
     if "--check" in sys.argv:
         return 0
