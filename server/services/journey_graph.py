@@ -1652,9 +1652,23 @@ class _BusLive:
         return self.got
 
 
+def _same_ride(leg: Row) -> set[Node]:
+    """이 탈것 구간 대신 탈 수 있는 것(_search only): 지하철은 그 노선, 버스는 타는 정류장에서 내리는 정류장까지 가는 모든 노선 —
+    고른 버스가 실시간으로 늦으면 같은 정류장에 먼저 오는 다른 번호로 바꾼다."""
+    if leg["type"] != "bus":
+        return {leg["_ban"][1]}
+    board, alight = BPATS[leg["_run"][0]]["s"][leg["_at"]], leg["_stop"]
+    rides: set[Node] = {leg["_ban"][0]}
+    for pi, k in BUS_AT.get(board, ()):
+        stops = BPATS[pi]["s"]
+        if any(stops[j] == alight and _alights(pi, j) for j in range(k + 1, len(stops))):
+            rides.add(("bus", BPATS[pi]["r"], board))
+    return rides
+
+
 def _with_bus_live(found: list[Row], arrivals: BusTimes, when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk],
                    dest: tuple[float, float], live: Live, run_batch: Callable[[list[Job], float], list[Row | None]]) -> list[Row]:
-    """실시간 도착이 온 정류장에서 버스를 타는 길마다, 그 길이 탄 지하철 노선 · 버스(타는 정류장까지)만으로 다시 찾아 시각을 맞춘다(뒤 갈아타기까지 따라 밀린다).
+    """실시간 도착이 온 정류장에서 버스를 타는 길마다, 그 길이 탄 지하철 노선 · 같은 두 정류장 사이 버스(_same_ride)만으로 다시 찾아 시각을 맞춘다(뒤 갈아타기까지 따라 밀린다).
     모든 길을 다시 찾지 않는다 — 버스 든 탐색 하나가 0.1~0.75초(2026-12-28)이고, 묻지 않은 정류장의 시간표 버스로 옮겨 갈 뿐이다.
     시간 안에 못 맞춘 길은 시간표 그대로 둔다. 다 돌았는데 길이 없으면(막차가 이미 지나갔다) 뺀다."""
     def touched(r: Row) -> bool:
@@ -1665,7 +1679,7 @@ def _with_bus_live(found: list[Row], arrivals: BusTimes, when: datetime, start: 
     if not again:
         return found
     jobs: list[Job] = [(when, start, goal, live, found[i]["_cost"][0], frozenset(), frozenset({"subway", "bus"}), math.inf, dest, found[i]["_cost"][1], 0.0,
-             arrivals, frozenset(l["_ban"][0 if l["type"] == "bus" else 1] for l in found[i]["legs"] if l["type"] != "walk")) for i in again]
+             arrivals, frozenset(ride for l in found[i]["legs"] if l["type"] != "walk" for ride in _same_ride(l))) for i in again]
     begin = time.monotonic()
     results = run_batch(jobs, BUS_LIVE_SECONDS)
     in_time = time.monotonic() - begin < BUS_LIVE_SECONDS and any(results)   # 하나도 없으면 일꾼이 죽은 것일 수 있다

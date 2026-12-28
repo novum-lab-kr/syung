@@ -214,6 +214,20 @@ class RetimeTest(LiveNetwork):
                                     lambda jobs, seconds: [graph._search_job(job) for job in jobs])
         self.assertEqual([(leg["from"], leg["realtime"]) for leg in rows[0]["legs"] if leg["type"] == "bus"], [("갈아타는곳", True)])
 
+    def test_a_late_bus_gives_way_to_another_line_between_the_same_stops(self):
+        # 1번을 골랐는데 실시간으로 보니 20분 뒤에 온다. 같은 정류장에서 같은 곳에 가는 2번이 먼저 온다(3번은 내릴 곳에 안 간다)
+        self.connect([("1", [1, 2], [0, 600], [120, 1800]), ("2", [1, 3, 2], [0, 300, 600], [300]), ("3", [1, 3], [0, 300], [180])])
+        row = {**self.find(start=1), "_cost": (graph.TIE_PENALTY, 1.0)}
+        self.assertEqual(self.buses(row), [("1", 120, False)])
+        seen = []
+
+        def run(jobs, seconds):
+            seen.extend(jobs)
+            return [graph._search_job(job) for job in jobs]
+        rows = graph._with_bus_live([row], {"A1": {"1": [T0 + 1200]}}, WHEN, self.start, self.goal, (37.6, 127.1), {}, run)
+        self.assertEqual([self.buses(r) for r in rows], [[("2", 300, False)]])
+        self.assertEqual(seen[0][-1], frozenset({("bus", 0, 1), ("bus", 1, 1)}))
+
 
 class PlannerTest(unittest.TestCase):
     class Arrivals:
