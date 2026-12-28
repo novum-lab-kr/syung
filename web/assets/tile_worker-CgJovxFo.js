@@ -610,6 +610,8 @@ function buildingBaseM(props) {
 ].map((kind) => kind + word) : [word]).sort((left, right) => right.length - left.length);
 // web/map/building_merge.mts
 const GRID = 512;
+const PAD = 12;
+const SIDE = 536;
 const OVERLAP_SHARE = .3;
 const SAME_SHARE = .5;
 const OTHER_SHARE = .2;
@@ -620,7 +622,7 @@ function eachCell(rings, cell, visit) {
 		if (y < top) top = y;
 		if (y > bottom) bottom = y;
 	}
-	const rowFrom = Math.max(0, Math.ceil(top / cell - .5)), rowTo = Math.min(511, Math.floor(bottom / cell - .5));
+	const rowFrom = Math.max(-12, Math.ceil(top / cell - .5)), rowTo = Math.min(523, Math.floor(bottom / cell - .5));
 	const cross = [];
 	for (let row = rowFrom; row <= rowTo; row++) {
 		const y = (row + .5) * cell;
@@ -631,8 +633,8 @@ function eachCell(rings, cell, visit) {
 		}
 		cross.sort((left, right) => left - right);
 		for (let k = 0; k + 1 < cross.length; k += 2) {
-			const colFrom = Math.max(0, Math.ceil(cross[k] / cell - .5)), colTo = Math.min(511, Math.floor(cross[k + 1] / cell - .5));
-			for (let col = colFrom; col <= colTo; col++) visit(row * GRID + col);
+			const colFrom = Math.max(-12, Math.ceil(cross[k] / cell - .5)), colTo = Math.min(523, Math.floor(cross[k + 1] / cell - .5));
+			for (let col = colFrom; col <= colTo; col++) visit((row + PAD) * SIDE + col + PAD);
 		}
 	}
 }
@@ -644,8 +646,8 @@ function centerCell(rings, cell) {
 		sumX += x;
 		sumY += y;
 	}
-	const col = Math.floor(sumX / outer.length / cell), row = Math.floor(sumY / outer.length / cell);
-	return col >= 0 && col < GRID && row >= 0 && row < GRID ? row * GRID + col : -1;
+	const col = Math.floor(sumX / outer.length / cell) + PAD, row = Math.floor(sumY / outer.length / cell) + PAD;
+	return col >= 0 && col < SIDE && row >= 0 && row < SIDE ? row * SIDE + col : -1;
 }
 function signedArea(ring) {
 	let twice = 0;
@@ -754,7 +756,7 @@ function mergeBuildingTiles(kr, ofm) {
 	const own = readLayer(kr, "building"), extra = readLayer(ofm, "building");
 	if (!extra.feats.length) return kr;
 	const extent = own.extent, cell = extent / GRID, scale = extent / extra.extent;
-	const taken = new Uint8Array(GRID * GRID), ownBuildings = [];
+	const taken = new Uint8Array(SIDE * SIDE), ownBuildings = [];
 	for (const feat of own.feats) {
 		if (feat.type !== 3) continue;
 		const rings = ringsOf(feat.geom);
@@ -774,29 +776,31 @@ function mergeBuildingTiles(kr, ofm) {
 	for (const feat of extra.feats) {
 		if (feat.type !== 3) continue;
 		const rings = ringsOf(feat.geom).map((ring) => ring.map(([x, y]) => [Math.round(x * scale), Math.round(y * scale)]));
-		const heightM = buildingHeightM(feat.props), baseM = buildingBaseM(feat.props);
-		for (const polygon of splitPolygons(rings)) osm.push({
-			shape: shapeOf(polygon),
-			heightM,
-			baseM
-		});
-		let cells = 0, covered = 0;
-		eachCell(rings, cell, (index) => {
-			cells++;
-			covered += taken[index];
-		});
-		if (!cells) {
-			const index = centerCell(rings, cell);
-			cells = 1;
-			covered = index >= 0 ? taken[index] : 0;
+		const heightM = buildingHeightM(feat.props), baseM = buildingBaseM(feat.props), props = cleanProps(feat.props);
+		for (const polygon of splitPolygons(rings)) {
+			osm.push({
+				shape: shapeOf(polygon),
+				heightM,
+				baseM
+			});
+			let cells = 0, covered = 0;
+			eachCell(polygon, cell, (index) => {
+				cells++;
+				covered += taken[index];
+			});
+			if (!cells) {
+				const index = centerCell(polygon, cell);
+				cells = 1;
+				covered = index >= 0 ? taken[index] : 0;
+			}
+			if (covered / cells >= OVERLAP_SHARE) continue;
+			added.push({
+				...feat.id === void 0 ? {} : { id: feat.id },
+				type: 3,
+				parts: polygon,
+				props
+			});
 		}
-		if (covered / cells >= OVERLAP_SHARE) continue;
-		added.push({
-			...feat.id === void 0 ? {} : { id: feat.id },
-			type: 3,
-			parts: rings,
-			props: cleanProps(feat.props)
-		});
 	}
 	const filled = fillHeights(ownBuildings, osm, extent);
 	if (!added.length && !filled) return kr;
