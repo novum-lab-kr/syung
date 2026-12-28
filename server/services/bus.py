@@ -55,7 +55,19 @@ JOURNEY_RESERVE = 0.2     # 하루 한도의 이 몫은 정류장을 누른 사�
 RUNNING_MESSAGE = re.compile(r"곧 도착|\d+분후\[\d+번째 전\]")
 # 지도에서 누른 버스의 노선(follow)을 새로 받는 간격. 서울시 위치는 중앙 15초 · p90 21초마다 바뀐다(101번 18대 3분, 2026-12-28)
 FOLLOW_SECONDS = 10
+# 새벽에는 심야버스만 받는다(사용자 결정 2026-12-29): 이 시간(KST 시, 끝은 안 듦)에 일반 노선은 거의 안 다닌다
+# (KTDB 2025-03 시간표로 02:15 10대 · 03:15 1대 · 04:15 289대). 누른 버스 · 방금 고른 노선도 같고, 정류장 도착정보는 그대로다
+REST_HOURS = (2, 4)
 WATCH_SECONDS = 90   # 지도가 이 안에 물은 노선은 '보는 중': 수집보다 먼저 새로 받아 둔다
+
+
+def rest_until(route: Row, now: float) -> float | None:
+    """이 노선의 위치를 받지 않는 시간이면 다시 받는 때(04:00), 아니면 None.
+    심야버스는 노선 자료의 type 으로 가른다: 서울시 자료의 유형 칸이 비어 typeCode 가 없다. 새벽A 는 유형이 간선이라 일반 노선이다."""
+    local = datetime.fromtimestamp(now, KST)
+    if route.get("type") == "night" or not REST_HOURS[0] <= local.hour < REST_HOURS[1]:
+        return None
+    return local.replace(hour=REST_HOURS[1], minute=0, second=0, microsecond=0).timestamp()
 
 
 def note_failure(proxy: BusLiveService | BusArrivalService, key: str, code: str, retry: float) -> None:
@@ -259,7 +271,7 @@ class BusLiveService:
         lane: Lane | None = None   # 이번 호출이 쓴 몫(None = 평소 간격)
         follow_seconds = min(FOLLOW_SECONDS, self.config.cache_seconds)
         with self.lock:
-            if (follow and follow not in self.pending and now >= self.backoff_until
+            if (follow and follow not in self.pending and rest_until(self.routes[follow], now) is None and now >= self.backoff_until
                     and now - self.cache.get(follow, (-math.inf, []))[0] >= follow_seconds
                     and now >= self.failures.get(follow, (0, ""))[0]):
                 try:
@@ -269,7 +281,7 @@ class BusLiveService:
                         self.pending.add(follow)
                 except BusError as error:
                     storage_error = error.code
-            due = [] if chosen else [rid for rid in ids if rid not in self.pending
+            due = [] if chosen else [rid for rid in ids if rid not in self.pending and rest_until(self.routes[rid], now) is None
                                        and now - self.cache.get(rid, (-math.inf, []))[0] >= self.config.cache_seconds
                                        and now >= self.failures.get(rid, (0, ""))[0]]
             # Unknown/oldest first prevents the first visible route starving its neighbours.
@@ -300,6 +312,13 @@ class BusLiveService:
             for rid in ids:
                 stamp, cached = self.cache.get(rid, cast("tuple[None, list[Row]]", (None, [])))
                 age = now - stamp if stamp is not None else None
+                rest = rest_until(self.routes[rid], now)
+                if rest is not None and (age is None or age >= self.config.cache_seconds):
+                    # 쉬는 노선은 늦은 것이 아니다: stale · deferred 로 답하면 지도가 '버스 위치 갱신 지연'을 띄우고 멈춘 버스를 남긴다
+                    statuses[rid] = status_entry("unavailable", stamp, now, [], max(1, math.ceil(rest - now)))
+                    if rid == follow:
+                        statuses[rid]["refreshSeconds"] = math.ceil(self.config.cache_seconds)
+                    continue
                 failure = self.failures.get(rid)
                 retry = max(self.next_at, self.backoff_until, failure[0] if failure else 0)
                 if stamp is not None and age is not None and age < self.config.cache_seconds:   # age 는 stamp 가 있을 때만 있다
@@ -356,7 +375,8 @@ class BusLiveService:
                     del self.watched[rid]
             return [rid for _, rid in sorted(
                 (self.cache.get(rid, (-math.inf, []))[0], rid) for rid in self.watched
-                if rid not in self.pending and now - self.cache.get(rid, (-math.inf, []))[0] >= self.config.cache_seconds
+                if rid not in self.pending and rest_until(self.routes[rid], now) is None
+                and now - self.cache.get(rid, (-math.inf, []))[0] >= self.config.cache_seconds
                 and now >= self.failures.get(rid, (0, ""))[0])]
 
     def background_once(self, sample_rid: str | None) -> tuple[float, bool]:
@@ -415,7 +435,8 @@ class BusLiveService:
             quota = {"day": day_bounds(now)[0], "used": None, "limit": self.config.daily_limit, "remaining": None}
             if not any(error["code"] == "quota_storage" for error in errors):
                 errors.append(error_entry(None, "quota_storage"))
-        ready = all(statuses.get(rid, {}).get("status") in ("fresh", "cached", "mock") for rid in ids)
+        settled = ("fresh", "cached", "mock") + (("unavailable",) if self.mode == "live" else ())   # live 의 unavailable = 새벽에 쉬는 노선
+        ready = all(statuses.get(rid, {}).get("status") in settled for rid in ids)
         return {"schemaVersion": 1, "ok": ready and not errors, "mode": self.mode,
                 "fetchedAt": iso(now), "pollAfterSeconds": 15 if self.mode == "mock" or not ready else 30,   # 못 받은 노선은 15초 뒤 다시
                 "busCount": len(buses), "buses": buses, "routes": statuses, "quota": quota, "errors": errors}

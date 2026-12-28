@@ -426,6 +426,59 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(body["routes"][R1]["status"], "stale", "이미 받아 둔 노선은 간격을 지킨다")
         self.assertEqual(len(self.calls), 2)
 
+    def rest_proxy(self):
+        """R1 = 일반 노선, R2 = 심야버스. 하루 한도는 간격에 안 걸리게 크게."""
+        routes = {R1: {**ROUTES[R1], "type": "trunk"}, R2: {**ROUTES[R2], "type": "night"}}
+        return bus.BusProxy(self.config(daily_limit=1000000), routes=routes, fetch=self.fetch, clock=lambda: self.now)
+
+    def test_only_night_buses_are_fetched_between_two_and_four(self):
+        midnight = self.now
+        for hour, minute, second, rests in ((1, 59, 59, False), (2, 0, 0, True), (3, 59, 59, True), (4, 0, 0, False)):
+            for how in ({}, {"focus": R1}, {"follow": R1}):
+                with self.subTest(at=(hour, minute, second), how=how):
+                    self.now, self.calls = midnight + hour * 3600 + minute * 60 + second, []
+                    self.path.unlink(missing_ok=True)
+                    proxy = self.rest_proxy()
+                    state = self.get(proxy, R1, **how)["routes"][R1]
+                    self.assertEqual((self.calls, state["status"]), ([], "unavailable") if rests else ([R1], "fresh"))
+                    self.path.unlink(missing_ok=True)   # 호출 간격과 상관없이 본다
+                    self.get(proxy, R2)
+                    self.assertEqual(self.calls[-1:], [R2], "심야버스는 늘 받는다")
+
+    def test_a_resting_route_is_not_reported_as_late(self):
+        self.now += 2 * 3600 - 10   # 01:59:50 에 받아 둔 자리
+        proxy = self.rest_proxy()
+        self.get(proxy, R1, follow=R1)
+        self.now += 20
+        self.assertEqual(self.get(proxy, R1)["routes"][R1]["status"], "cached", "방금 받은 자리는 그대로 보여 준다")
+        self.now += 20
+        body = self.get(proxy, R1, R2, follow=R1)
+        state = body["routes"][R1]
+        # 지도는 stale · deferred · error 에만 '버스 위치 갱신 지연'을 띄운다(web/bus/layer.mts updateStatus)
+        self.assertEqual((state["status"], state["busCount"], state["refreshSeconds"]), ("unavailable", 0, 30))
+        self.assertNotIn("reason", state)
+        self.assertEqual(state["retryAfterSeconds"], 2 * 3600 - 30)   # 04:00 까지
+        self.assertEqual({row["routeId"] for row in body["buses"]}, {R2})
+        self.assertEqual((body["ok"], body["mode"], body["errors"], body["pollAfterSeconds"]), (True, "live", [], 30))
+        self.assertEqual(self.calls, [R1, R2])
+
+    def test_background_wakes_a_watched_route_at_four(self):
+        self.now += 4 * 3600 - 20   # 03:59:40
+        proxy = self.rest_proxy()
+        self.get(proxy, R1)
+        self.assertEqual(proxy.background_once(None), (5, False))
+        self.assertEqual(self.calls, [])
+        self.now += 20
+        self.assertEqual(proxy.background_once(None), (0.5, False))
+        self.assertEqual(self.calls, [R1], "04:00 이면 지도가 다시 묻기 전에 받는다")
+
+    def test_night_routes_are_told_by_the_type_in_the_route_file(self):
+        rows = json.loads((Path(__file__).parents[1] / "data/bus/routes.json").read_text())["routes"]
+        three = self.now + 3 * 3600
+        awake = {row["name"] for row in rows if bus_service.rest_until(row, three) is None}
+        self.assertEqual(len(awake), 15)
+        self.assertTrue(all(name.startswith("N") or name == "심야A21" for name in awake), awake)
+
     def test_followed_route_is_fetched_every_ten_seconds(self):
         self.now += 6 * 3600   # 낮
         proxy = self.proxy(daily_limit=9500)
