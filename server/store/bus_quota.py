@@ -29,10 +29,14 @@ class Lane(NamedTuple):
 FOLLOW = Lane("follow", share=0.3, keep=0.5, gap=10 / 3, burst=3)
 # cold = 방금 고른 노선을 처음 받는 것: 1,900번. 한꺼번에 30번까지 바로, 그 뒤 40초에 하나 — 쉬지 않고 써도 몫이 약 21시간 간다
 COLD = Lane("cold", share=0.2, keep=0.5, gap=40, burst=30)
+# watch = 지도가 보고 있는 노선(누르지 않은 주변 버스): 평소 간격이 아직이면 2.5초에 하나씩 더 받는다(노선 12개를 30초마다). 몫은 따로 없고
+# 남은 하루의 80%를 늘 남긴다 — 하루를 시작할 때 1,900번, 그 뒤로는 안 쓰고 지나간 만큼이 여기로 온다. 다 쓰면 평소 간격으로 돌아간다.
+# follow 가 남기는 50%보다 커서, 지도를 하루 내내 봐도 누른 버스가 쓸 자리가 남는다
+WATCH = Lane("watch", share=1, keep=0.8, gap=2.5, burst=8)
 # 정류장 도착(팝업 · 길찾기)은 모두 묻는 즉시 부른다: 6,650번. 한 시간에 약 480번까지 바로(가장 많던 한 시간이 길찾기 40건 = 160번,
 # 2026-12-27), 쉬지 않고 써도 몫이 약 23시간 간다. 나머지 30%는 팝업만 평소 간격(약 30초)으로 쓴다
 ARRIVAL = Lane("ask", share=0.7, keep=0.3, gap=13, burst=200)
-LANES = (FOLLOW, COLD, ARRIVAL)
+LANES = (FOLLOW, COLD, WATCH, ARRIVAL)
 
 
 def day_weight(now: float, midnight: float) -> float:

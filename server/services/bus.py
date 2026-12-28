@@ -26,7 +26,7 @@ from server.errors import MESSAGES, BusError
 from server.sources import gyeonggi_bus
 from server.sources.seoul_bus import fetch_arrivals, fetch_positions
 from server.store.bus_catalog import file_stamp, read_route_list, read_routes, read_stops
-from server.store.bus_quota import ARRIVAL, COLD, FOLLOW, QuotaLedger
+from server.store.bus_quota import ARRIVAL, COLD, FOLLOW, WATCH, QuotaLedger
 from server.store.records import record_bus
 
 if TYPE_CHECKING:   # 타입만
@@ -248,6 +248,32 @@ class BusLiveService:
         except BusError:
             return None
 
+    def _reserve_watched(self, now: float) -> tuple[bool, Lane | None, str, float]:
+        """보는 중인 노선 하나를 받을 자리: 평소 간격이 됐으면 그것으로, 아직이면 남는 하루치(bus_quota WATCH)로.
+        (잡았나, 쓴 몫, 막힌 까닭, 평소 간격의 다음 때)"""
+        allowed, block, next_at = self.ledger.reserve(now)
+        if allowed or block != "paced":
+            return allowed, None, block, next_at
+        allowed, _, _ = self.ledger.reserve(now, lane=WATCH)
+        return allowed, WATCH if allowed else None, "" if allowed else block, next_at
+
+    def _watched_turns(self, now: float) -> dict[str, float]:
+        """보는 중인 노선마다 새로 받을 차례가 오는 때(오래된 것부터 WATCH.gap 초에 하나). 남는 하루치가 없으면 빈 dict."""
+        try:
+            ready = self.ledger.lane_next(now, WATCH)
+        except BusError:
+            ready = None
+        if ready is None:
+            return {}
+        with self.lock:
+            waiting = sorted((self.cache.get(rid, (-math.inf, []))[0], rid) for rid in self.watched
+                             if rid not in self.pending and rest_until(self.routes[rid], now) is None)
+        turns: dict[str, float] = {}
+        for stamp, rid in waiting:
+            turns[rid] = max(ready, stamp + self.config.cache_seconds)
+            ready = turns[rid] + WATCH.gap
+        return turns
+
     def snapshot(self, ids: list[str], focus: str, now: float, follow: str = "") -> Row:
         """검사를 마친 노선들(routes/bus.py)의 버스 · 노선별 상태. 필요하면 한 노선을 새로 받는다.
         follow: 지도에서 버스를 눌러 따라 보는 노선 — FOLLOW_SECONDS 마다 받는다. 같은 노선을 여럿이 봐도 캐시 · pending 을
@@ -297,7 +323,7 @@ class BusLiveService:
                         allowed, self.last_block, self.next_at = self.ledger.reserve(now, lane=COLD)
                         lane = COLD if allowed else None
                     if not allowed:
-                        allowed, self.last_block, self.next_at = self.ledger.reserve(now)
+                        allowed, lane, self.last_block, self.next_at = self._reserve_watched(now)
                     if allowed:
                         chosen = due[0]
                         self.pending.add(chosen)
@@ -307,6 +333,7 @@ class BusLiveService:
             self._fetch(chosen)
         now = self.clock()
         follow_at = self._follow_next(now) if follow else None   # 자주 받는 호출을 또 해도 되는 때(None = 평소 간격으로)
+        turns = self._watched_turns(now)
         buses, statuses, errors = cast("list[Row]", []), cast("dict[str, Row]", {}), cast("list[Row]", [])
         with self.lock:
             for rid in ids:
@@ -320,7 +347,7 @@ class BusLiveService:
                         statuses[rid]["refreshSeconds"] = math.ceil(self.config.cache_seconds)
                     continue
                 failure = self.failures.get(rid)
-                retry = max(self.next_at, self.backoff_until, failure[0] if failure else 0)
+                retry = max(min(self.next_at, turns.get(rid, math.inf)), self.backoff_until, failure[0] if failure else 0)
                 if stamp is not None and age is not None and age < self.config.cache_seconds:   # age 는 stamp 가 있을 때만 있다
                     status = "fresh" if rid == chosen else "cached"
                     retry = max(retry, stamp + self.config.cache_seconds)
@@ -390,7 +417,9 @@ class BusLiveService:
         due = self._watched_due(now)
         if due:
             try:
-                allowed, _, next_at = self.ledger.reserve(now)
+                allowed, _, _, next_at = self._reserve_watched(now)
+                if not allowed:
+                    next_at = min(next_at, self.ledger.lane_next(now, WATCH) or math.inf)
             except BusError:
                 return 60, False
             if not allowed:

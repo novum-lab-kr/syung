@@ -17,7 +17,7 @@ from server.routes import bus as bus_routes
 from server.services import bus as bus_service
 from server.services.runtime import Services
 from server.sources import gyeonggi_bus, seoul_bus
-from server.store.bus_quota import FOLLOW
+from server.store.bus_quota import FOLLOW, WATCH
 
 R1, R2 = "100100001", "100100002"
 ROUTES = {rid: {"id": rid, "path": [[126.98, 37.57], [126.99, 37.58]], "stopIds": []} for rid in (R1, R2)}
@@ -131,6 +131,12 @@ class ProxyTest(unittest.TestCase):
         self.calls.append(rid)
         return [ROW]
 
+    def spend_spare(self):
+        """남는 하루치(WATCH)를 다 쓴 장부: 평소 간격만 남는다."""
+        quiet = patch.object(bus_service, "WATCH", WATCH._replace(share=0))
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
     def proxy(self, **kwargs):
         return bus.BusProxy(self.config(**kwargs), routes=ROUTES, fetch=self.fetch, clock=lambda: self.now)
 
@@ -216,6 +222,7 @@ class ProxyTest(unittest.TestCase):
             self.assertAlmostEqual(bus.pacing(self.now + hour * 3600, midnight, left), 86400 / 9500, places=1)
 
     def test_watched_route_is_refreshed_first_at_any_hour(self):
+        self.spend_spare()
         proxy = self.proxy()   # self.now = KST 00:00, 수집 시간 밖
         self.get(proxy, R2)
         self.now += 60
@@ -226,6 +233,7 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(self.get(proxy, R2)["routes"][R2]["status"], "cached")   # 지도가 다시 물을 땐 이미 새것
 
     def test_learning_calls_only_when_no_watched_route_is_due(self):
+        self.spend_spare()
         self.now += 6 * 3600   # 06:00
         proxy = self.proxy()
         self.get(proxy, R2)
@@ -347,6 +355,7 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(self.calls, [R1, R2, R1, R2])
 
     def test_restart_does_not_reset_quota_or_pacing(self):
+        self.spend_spare()
         self.get(self.proxy(), R1)
         restarted = self.proxy()
         self.assertEqual(self.get(restarted, R1)["quota"]["used"], 1)
@@ -416,6 +425,7 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(body["quota"]["used"], 2, "다시 부른 것도 센다")
 
     def test_a_newly_tapped_route_is_fetched_at_once_but_others_wait_for_the_gate(self):
+        self.spend_spare()
         proxy = self.proxy()   # 하루 950번: 간격이 1분이 넘는다
         self.assertEqual(self.get(proxy, R1, focus=R1)["routes"][R1]["status"], "fresh")
         self.now += 2
@@ -543,6 +553,7 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual(self.get(proxy, R2)["routes"][R2]["status"], "fresh")   # 30초가 지난 다른 노선은 제때
 
     def test_followed_route_returns_to_the_usual_pace_when_its_share_is_spent(self):
+        self.spend_spare()
         self.now += 12 * 3600
         proxy = self.proxy(daily_limit=20)   # follow 몫 6번
         for _ in range(6):
@@ -586,6 +597,7 @@ class ProxyTest(unittest.TestCase):
         return ids, bus.BusProxy(self.config(daily_limit=9500), routes={rid: ROUTES[R1] for rid in ids}, fetch=self.fetch, clock=lambda: self.now)
 
     def test_rotating_newly_tapped_routes_cannot_drain_the_day(self):
+        self.spend_spare()
         self.now += 9 * 3600
         ids, proxy = self.many(600)
         for second in range(3600):   # 한 시간 동안 초마다 다른 노선을 새로 고른다(고치기 전 3,600번)
@@ -604,6 +616,7 @@ class ProxyTest(unittest.TestCase):
             self.now += 1
 
     def test_a_newly_tapped_route_past_the_cap_takes_the_usual_turn(self):
+        self.spend_spare()
         self.now += 9 * 3600
         ids, proxy = self.many(33)
         for rid in ids[:31]:   # 30번 + 평소 차례 한 번
@@ -629,6 +642,55 @@ class ProxyTest(unittest.TestCase):
         self.assertTrue(ledger.reserve(ready, lane=FOLLOW)[0])
         self.now += 20   # 다 쉬고 나면 다시 셋을 한꺼번에
         self.assertTrue(all(ledger.reserve(self.now, lane=FOLLOW)[0] for _ in range(3)))
+
+    def watch(self, proxy, ids, seconds, step=15):
+        """노선 여덟 개씩 보는 지도들과 배경 받기를 seconds 동안. 노선마다 받은 때."""
+        times, wake, end = {rid: [] for rid in ids}, self.now, self.now + seconds
+        proxy.fetch = lambda rid, config: times[rid].append(self.now) or [ROW]
+        asks = {start: self.now for start in range(0, len(ids), 8)}
+        while self.now < end:
+            for start, at in asks.items():
+                if self.now >= at:
+                    self.get(proxy, *ids[start:start + 8])
+                    asks[start] = at + step
+            if self.now >= wake:
+                wake = self.now + proxy.background_once(None)[0]
+            self.now += 0.5
+        return times
+
+    def test_routes_on_the_map_are_refreshed_while_the_day_has_spare_calls(self):
+        self.now += 1800   # 00:30 — 고치기 전엔 노선마다 248초(지도 하나) · 743초(셋)
+        for maps, longest in ((1, 40), (3, 70)):
+            with self.subTest(maps=maps):
+                self.path.unlink(missing_ok=True)
+                ids, proxy = self.many(8 * maps)
+                times = self.watch(proxy, ids, 900)
+                gaps = [late - early for seen in times.values() for early, late in zip(seen, seen[1:])]
+                self.assertLessEqual(max(gaps), longest)
+                self.assertTrue(all(len(seen) > 900 / longest - 1 for seen in times.values()))
+
+    def test_spare_calls_leave_the_rest_of_the_day_alone(self):
+        self.now += 9 * 3600
+        ids, proxy = self.many(600)
+        for second in range(7200):   # 두 시간 동안 초마다 다른 노선을 묻는다
+            self.get(proxy, ids[second % 600])
+            self.now += 1
+        used = json.loads(self.path.read_text())["used"]
+        # 남은 13시간 몫의 80%는 그대로 있다(마지막 한 번 · 평소 간격으로 쓴 몇 번은 봐준다)
+        self.assertGreaterEqual(9500 - used, 9500 * 0.8 * 13 / 24 - 5)
+        self.assertEqual(self.get(proxy, ids[0], follow=ids[0])["routes"][ids[0]]["status"], "fresh", "누른 버스 몫은 그대로")
+        state = self.get(proxy, ids[1])["routes"][ids[1]]
+        self.assertIn(state.get("reason"), (None, "paced"), "막힌 까닭의 이름은 그대로")
+
+    def test_retry_after_tells_when_the_route_has_its_turn(self):
+        self.now += 14 * 3600
+        ids, proxy = self.many(8)
+        self.watch(proxy, ids, 120)
+        states = self.get(proxy, *ids)["routes"]
+        told = {rid: self.now + state["retryAfterSeconds"] for rid, state in states.items()}
+        times = self.watch(proxy, ids, 60)
+        for rid in ids:
+            self.assertLessEqual(abs(times[rid][0] - told[rid]), 8, rid)
 
     def test_following_all_day_never_passes_the_daily_limit(self):
         proxy = self.proxy(daily_limit=300)
