@@ -376,6 +376,7 @@ var BusRoadNetwork = class {
 		}
 		straightenHops(samples, headings, step, xy);
 		easeSwitches(samples, headings, xy);
+		smoothLanes(samples, step);
 		return {
 			samples,
 			step,
@@ -564,6 +565,75 @@ function easeSwitches(S, H, xy) {
 			};
 		}
 	}
+}
+var LANE_LONG = 1.7;
+var LANE_PAD = [2, 1];
+var LANE_WIDEN = 6;
+var LANE_RUN = 16;
+function smoothLanes(S, step) {
+	const lane = S.map((p) => metric(p.lane)), centre = S.map((p) => metric(p.coordinate)), last = S.length - 1;
+	const unit = (a, b) => {
+		const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y);
+		return l < .01 ? [0, 0] : [x / l, y / l];
+	};
+	const dot = (a, b) => a[0] * b[0] + a[1] * b[1], at = (i) => Math.max(0, Math.min(last, i));
+	const bad = (i) => {
+		const v = [lane[i][0] - lane[i - 1][0], lane[i][1] - lane[i - 1][1]], gap = S[i].distance - S[i - 1].distance;
+		return Math.hypot(...v) > Math.max(gap, step) * LANE_LONG || dot(v, unit(centre[at(i - 3)], centre[at(i + 2)])) < -.05;
+	};
+	for (let i = 1; i <= last; i++) {
+		if (!bad(i)) continue;
+		let end = i;
+		for (let k = i + 1; k <= Math.min(last, end + 4); k++) if (bad(k)) end = k;
+		if (end - i > LANE_RUN) end = i + LANE_RUN;
+		const pad = LANE_PAD[dot(unit(centre[at(i - 8)], centre[at(i - 3)]), unit(centre[at(end + 2)], centre[at(end + 7)])) < .8 ? 1 : 0];
+		for (let more = 0; more <= LANE_WIDEN; more++) {
+			const from = i - 1 - pad - more, to = end + pad + more;
+			if (from < 1 || to >= last) break;
+			const curve = laneCurve(lane[from], unit(lane[from - 1], lane[from]), lane[to], unit(lane[to], lane[to + 1]));
+			if (!curve) continue;
+			const a = S[from].distance, b = S[to].distance;
+			for (let k = from + 1; k < to; k++) {
+				lane[k] = curve((S[k].distance - a) / (b - a));
+				S[k] = {
+					...S[k],
+					lane: coordinate(lane[k])
+				};
+			}
+			end = Math.max(end, to - 1);
+			break;
+		}
+		i = end;
+	}
+}
+function laneCurve(A, u, B, v) {
+	const d = [B[0] - A[0], B[1] - A[1]], cross = u[0] * v[1] - u[1] * v[0], same = u[0] * v[0] + u[1] * v[1], length = Math.hypot(...d);
+	if (length < 1 || !u[0] && !u[1] || !v[0] && !v[1]) return null;
+	let P, Q;
+	if (Math.abs(cross) > .35) {
+		const s = (d[0] * v[1] - d[1] * v[0]) / cross, r = (u[0] * d[1] - u[1] * d[0]) / cross;
+		if (!(s > 0) || !(r > 0) || s > length * 3 || r > length * 3) return null;
+		P = [A[0] + u[0] * s * 2 / 3, A[1] + u[1] * s * 2 / 3];
+		Q = [B[0] - v[0] * r * 2 / 3, B[1] - v[1] * r * 2 / 3];
+	} else {
+		if (same > 0 && (d[0] * u[0] + d[1] * u[1] < length * .6 || d[0] * v[0] + d[1] * v[1] < length * .6)) return null;
+		const k = length * (same > 0 ? .4 : .66);
+		P = [A[0] + u[0] * k, A[1] + u[1] * k];
+		Q = [B[0] - v[0] * k, B[1] - v[1] * k];
+	}
+	const N = 24, point = (t) => {
+		const m = 1 - t, a = m * m * m, b = 3 * m * m * t, c = 3 * m * t * t, e = t * t * t;
+		return [a * A[0] + b * P[0] + c * Q[0] + e * B[0], a * A[1] + b * P[1] + c * Q[1] + e * B[1]];
+	};
+	const points = Array.from({ length: 25 }, (_, i) => point(i / N)), cum = [0];
+	for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+	return (t) => {
+		const want = clamp(t, 0, 1) * cum[N];
+		let i = 1;
+		while (i < N && cum[i] < want) i++;
+		const f = (want - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), a = points[i - 1], b = points[i];
+		return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+	};
 }
 function busLinePointAt(snapped, distance) {
 	const S = snapped.samples, i = clamp(Math.floor(distance / snapped.step), 0, Math.max(0, S.length - 2)), a = S[i], b = S[Math.min(S.length - 1, i + 1)];

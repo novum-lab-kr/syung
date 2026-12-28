@@ -3,7 +3,7 @@ import { busLabel, busWords, placeLabel } from "../lib/place-name.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
 import { createChangedTiles } from "../map/tile_stamp.mjs";
 import { BusRenderer, busMercator, busModelScale, busPostScale, busStopGrowFrom, projectBusPoint } from "./mesh.mjs";
-import { buildBusPath, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate } from "./motion.mjs";
+import { buildBusPath, busFade, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, followBusPace, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate, withBusFade } from "./motion.mjs";
 import { BusRoadNetwork, busLinePointAt, busMetresPerPixel } from "./roads.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "../lib/journey_map_style.mjs";
 // web/bus/layer.mts
@@ -693,6 +693,9 @@ var BusLayer = class {
 			else this.clearScene();
 		};
 		this.motionChanged = () => {
+			if (this.reduced.matches) {
+				for (const bus of this.fleet.values()) if (bus.motion.track) this.stand(bus);
+			}
 			this.stopAnimation();
 			this.draw();
 		};
@@ -1252,16 +1255,17 @@ var BusLayer = class {
 			}].filter((h) => observed - h.t <= 12e4 && h.d <= snap.distance + 30);
 			const pace = this.paceFor(row.routeId), hourPace = pace && observed != null ? pace.hours[busKstHour(observed)] : null;
 			const target = stale || observed == null ? snap.distance : busPaceLead(hourPace, pace?.bin, snap.distance, observed, wall + interval) ?? busLeadDistance(history, snap.distance, observed, wall + interval, path.stops.map((s) => s.distance));
+			const motion = (stale ? null : this.follow(row.routeId, previous?.motion, snap.distance, observed)) ?? (same ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {
+				interval,
+				reduced: this.reduced.matches,
+				stale,
+				hold: true
+			}));
 			const bus = {
 				row,
 				route,
 				path,
-				motion: same ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {
-					interval,
-					reduced: this.reduced.matches,
-					stale,
-					hold: true
-				}),
+				motion: this.reduced.matches ? motion : withBusFade(motion, previous?.motion, now),
 				observed,
 				fetched,
 				received,
@@ -1291,16 +1295,40 @@ var BusLayer = class {
 			hours: j.hours
 		} : null).catch(() => null).then((v) => {
 			this.paces.set(id, v);
+			if (v) this.followWaiting(id);
 		});
 		this.paces.set(id, pending);
 		return null;
 	}
+	follow(id, previous, distance, observed) {
+		const pace = this.paceFor(id);
+		if (!pace || observed == null || this.reduced.matches) return null;
+		const wall = Date.now(), hourPace = pace.hours[busKstHour(observed)];
+		return followBusPace(previous, performance.now(), (ahead) => busPaceLead(hourPace, pace.bin, distance, observed, wall + ahead, {
+			horizon: STALE_MS,
+			cap: 1600
+		}), Math.min(STALE_MS, observed + STALE_MS - wall));
+	}
+	followWaiting(id) {
+		if (this.disposed) return;
+		for (const bus of this.fleet.values()) if (bus.route.id === id && !bus.stale && bus.snapped != null) {
+			const motion = this.follow(id, bus.motion, bus.snapped, bus.observed);
+			if (motion) bus.motion = withBusFade(motion, bus.motion, performance.now());
+		}
+		this.draw();
+	}
 	freeze(bus) {
 		bus.stale = true;
+		this.stand(bus);
+	}
+	stand(bus) {
+		const to = bus.motion.track ? busMotionDistance(bus.motion, performance.now()) : bus.motion.to;
 		bus.motion = {
-			...bus.motion,
-			from: bus.motion.to,
-			duration: 0
+			from: to,
+			to,
+			startedAt: bus.motion.startedAt,
+			duration: 0,
+			...bus.motion.leave == null ? {} : { leave: bus.motion.leave }
 		};
 	}
 	checkFreshness() {
@@ -1579,7 +1607,7 @@ var BusLayer = class {
 		if (this.active() && !this.vehiclesOff()) for (const bus of [...this.fleet.values()].sort((a, b) => Number(b.row.id === this.selection?.id) - Number(a.row.id === this.selection?.id))) {
 			if (!(allowed.has(bus.route.id) || bus.row.id === this.ridden?.id) || wall - bus.receivedWall > EXPIRE_MS) continue;
 			if (bus.observed != null && wall - bus.observed > STALE_MS) this.freeze(bus);
-			const distance = this.shownDistance(bus, now);
+			const fade = this.ridden?.id === bus.row.id || this.reduced.matches ? null : busFade(bus.motion, now), distance = fade?.fading ? fade.distance : this.shownDistance(bus, now);
 			if (ends && !(ends.get(bus.route.id) || [[-Infinity, Infinity]]).some(([a, b]) => distance >= a && distance <= b + 30)) continue;
 			const overview = zoom < BUS_ZOOM.buses || !this.map.querySourceFeatures, pose = overview ? busPointAt(bus.path, distance) : busLinePointAt(this.snappedLine(bus.route, bus.path), distance);
 			if (!pose || !contains(view, pose.coordinate)) continue;
@@ -1602,16 +1630,17 @@ var BusLayer = class {
 			])) continue;
 			const p = project(world, .7 * scale * unit), selected = this.selection?.kind === "bus" && this.selection.id === bus.row.id || this.stopFollow === bus.row.id;
 			const run = !this.reduced.matches && !bus.stale && now < bus.motion.startedAt + bus.motion.duration;
+			const moves = run && busMotionDistance(bus.motion, now + 250) - busMotionDistance(bus.motion, now) > .01;
 			const body = routeView ? rgb(color(bus.route, this.theme)).map((v) => v * (this.theme === "dark" ? .65 : .88)) : rgb(bus.route.type === "circular" ? "#EAB308" : color(bus.route, this.theme));
 			vehicles.push({
 				world,
 				yaw,
 				scale,
 				rgb: body,
-				alpha: bus.stale ? .55 : 1,
+				alpha: (bus.stale ? .55 : 1) * (fade?.alpha ?? 1),
 				label: vehicleLabel(bus.route.name),
 				selected: routeView ? this.stopFollow === bus.row.id ? 3 : 2 : selected,
-				moving: run,
+				moving: moves,
 				phase: stepPhase(bus.row.id)
 			});
 			this.hits.push({
@@ -1624,7 +1653,7 @@ var BusLayer = class {
 				laneWidth: pose.laneWidth,
 				scale
 			});
-			if (run || selected) moving = true;
+			if (run || selected || fade?.fading) moving = true;
 			if (vehicles.length >= (this.phone ? 160 : 320)) break;
 		}
 		const stopFeatures = zoom < BUS_ZOOM.stops ? null : this.stopFeatures || null, bearing = (this.map.getBearing?.() || 0) * Math.PI / 180, chosenStop = this.selection?.id;

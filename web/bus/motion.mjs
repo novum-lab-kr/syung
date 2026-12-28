@@ -130,6 +130,13 @@ function snapBusToPath(path, coordinate, { hint = null, min = 0, max = path?.tot
 }
 function busMotionDistance(motion, now) {
 	if (!motion) return 0;
+	if (motion.track) {
+		const at = now - motion.startedAt, k = motion.track.findIndex((p) => p.t > at);
+		if (k < 0) return motion.to;
+		if (!k) return motion.from;
+		const a = motion.track[k - 1], b = motion.track[k];
+		return a.d + (b.d - a.d) * (at - a.t) / (b.t - a.t);
+	}
 	const t = motion.duration > 0 ? clamp((now - motion.startedAt) / motion.duration, 0, 1) : 1;
 	return motion.from + (motion.to - motion.from) * t;
 }
@@ -178,8 +185,60 @@ function busPaceLead(pace, bin, distance, observed, at, { horizon = 9e4, cap = 8
 	}
 	return Math.min(pos, distance + cap);
 }
+function followBusPace(previous, now, lead, until) {
+	const first = lead(0);
+	if (first == null) return null;
+	const shown = previous ? busMotionDistance(previous, now) : first, gap = Math.abs(shown - first) > 350 ? 0 : shown - first;
+	const track = [{
+		t: 0,
+		d: first + gap
+	}];
+	for (let t = 2e3; t <= until; t += 2e3) {
+		const rest = Math.sign(gap) * Math.max(0, Math.abs(gap) - t / 100);
+		track.push({
+			t,
+			d: Math.max(track.at(-1).d, (lead(t) ?? first) + rest)
+		});
+	}
+	const last = track.at(-1);
+	return {
+		from: track[0].d,
+		to: last.d,
+		startedAt: now,
+		duration: last.t,
+		track
+	};
+}
+var FADE_OUT_MS = 300;
+var FADE_IN_MS = 400;
+var JUMP_M = 30;
+function withBusFade(motion, previous, now) {
+	if (!previous || motion === previous) return motion;
+	const shown = busFade(previous, now).distance;
+	return Math.abs(busMotionDistance(motion, now) - shown) > JUMP_M ? {
+		...motion,
+		leave: shown
+	} : motion;
+}
+function busFade(motion, now) {
+	const distance = busMotionDistance(motion, now), age = now - motion.startedAt;
+	if (motion.leave == null || age >= FADE_OUT_MS + FADE_IN_MS) return {
+		distance,
+		alpha: 1,
+		fading: false
+	};
+	return age < FADE_OUT_MS ? {
+		distance: motion.leave,
+		alpha: 1 - clamp(age / FADE_OUT_MS, 0, 1),
+		fading: true
+	} : {
+		distance,
+		alpha: (age - FADE_OUT_MS) / FADE_IN_MS,
+		fading: true
+	};
+}
 function retimeBusMotion(motion, now, interval) {
-	if (!motion || motion.duration <= 0) return motion;
+	if (!motion || motion.track || motion.duration <= 0) return motion;
 	const left = motion.startedAt + motion.duration - now;
 	if (left <= 0 || left >= interval) return motion;
 	return {
@@ -189,4 +248,4 @@ function retimeBusMotion(motion, now, interval) {
 		duration: clamp(interval, 1e3, 9e4)
 	};
 }
-export { buildBusPath, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate };
+export { buildBusPath, busFade, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, followBusPace, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate, withBusFade };
