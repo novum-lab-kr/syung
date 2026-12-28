@@ -10,7 +10,8 @@ import type { FilterSpecification, GeoJSONSource, LayerSpecification, Map as Map
 import { serverUrl } from '../lib/server_url.mts';
 import { nameReader } from '../lib/place-name.mts';
 import { linesText, linesWidth, withLines } from '../lib/label-lines.mts';
-import { buildingNamePoints, isBuildingTile } from './building_props.mts';
+import { buildingNameSpots, mergeNameSpots, isBuildingTile } from './building_props.mts';
+import { createTileReader } from './tile_stamp.mts';
 import { afterTurn } from '../ui/heading_up.mts';
 
 export type BuildingKind = 'kr' | 'osm';
@@ -117,15 +118,16 @@ export function addBuildingNames(map:MapLibre, { before, font, halo, foreign, fi
     paint: { ...halo, 'text-halo-width': 1.6, 'text-color': '#66737a' } }, before);
   const label = foreign ? nameReader().korean : (name:string) => name;
   let lastKey = '', timer = 0;
+  const readTiles = createTileReader(map);   // 타일마다 고른 이름 · 점을 되쓴다(지도를 밀 때마다 화면의 건물 이름을 모두 다시 가렸다)
   const rebuild = () => {
     timer = 0;
     const source = map.getSource<GeoJSONSource>(BUILDING_NAME_SOURCE);
     if (!source || map.getZoom() < NAME_MINZOOM - .5) return;
     const bounds = map.getBounds(), padLng = (bounds.getEast() - bounds.getWest()) / 2, padLat = (bounds.getNorth() - bounds.getSouth()) / 2;
     const box = { west: bounds.getWest() - padLng, east: bounds.getEast() + padLng, south: bounds.getSouth() - padLat, north: bounds.getNorth() + padLat };
-    let found:ReturnType<MapLibre['querySourceFeatures']> = [];
-    try { found = map.querySourceFeatures(BUILDING_SOURCE, { sourceLayer: 'building', filter: ['has', 'name'] }) } catch { return }   // (source 를 갈아 끼우는 중)
-    const features = withLines(buildingNamePoints(found, box, label), 'label', NAME_EM);
+    let named:ReturnType<typeof buildingNameSpots>[] = [];
+    try { named = readTiles('names', BUILDING_SOURCE, { sourceLayer: 'building', filter: ['has', 'name'] }, '', buildingNameSpots) } catch { return }   // (source 를 갈아 끼우는 중)
+    const features = withLines(mergeNameSpots(named, box, label), 'label', NAME_EM);
     const setKey = JSON.stringify(features);
     if (setKey === lastKey) return;
     lastKey = setKey;

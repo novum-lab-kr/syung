@@ -93,3 +93,54 @@ test('출구 기둥: 멀리 있는 묶음을 통째로 걸러도 · 옮긴 자�
   }
   assert.ok(shown > 100, `기둥이 보인 장 ${shown}`); assert.ok(askedNow < askedOld, `다시 묻는 수 ${askedOld} → ${askedNow}`);
 });
+
+test('열차 가림 벽: 타일마다 푼 외곽선을 되써도 벽 · 지붕 배열이 그대로다', async () => {
+  const { buildingDepthClass } = await import('../web/trains/draw.mts'), { buildingHeightM, buildingBaseM, nearBox } = await import('../web/map/building_props.mts');
+  const random = seeded(21), LNG = 127.02, LAT = 37.5;
+  const ring = (lng, lat, size) => { const pts = Array.from({ length: 5 }, (_, i) => [lng + Math.cos(i * 1.25) * size, lat + Math.sin(i * 1.25) * size]); return [...pts, pts[0]] };
+  const makeTile = () => Array.from({ length: 60 }, (_, i) => {
+    const lng = LNG + (random() - .5) * .03, lat = LAT + (random() - .5) * .03, size = .0002 + random() * .0004, one = [ring(lng, lat, size), ...(i % 4 ? [] : [ring(lng, lat, size / 3)])];
+    return { properties: i % 7 ? { height: 5 + random() * 80 } : {}, geometry: i % 5 ? { type: 'Polygon', coordinates: one } : { type: 'MultiPolygon', coordinates: [one, [ring(lng + .002, lat, size)], [[]]] } };
+  });
+  const tiles = new Map(); let decoded = 0;
+  const put = id => { const features = makeTile(); tiles.set(id, { latestFeatureIndex: { rawTileData: {} }, tileID: { canonical: { key: id }, overscaledZ: 14 }, features, querySourceFeatures(result) { decoded++; result.push(...features) } }) };
+  for (const id of ['a', 'b', 'c']) put(id);
+  let centre = [LNG, LAT];
+  const manager = { getRenderableIds: () => [...tiles.keys()], getTileByID: id => tiles.get(id) };
+  const map = { style: { tileManagers: { bld: manager } }, getZoom: () => 17, getLayer: () => ({}), getLayoutProperty: () => 'visible', getCenter: () => centre,
+    getBounds: () => ({ getWest: () => centre[0] - .002, getEast: () => centre[0] + .002, getSouth: () => centre[1] - .002, getNorth: () => centre[1] + .002 }) };
+  const lngLatToMerc = ([lng, lat]) => ({ x: (lng + 180) / 360, y: (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360, meterInMercatorCoordinateUnits: () => 1 / 40075016.7 / Math.cos(lat * Math.PI / 180) });
+  const gl = new Proxy({}, { get: (_, name) => name === 'getShaderParameter' ? () => true : () => ({}) });
+  const Depth = buildingDepthClass({ cityOn: () => false, map, PHONE: true, maplibregl: { MercatorCoordinate: { fromLngLat: lngLatToMerc } }, live: {}, triangulate: () => null }), depth = new Depth(gl);
+  const before = () => {   // 옛 셈: 화면의 건물을 모두 다시 푼다
+    const O = lngLatToMerc(centre), mpu = O.meterInMercatorCoordinateUnits(), out = [], roofs = [], X = l => (l + 180) / 360 - O.x, Y = a => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + a * Math.PI / 360))) / 360 - O.y;
+    const near = nearBox({ west: centre[0] - .002, east: centre[0] + .002, south: centre[1] - .002, north: centre[1] + .002 }, 400);
+    for (const { features } of tiles.values()) for (const f of features) {
+      const g = f.geometry, top = (buildingHeightM(f.properties) || 10) * mpu, base = buildingBaseM(f.properties) * mpu; if (top <= base) continue;
+      for (const poly of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) {
+        const rings = []; let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+        for (const line of poly) { if (!line.length || !near(line)) continue; rings.push(out.length);
+          for (let i = 0; i + 1 < line.length; i++) { const x0 = X(line[i][0]), y0 = Y(line[i][1]), x1 = X(line[i + 1][0]), y1 = Y(line[i + 1][1]); bx0 = Math.min(bx0, x0); by0 = Math.min(by0, y0); bx1 = Math.max(bx1, x0); by1 = Math.max(by1, y0);
+            out.push(x0, y0, base, x1, y1, base, x1, y1, top, x0, y0, base, x1, y1, top, x0, y0, top) } }
+        if (rings.length) roofs.push({ top, rings, to: out.length, box: [bx0, by0, bx1, by1] });
+      }
+    }
+    return { walls: new Float32Array(out), roofs };
+  };
+  const check = () => { depth.rebuild(); const old = before(); assert.ok(old.roofs.length > 5, `건물 ${old.roofs.length}`); assert.deepEqual(depth.walls, old.walls); assert.deepEqual(depth.roofs, old.roofs); assert.equal(depth.n, old.walls.length / 3) };
+  check(); assert.equal(decoded, 3);
+  centre = [LNG + .003, LAT - .002]; check(); assert.equal(decoded, 3, '같은 타일은 다시 풀지 않는다');
+  tiles.delete('a'); put('d'); check(); assert.equal(decoded, 4, '새 타일만 푼다');
+});
+
+test('건물 이름: 타일마다 고른 것을 되써 합쳐도 한 번에 고른 것과 같다', async () => {
+  const { buildingNamePoints, buildingNameSpots, mergeNameSpots, buildingLabel } = await import('../web/map/building_props.mts'), random = seeded(33);
+  const label = name => name.startsWith('숨김') ? null : buildingLabel(name), names = ['한빛빌딩', '푸른타워', '숨김건물', '새봄상가', '101동', ''];
+  const tiles = Array.from({ length: 6 }, () => Array.from({ length: 80 }, () => { const lng = 127.02 + (random() - .5) * .02, lat = 37.5 + (random() - .5) * .02, size = .0001 + random() * .0004;
+    const ring = [[lng, lat], [lng + size, lat], [lng + size, lat + size], [lng, lat + size], [lng, lat]];
+    return { properties: { name: names[Math.floor(random() * names.length)] }, geometry: random() < .2 ? { type: 'MultiPolygon', coordinates: [[ring], [ring.map(([x, y]) => [x + .001, y])]] } : { type: 'Polygon', coordinates: [ring] } } }));
+  const kept = tiles.map(buildingNameSpots); let most = 0;
+  for (let k = 0; k < 20; k++) { const west = 127.01 + random() * .01, south = 37.49 + random() * .01, box = { west, east: west + .008, south, north: south + .008 };
+    const together = buildingNamePoints(tiles.flat(), box, label), apart = mergeNameSpots(kept, box, label); assert.deepEqual(apart, together); most = Math.max(most, apart.length) }
+  assert.ok(most > 5, `이름 ${most}`);
+});

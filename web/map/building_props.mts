@@ -147,17 +147,30 @@ function pointInLngLat(ring:Ring, lng:number, lat:number):boolean {
 // label: 이름표 글로 바꾸기(외국어 화면은 로마자 — 부르는 쪽이 준다)
 export function buildingNamePoints(found:Iterable<BuildingFeature>, box:{ west:number; east:number; south:number; north:number },
   label:(name:string) => string | null, sameNameM = 80):NamePoint[] {
-  type Spot = { lng:number; lat:number; area:number };
-  const candidates = new Map<string, Spot[]>();
+  return mergeNameSpots([buildingNameSpots(found)], box, label, sameNameM);
+}
+// 앞 단계 — 건물마다 이름과 점: 화면 자리와 상관없으니 부르는 쪽이 타일마다 한 번만 하고 되쓴다(map/buildings.mts)
+type Spot = { lng:number; lat:number; area:number };
+export function buildingNameSpots(found:Iterable<BuildingFeature>):{ name:string; spot:Spot }[] {
+  const named:{ name:string; spot:Spot }[] = [];
   for (const feature of found) {
     const geometry = feature.geometry, name = buildingLabel(feature.properties?.name);
     if (!geometry || !name) continue;
     const polygons = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : []) as Ring[][];
     let pick:Spot | null = null;
     for (const polygon of polygons) { const centre = polygon[0] && polygon[0].length >= 3 ? ringCentroid(polygon[0]) : null; if (centre && (!pick || centre.area > pick.area)) pick = centre }
-    if (!pick || pick.lng < box.west || pick.lng > box.east || pick.lat < box.south || pick.lat > box.north) continue;
+    if (pick) named.push({ name, spot: pick });
+  }
+  return named;
+}
+// 뒤 단계 — 화면 상자 안의 것만, 가까운 같은 이름은 하나로(타일 차례 그대로 이어 받는다)
+export function mergeNameSpots(tiles:Iterable<{ name:string; spot:Spot }[]>, box:{ west:number; east:number; south:number; north:number },
+  label:(name:string) => string | null, sameNameM = 80):NamePoint[] {
+  const candidates = new Map<string, Spot[]>();
+  for (const tile of tiles) for (const { name, spot } of tile) {
+    if (spot.lng < box.west || spot.lng > box.east || spot.lat < box.south || spot.lat > box.north) continue;
     const list = candidates.get(name);
-    if (list) list.push(pick); else candidates.set(name, [pick]);
+    if (list) list.push(spot); else candidates.set(name, [spot]);
   }
   // 같은 이름은 넓은 것부터 자리를 잡고, 이미 잡은 점에서 sameNameM 안의 것은 버린다 — 받은 차례와 상관없이 같은 결과(넓이가 같으면 경도 · 위도 차례)
   const best = new Map<string, Spot[]>();

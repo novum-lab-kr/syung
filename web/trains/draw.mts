@@ -5,9 +5,10 @@
 // Stainless Korean EMUs: a quiet cab-led icon grows into rigid chord-aligned cars.
 // Pixel-sized details fade in with car length; no textures, depth buffer or bent bodies.
 import { buildingBaseM, buildingHeightM, nearBox } from '../map/building_props.mts';   // 건물 높이 규칙(국토부 · OSM 같이)
+import { createTileReader, type TileReader } from '../map/tile_stamp.mts';   // 본체가 같은 단계에서 요청한다
 import {wirePaper} from '../lib/paper_grain.mts';
 import {shaderLook,styledShaders} from '../lib/shader_look.mts';
-import type { LngLatLike, Map as MapLibre, MercatorCoordinate } from 'maplibre-gl';
+import type { GeoJSONFeature, LngLatLike, Map as MapLibre, MercatorCoordinate } from 'maplibre-gl';
 import type { CityViaduct } from '../city/viaduct.mts';
 import type { Settings } from '../modes/merge.mts';
 import type { RailFrame, RideTrack } from '../modes/coaster/ride_track.mts';
@@ -581,33 +582,56 @@ precision mediump float;out vec4 o;void main(){o=vec4(0.);}`;
 export interface BuildingDepthDeps { cityOn:()=>boolean; map:MapLibre; PHONE:boolean; maplibregl:{ MercatorCoordinate:typeof MercatorCoordinate }; live:TrainLive; triangulate:()=>((outer:readonly number[], holes?:readonly (readonly number[])[] | null)=>number[]) | null }   // triangulate: 늦게 받는 코드라 아직이면 null
 // 건물 하나의 지붕: 높이 · 벽 배열에서 고리마다 시작 자리(처음이 바깥 고리) · 끝 자리 · 외곽선 상자 · 나눠 둔 삼각형
 interface Roof { top:number; rings:number[]; to:number; box:readonly [number,number,number,number]; tris?:number[] }
+// 타일 하나의 건물 외곽선: 고리마다 메르카토르 점(xy — starts[r] 부터) · 경위도 상자(boxes) · 어느 건물 조각인지(owner), 조각마다 윗면 · 바닥 높이 m(heights)
+//  지도를 밀 때마다 화면의 건물 도형을 모두 다시 풀지 않게 타일마다 하나만 쥔다(지도에서 나간 타일은 createTileReader 가 놓는다)
+interface WallTile { xy:Float64Array; starts:Uint32Array; boxes:Float64Array; owner:Uint32Array; heights:Float64Array }
+function packWalls(features:GeoJSONFeature[]):WallTile{
+  const xy:number[]=[],starts=[0],boxes:number[]=[],owner:number[]=[],heights:number[]=[];
+  for(const {geometry:g,properties} of features){
+    const top=buildingHeightM(properties)||10,base=buildingBaseM(properties);if(top<=base)continue;
+    for(const poly of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]){
+      const own=heights.length/2;heights.push(top,base);
+      for(const ring of poly){if(!ring.length)continue;
+        let west=Infinity,south=Infinity,east=-Infinity,north=-Infinity;
+        for(const point of ring){const lng=point[0]!,lat=point[1]!;west=Math.min(west,lng);east=Math.max(east,lng);south=Math.min(south,lat);north=Math.max(north,lat);
+          xy.push((lng+180)/360,(180-180/Math.PI*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360)))/360)}
+        boxes.push(west,south,east,north);owner.push(own);starts.push(xy.length/2)}}
+  }
+  return {xy:new Float64Array(xy),starts:new Uint32Array(starts),boxes:new Float64Array(boxes),owner:new Uint32Array(owner),heights:new Float64Array(heights)};
+}
 export function buildingDepthClass({cityOn,map,PHONE,maplibregl,live,triangulate}:BuildingDepthDeps){
   class BuildingDepth{
     // 필드는 선언만(declare — 실행 코드 없음)
     declare p:WebGLProgram; declare a:number; declare um:WebGLUniformLocation | null; declare uh:WebGLUniformLocation | null; declare b:WebGLBuffer; declare n:number;
     declare gl:WebGL2RenderingContext; declare M:Float32Array; declare ox:number; declare oy:number;
-    declare walls:Float32Array; declare roofs:Roof[]; declare rb:WebGLBuffer | null;   // 벽 꼭짓점(벽 하나 = 18칸) · 건물마다 지붕
+    declare readTiles:TileReader; declare walls:Float32Array; declare roofs:Roof[]; declare rb:WebGLBuffer | null;   // 벽 꼭짓점(벽 하나 = 18칸) · 건물마다 지붕
     constructor(gl:WebGL2RenderingContext){
       const sh=(t:number,src:string)=>{const x=gl.createShader(t)!;gl.shaderSource(x,src);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x)!);return x};
       this.p=gl.createProgram();gl.attachShader(this.p,sh(gl.VERTEX_SHADER,BLD_VS));gl.attachShader(this.p,sh(gl.FRAGMENT_SHADER,BLD_FS));gl.linkProgram(this.p);
       this.a=gl.getAttribLocation(this.p,'a_pos');this.um=gl.getUniformLocation(this.p,'u_matrix');this.uh=gl.getUniformLocation(this.p,'u_h');
-      this.b=gl.createBuffer();this.n=0;this.gl=gl;this.M=new Float32Array(16);this.walls=new Float32Array(0);this.roofs=[];this.rb=null;
+      this.b=gl.createBuffer();this.n=0;this.gl=gl;this.M=new Float32Array(16);this.walls=new Float32Array(0);this.roofs=[];this.rb=null;this.readTiles=createTileReader(map);
     }
     shown(){if(cityOn())return false;const z=map.getZoom();return z>=(PHONE?16:15)&&map.getLayer('bm-bld3d')&&map.getLayoutProperty('bm-bld3d','visibility')!=='none'}
     rebuild(){
       this.n=0;this.roofs=[];if(!this.shown())return;
-      const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),mpu=O.meterInMercatorCoordinateUnits(),out:number[]=[];this.ox=O.x;this.oy=O.y;
-      const X=(l:number)=>(l+180)/360-O.x,Y=(a:number)=>(180-180/Math.PI*Math.log(Math.tan(Math.PI/4+a*Math.PI/360)))/360-O.y;
+      const O=maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()),mpu=O.meterInMercatorCoordinateUnits();this.ox=O.x;this.oy=O.y;
       const bb=map.getBounds(),near=nearBox({west:bb.getWest(),east:bb.getEast(),south:bb.getSouth(),north:bb.getNorth()},400);   // 화면 둘레 400 m 밖 건물 벽은 싣지 않는다(building_props nearBox — 외곽선 상자로 · 벽은 지도가 멈출 때만 다시 만드니 옮기는 동안 가장자리가 비지 않게 넉넉히)
-      for(const f of map.querySourceFeatures('bld',{sourceLayer:'building'})){   // 지도 건물 source(map/buildings.mts BUILDING_SOURCE)
-        const g=f.geometry,top=(buildingHeightM(f.properties)||10)*mpu,base=buildingBaseM(f.properties)*mpu;if(top<=base)continue;
-        for(const poly of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]){const rings:number[]=[];let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;for(const ring of poly){if(!ring.length||!near(ring))continue;rings.push(out.length);   // 외곽선 상자가 둘레와 겹치는 것만(긴 건물의 한쪽 끝만 보여도 벽 전부)
-
-          for(let i=0;i+1<ring.length;i++){const x0=X(ring[i]![0]!),y0=Y(ring[i]![1]!),x1=X(ring[i+1]![0]!),y1=Y(ring[i+1]![1]!);bx0=Math.min(bx0,x0);by0=Math.min(by0,y0);bx1=Math.max(bx1,x0);by1=Math.max(by1,y0);
-            out.push(x0,y0,base,x1,y1,base,x1,y1,top,x0,y0,base,x1,y1,top,x0,y0,top)}}
-          if(rings.length)this.roofs.push({top,rings,to:out.length,box:[bx0,by0,bx1,by1]})}
-      }
-      const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.b);this.walls=new Float32Array(out);gl.bufferData(gl.ARRAY_BUFFER,this.walls,gl.STATIC_DRAW);this.n=out.length/3;
+      const tiles=this.readTiles('walls','bld',{sourceLayer:'building'},'',packWalls);   // 지도 건물 source(map/buildings.mts BUILDING_SOURCE) — 타일마다 푼 외곽선을 되쓴다
+      const corners=[[0,0],[0,0]] as [[number,number],[number,number]],picked:[WallTile,number][]=[];let size=0;   // 외곽선 상자가 둘레와 겹치는 것만(긴 건물의 한쪽 끝만 보여도 벽 전부)
+      for(const tile of tiles)for(let r=0;r+1<tile.starts.length;r++){
+        corners[0][0]=tile.boxes[r*4]!;corners[0][1]=tile.boxes[r*4+1]!;corners[1][0]=tile.boxes[r*4+2]!;corners[1][1]=tile.boxes[r*4+3]!;
+        if(!near(corners))continue;picked.push([tile,r]);size+=(tile.starts[r+1]!-tile.starts[r]!-1)*18}
+      const out=new Float32Array(size);let at=0,roof:{top:number;rings:number[];to:number;box:[number,number,number,number]} | null=null,owner=-1,from:WallTile | null=null;
+      for(const [tile,r] of picked){
+        const own=tile.owner[r]!,top=tile.heights[own*2]!*mpu,base=tile.heights[own*2+1]!*mpu,xy=tile.xy;
+        if(!roof||tile!==from||own!==owner){roof={top,rings:[],to:at,box:[Infinity,Infinity,-Infinity,-Infinity]};this.roofs.push(roof);owner=own;from=tile}
+        roof.rings.push(at);const box=roof.box;
+        for(let i=tile.starts[r]!;i+1<tile.starts[r+1]!;i++){
+          const x0=xy[i*2]!-O.x,y0=xy[i*2+1]!-O.y,x1=xy[i*2+2]!-O.x,y1=xy[i*2+3]!-O.y;box[0]=Math.min(box[0],x0);box[1]=Math.min(box[1],y0);box[2]=Math.max(box[2],x0);box[3]=Math.max(box[3],y0);
+          out[at]=x0;out[at+1]=y0;out[at+2]=base;out[at+3]=x1;out[at+4]=y1;out[at+5]=base;out[at+6]=x1;out[at+7]=y1;out[at+8]=top;
+          out[at+9]=x0;out[at+10]=y0;out[at+11]=base;out[at+12]=x1;out[at+13]=y1;out[at+14]=top;out[at+15]=x0;out[at+16]=y0;out[at+17]=top;at+=18}
+        roof.to=at}
+      const gl=this.gl;gl.bindBuffer(gl.ARRAY_BUFFER,this.b);this.walls=out;gl.bufferData(gl.ARRAY_BUFFER,this.walls,gl.STATIC_DRAW);this.n=out.length/3;
     }
     // depth of the walls into the buffer; returns whether anything was drawn
     // around: 이 자리(메르카토르 x · y · 반지름)에 걸친 건물은 지붕 깊이도 쓴다 — 벽만으로는 건물에 걸친 것이 지붕 너머로 안 가린 것처럼 보인다. 건물 밖의 것은 벽만으로 맞다(시선이 그 건물 벽을 꼭 지난다)
