@@ -51,17 +51,25 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 			replacePlans(getTrains().map(planTrain).filter(Boolean));
 		}
 	}).catch(() => {});
-	const RUSH = [[420, 570], [1050, 1200]];
-	const rushNow = () => {
+	const RUSH = [[
+		"am",
+		420,
+		570
+	], [
+		"pm",
+		1050,
+		1200
+	]];
+	const rushHalf = () => {
 		const k = new Date(Date.now() + 324e5), d = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes();
-		return d > 0 && d < 6 && RUSH.some(([a, b]) => m >= a && m < b);
+		return d > 0 && d < 6 ? RUSH.find(([, a, b]) => m >= a && m < b)?.[0] : void 0;
 	};
 	const timingFor = (line) => {
 		const tm = {
 			...liveTiming.default,
 			...liveTiming.lines[line]
 		};
-		if (tm.rushPace && rushNow()) tm.pace = tm.rushPace;
+		if (tm.rushPace && rushHalf()) tm.pace = tm.rushPace;
 		return tm;
 	};
 	fetch(serverUrl("./edge_times.json"), { cache: "no-cache" }).then((r) => r.ok ? r.json() : {}).then((d) => {
@@ -115,8 +123,9 @@ function createTrainPlanner({ stations, stationByLine, key, normStatus, route, m
 		}
 		const ahead = r.ahead.slice(0, Math.max(1, upto) + 1);
 		const tm = timingFor(t.line), { dwell: DWELL, stand: STAND, brake: BRAKE } = stopTiming(tm);
-		const period = rushNow() ? "rush" : "day", dayZone = period === "day" ? tm.dayZone ?? 0 : 0;
-		const zoneAt = (st) => (t.express ? null : tm.waits?.[`${st.id}:${t.direction}:${period}`]) ?? (tm.stops?.[st.id] ?? tm.zone) + dayZone;
+		const half = rushHalf(), period = half ? "rush" : "day", dayZone = period === "day" ? tm.dayZone ?? 0 : 0;
+		const waitAt = (st, when) => when && tm.waits?.[`${st.id}:${t.direction}:${when}`];
+		const zoneAt = (st) => (t.express ? null : waitAt(st, half) || waitAt(st, period) || null) ?? (tm.stops?.[st.id] ?? tm.zone) + dayZone;
 		const more = (st) => zoneAt(st) - tm.zone, stand = (st) => Math.max(5, STAND + more(st));
 		const paced = (from, to) => {
 			const D = tm.runs?.[`${from.id}:${to.id}`];
