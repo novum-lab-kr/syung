@@ -74,6 +74,7 @@ class NoEarlyStopTest(unittest.TestCase):
         patches = [patch.object(graph, "BUS", False),   # 첫 탐색 둘(가장 빠른 · 환승 적은)
                    patch.object(graph, "_near_nodes", lambda point: []),
                    patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {}),
+                   patch.object(graph, "_undominated", lambda rows: rows),   # 도착만 다른 가짜 길 — 개수 상한만 본다
                    patch.object(graph, "SEARCH_SECONDS", 60.0)]
         for active in patches:
             active.start()

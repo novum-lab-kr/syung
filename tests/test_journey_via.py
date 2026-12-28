@@ -30,7 +30,7 @@ class Batches:
 
     def __call__(self, jobs, seconds):
         out = []
-        for when, _start, _goal, _live, _pen, _banned, modes, _ceiling, toward, _weight in jobs:
+        for when, _start, _goal, _live, _pen, _banned, modes, _ceiling, toward, _weight, _margin in jobs:
             self.calls.append((toward, when, modes, seconds))
             out.append(self.first(len([c for c in self.calls if c[0] == VIA])) if toward == VIA else self.second(when, modes))
         return out
@@ -230,7 +230,7 @@ class StationViaTest(unittest.TestCase):
         def run(jobs, seconds):
             self.jobs += jobs
             out = []
-            for _w, start, _goal, _live, _pen, _banned, modes, _ceiling, toward, _weight in jobs:
+            for _w, start, _goal, _live, _pen, _banned, modes, _ceiling, toward, _weight, _margin in jobs:
                 r = first if toward == via else second(start, modes)
                 rides = {l["type"] for l in r["legs"] if l["type"] != "walk"} if r else set()
                 out.append(r if r and all(("subway" if t == "ride" else "bus") in modes for t in rides) else None)

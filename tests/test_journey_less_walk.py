@@ -78,13 +78,15 @@ class LessWalkTest(unittest.TestCase):
 
     def test_one_way_carries_every_tag_it_earns(self):
         # 가장 빠른 길이 환승도 가장 적으면 이름표 둘 — 옛 tag 칸은 그 첫째 그대로
-        fastest = graph.plan(ORIGIN, DEST, NOW, LIVE, _run, 2)["plans"][0]
+        plans = graph.plan(ORIGIN, DEST, NOW, LIVE, _run, 2)["plans"]
+        fastest = next(p for p in plans if "가장 빠른 길" in p["tags"])   # 첫 줄은 도착이 비슷한 덜 걷는 길일 수 있다(_calm_first)
         self.assertEqual(fastest["tags"], ["가장 빠른 길", "환승 적은 길"])
         self.assertEqual(fastest["tag"], "가장 빠른 길")
 
     def test_fastest_rule_is_kept(self):
         # 가장 빠른 길은 그대로: 같은 열차면 환승 벌점(TIE_PENALTY)만큼 갈아타지 않는 길
-        fastest = graph.plan(ORIGIN, DEST, NOW, LIVE, _run, 2)["plans"][0]
+        plans = graph.plan(ORIGIN, DEST, NOW, LIVE, _run, 2)["plans"]
+        fastest = next(p for p in plans if "가장 빠른 길" in p["tags"])   # 첫 줄은 도착이 비슷한 덜 걷는 길일 수 있다(_calm_first)
         self.assertEqual(fastest["tag"], "가장 빠른 길")
         self.assertEqual(fastest["transfers"], 0)
 
@@ -143,8 +145,8 @@ class LessWalkByMetresTest(unittest.TestCase):
         # 35분 넘게 늦고 환승 · 걷는 초가 나을 게 없어도 걷는 미터가 적으면 남긴다
         t0 = NOW.timestamp()
         quick = _row(t0 + 1800, [(240, 400), (240, 282)], "1호선")
-        late = _row(t0 + 1800 + graph.DOMINATED_LATE + 60, [(270, 251), (270, 251)], "2호선")
-        worse = _row(t0 + 1800 + graph.DOMINATED_LATE + 60, [(270, 400), (270, 300)], "3호선")
+        late = _row(t0 + 1800 + 36 * 60, [(270, 251), (270, 251)], "2호선")
+        worse = _row(t0 + 1800 + 36 * 60, [(270, 400), (270, 300)], "3호선")
         self.assertEqual(graph._undominated([quick, late, worse]), [quick, late])
 
 

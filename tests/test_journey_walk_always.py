@@ -40,13 +40,14 @@ def ride(line, arrive):
 
 class WalkAlwaysTest(unittest.TestCase):
     def plan(self, minutes, dest=DEST, via=None, broken=False, back=1):
-        """탈것 길이 minutes 분 뒤에 닿는 것들뿐일 때의 결과. back: 경유지 뒤 구간 탈것이 걸리는 분(None 이면 없음)."""
+        """탈것 길이 minutes 분 뒤에 닿는 것들뿐일 때의 결과(도착만 다른 가짜 길이라 나을 것 없는 길 빼기는 끈다 — 걸어가기 규칙만 본다). back: 경유지 뒤 구간 탈것이 걸리는 분(None 이면 없음)."""
         found = [ride(f"L{i}", T0 + m * 60) for i, m in enumerate(minutes)]
         with patch.object(graph, "OSRM", _Osrm(broken)), patch.object(graph, "_near_nodes", lambda point: []), \
                 patch.object(graph, "_via_nodes", lambda point: []), \
                 patch.object(graph, "_walk_ways", lambda point, nodes, reverse=False: {}), \
                 patch.object(graph, "_walk_table", lambda point, nodes, reverse=False: {}), \
                 patch.object(graph, "_platform_exits", lambda rows, *rest: rows), \
+                patch.object(graph, "_undominated", lambda rows: rows), \
                 patch.object(graph, "_gather", lambda *args: (found, 1)):
             if via is None:
                 return graph.plan(ORIGIN, dest, WHEN, {}, lambda jobs, seconds: [None for _ in jobs], 2)

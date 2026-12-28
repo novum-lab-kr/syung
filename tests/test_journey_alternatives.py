@@ -159,7 +159,7 @@ class ShapedTest(unittest.TestCase):
         first, second = legs[1]["_alt"], legs[2]["_alt"]
         self.assertEqual(first[5:], (None, None, None))   # 앞 · 뒤에 지하철 갈아타기가 없다
         self.assertEqual(first[2], DAY0 + NINE + 300)   # 첫 탈것: 떠나는 때
-        self.assertEqual(second[2], DAY0 + NINE + 600)   # 그 뒤: 떠나는 때 - 기다린 때
+        self.assertEqual(second[2], DAY0 + NINE + 600 + graph.BUS_CHANGE_MARGIN)   # 그 뒤: 떠나는 때 - 기다린 때 + 갈아탈 여유
 
 
 if __name__ == "__main__":
