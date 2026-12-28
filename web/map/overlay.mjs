@@ -359,6 +359,22 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 						lifeDraw(S, pd.mainMatrix, "trees");
 						if (K !== "ground") treeLayer.restore("erase");
 						flat = keep();
+						const X = live.cityBuildings.P.xray;
+						if (flat && S.city.xray && X?.on && X.trains) {
+							wipe();
+							landmarksDraw(S, pd.mainMatrix);
+							if (monOk) monumentsDraw(pd.mainMatrix);
+							if (K !== "ground") {
+								gl.depthRange(0, 0);
+								viaductDraw(pd.mainMatrix, "still");
+								gl.depthRange(0, 1);
+							}
+							gl.colorMask(true, true, true, true);
+							gl.clear(gl.COLOR_BUFFER_BIT);
+							lifeDraw(S, pd.mainMatrix, "trees");
+							treeLayer.restore("fill");
+							flat = keep();
+						}
 					}
 				}
 				wipe();

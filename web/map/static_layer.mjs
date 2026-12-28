@@ -3,15 +3,15 @@ var VS = `#version 300 es
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 var FS = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D u_c, u_d; out vec4 o;
-void main(){ ivec2 q = ivec2(gl_FragCoord.xy); o = texelFetch(u_c, q, 0); gl_FragDepth = texelFetch(u_d, q, 0).r; }`;
+uniform sampler2D u_c, u_d; uniform bool u_hole; out vec4 o;
+void main(){ ivec2 q = ivec2(gl_FragCoord.xy); float d = texelFetch(u_d, q, 0).r; o = texelFetch(u_c, q, 0); if (d == 0. || u_hole && o.a == 0.) discard; gl_FragDepth = d; }`;
 var StaticLayer = class {
 	constructor(gl) {
 		this.gl = gl;
 		this.broken = false;
 		this.w = 0;
 		this.h = 0;
-		this.fbo = this.color = this.depth = this.prog = this.vao = null;
+		this.fbo = this.color = this.depth = this.prog = this.vao = this.hole = null;
 		this.fmt = null;
 		this.key = null;
 		this.at = 0;
@@ -30,14 +30,14 @@ var StaticLayer = class {
 		if (this.w !== w || this.h !== h || !this.fbo) this.alloc(w, h);
 		const tries = this.fmt ? [this.fmt] : [
 			[
-				gl.DEPTH_COMPONENT24,
-				gl.DEPTH_COMPONENT,
-				gl.UNSIGNED_INT
-			],
-			[
 				gl.DEPTH24_STENCIL8,
 				gl.DEPTH_STENCIL,
 				gl.UNSIGNED_INT_24_8
+			],
+			[
+				gl.DEPTH_COMPONENT24,
+				gl.DEPTH_COMPONENT,
+				gl.UNSIGNED_INT
 			],
 			[
 				gl.DEPTH_COMPONENT16,
@@ -97,12 +97,14 @@ var StaticLayer = class {
 			}
 			this.prog = p;
 			this.vao = gl.createVertexArray();
+			this.hole = gl.getUniformLocation(p, "u_hole");
 			gl.useProgram(p);
 			gl.uniform1i(gl.getUniformLocation(p, "u_c"), 0);
 			gl.uniform1i(gl.getUniformLocation(p, "u_d"), 1);
 		}
 		gl.useProgram(this.prog);
 		gl.bindVertexArray(this.vao);
+		gl.uniform1i(this.hole, how === "fill" ? 1 : 0);
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, this.color);
 		gl.activeTexture(gl.TEXTURE1);
@@ -187,7 +189,7 @@ var StaticLayer = class {
 		this.free();
 		if (this.prog) gl.deleteProgram(this.prog);
 		if (this.vao) gl.deleteVertexArray(this.vao);
-		this.prog = this.vao = null;
+		this.prog = this.vao = this.hole = null;
 	}
 };
 export { StaticLayer };
