@@ -1,8 +1,8 @@
 // 지도 건물 타일 합치기(2026-12-15 바탕 지도 정밀화 3단계): 국토부 건물 타일(서버 /api/buildings — 층 building · 칸 name · floors · height)에
 // 같은 자리 OpenFreeMap(OSM) 건물 중 국토부 윤곽과 겹치지 않는 것만 더해 층 building 하나로 다시 쓴다.
 //  국토부 자료에 아직 없는 새 건물(송도 새 아파트 등)이 OSM 으로 채워진다. 두 자료가 같은 건물을 그리면 국토부 것만(계획서 위험 「국토부 우선」).
-//  겹침 판정: 국토부 면을 격자에 칠해 두고, OSM 건물 하나가 덮는 칸 중 국토부가 칠한 칸의 비율이 OVERLAP_SHARE 이상이면 버린다
-//  (격자 칸 한 변 = 타일 한 변 / GRID — z14 에서 약 3.8 m. 칸 가운데가 하나도 안 드는 작은 건물은 고리 꼭짓점 평균 자리 칸 하나로 본다).
+//  겹침 판정: 국토부 면을 격자에 칠해 두고, OSM 건물 하나(피처 하나에 여럿이 묶여 온다 — 면마다 따로)가 덮는 칸 중 국토부가 칠한 칸의 비율이 OVERLAP_SHARE 이상이면 버린다
+//  (격자 칸 한 변 = 타일 한 변 / GRID — z14 에서 약 3.8 m · 타일 밖 여백 PAD 칸까지. 칸 가운데가 하나도 안 드는 작은 건물은 고리 꼭짓점 평균 자리 칸 하나로 본다).
 //  높이 채우기(2026-12-28 — 수락리버시티 등): 국토부 건물에 높이 · 층수가 둘 다 없을 때만, 버리는 OSM 건물 중 같은 건물의 높이를 render_height 칸으로 붙인다(높이 규칙 map/building_props.mts).
 //  같은 건물 = 두 윤곽이 서로 SAME_SHARE 이상 겹치고, 둘 중 어느 쪽에도 다른 건물이 OTHER_SHARE 넘게 걸리지 않는 것 — 애매하면 모르는 채로 둔다.
 //  높이가 같은 OSM 면이 더 걸리는 것은 애매로 보지 않는다(어느 쪽이든 붙일 값이 같다). 타일 경계에서 잘린 조각만 보고 정하므로 드물게 이웃 타일과 갈린다
@@ -13,6 +13,9 @@ import { buildingBaseM, buildingHeightM } from './building_props.mts';
 import { encodeLayer, readLayer, ringsOf, type TileWriteFeature } from './real_roads.mts';
 
 const GRID = 512;
+// 타일 밖 여백까지 칠한다(칸 수): 두 자료 모두 경계 밖 조각이 온다(z14 에서 국토부 80 · OSM 64 / 4096 — 한 칸 8). 안쪽만 보면 경계에 걸친 건물이
+//  안쪽 조각만으로 살아남아 이웃 타일의 국토부 건물 위에 두 겹으로 서고, 여백에만 있는 건물은 늘 더해진다(2026-12-28)
+const PAD = 12, SIDE = GRID + PAD * 2;
 const OVERLAP_SHARE = 0.3;
 // 수도권 18곳 타일에서 국토부 높이를 아는 건물에 같은 짝짓기를 해 보고 정한 값(2026-12-28): 서로 절반 이상이면 짝이 하나뿐이고 90 % 가 국토부 높이의 ±30 % 안.
 //  0.7 로 조여도 91 % 라 맞는 비율은 거의 같고 채우는 수만 1/3 줄었다
@@ -21,11 +24,11 @@ const SAME_SHARE = 0.5, OTHER_SHARE = 0.2;
 const OFM_DEFAULT_M = 5;
 
 type Ring = [number, number][];
-// 고리들(짝홀 규칙 — 중정은 비운다)이 덮는 격자 칸마다 visit(칸 번호). 칸 가운데가 면 안이면 덮은 칸
+// 고리들(짝홀 규칙 — 중정은 비운다)이 덮는 격자 칸마다 visit(칸 번호 — 여백 PAD 칸 포함). 칸 가운데가 면 안이면 덮은 칸
 function eachCell(rings:readonly Ring[], cell:number, visit:(index:number) => void) {
   let top = Infinity, bottom = -Infinity;
   for (const ring of rings) for (const [, y] of ring) { if (y < top) top = y; if (y > bottom) bottom = y }
-  const rowFrom = Math.max(0, Math.ceil(top / cell - .5)), rowTo = Math.min(GRID - 1, Math.floor(bottom / cell - .5));
+  const rowFrom = Math.max(-PAD, Math.ceil(top / cell - .5)), rowTo = Math.min(GRID + PAD - 1, Math.floor(bottom / cell - .5));
   const cross:number[] = [];
   for (let row = rowFrom; row <= rowTo; row++) {
     const y = (row + .5) * cell;
@@ -38,8 +41,8 @@ function eachCell(rings:readonly Ring[], cell:number, visit:(index:number) => vo
     }
     cross.sort((left, right) => left - right);
     for (let k = 0; k + 1 < cross.length; k += 2) {
-      const colFrom = Math.max(0, Math.ceil(cross[k]! / cell - .5)), colTo = Math.min(GRID - 1, Math.floor(cross[k + 1]! / cell - .5));
-      for (let col = colFrom; col <= colTo; col++) visit(row * GRID + col);
+      const colFrom = Math.max(-PAD, Math.ceil(cross[k]! / cell - .5)), colTo = Math.min(GRID + PAD - 1, Math.floor(cross[k + 1]! / cell - .5));
+      for (let col = colFrom; col <= colTo; col++) visit((row + PAD) * SIDE + col + PAD);
     }
   }
 }
@@ -49,8 +52,8 @@ function centerCell(rings:readonly Ring[], cell:number):number {
   if (!outer?.length) return -1;
   let sumX = 0, sumY = 0;
   for (const [x, y] of outer) { sumX += x; sumY += y }
-  const col = Math.floor(sumX / outer.length / cell), row = Math.floor(sumY / outer.length / cell);
-  return col >= 0 && col < GRID && row >= 0 && row < GRID ? row * GRID + col : -1;
+  const col = Math.floor(sumX / outer.length / cell) + PAD, row = Math.floor(sumY / outer.length / cell) + PAD;
+  return col >= 0 && col < SIDE && row >= 0 && row < SIDE ? row * SIDE + col : -1;
 }
 
 interface Shape { rings:readonly Ring[]; area:number; x0:number; y0:number; x1:number; y1:number }
@@ -143,7 +146,7 @@ export function mergeBuildingTiles(kr:Uint8Array, ofm:Uint8Array):Uint8Array {
   const own = readLayer(kr, 'building'), extra = readLayer(ofm, 'building');
   if (!extra.feats.length) return kr;
   const extent = own.extent, cell = extent / GRID, scale = extent / extra.extent;
-  const taken = new Uint8Array(GRID * GRID), ownBuildings:OwnBuilding[] = [];
+  const taken = new Uint8Array(SIDE * SIDE), ownBuildings:OwnBuilding[] = [];
   for (const feat of own.feats) {
     if (feat.type !== 3) continue;
     const rings = ringsOf(feat.geom);
@@ -154,13 +157,17 @@ export function mergeBuildingTiles(kr:Uint8Array, ofm:Uint8Array):Uint8Array {
   for (const feat of extra.feats) {
     if (feat.type !== 3) continue;
     const rings = ringsOf(feat.geom).map(ring => ring.map(([x, y]):[number, number] => [Math.round(x * scale), Math.round(y * scale)]));
-    const heightM = buildingHeightM(feat.props), baseM = buildingBaseM(feat.props);
-    for (const polygon of splitPolygons(rings)) osm.push({ shape: shapeOf(polygon), heightM, baseM });
-    let cells = 0, covered = 0;
-    eachCell(rings, cell, index => { cells++; covered += taken[index]! });
-    if (!cells) { const index = centerCell(rings, cell); cells = 1; covered = index >= 0 ? taken[index]! : 0 }
-    if (covered / cells >= OVERLAP_SHARE) continue;
-    added.push({ ...(feat.id === undefined ? {} : { id: feat.id }), type: 3, parts: rings, props: cleanProps(feat.props) });
+    const heightM = buildingHeightM(feat.props), baseM = buildingBaseM(feat.props), props = cleanProps(feat.props);
+    // 피처가 아니라 건물 면마다 가린다(splitPolygons 참고) — 묶음째 보면 국토부에 없는 새 건물이 같은 높이의 다른 건물 때문에 버려지고, 이미 있는 건물이 두 겹으로 선다.
+    //  번호는 원래 피처 것을 그대로 물려준다(도시 건물의 색 · 모양이 번호와 자리로 정해진다 — city/mesh.mts seedOf)
+    for (const polygon of splitPolygons(rings)) {
+      osm.push({ shape: shapeOf(polygon), heightM, baseM });
+      let cells = 0, covered = 0;
+      eachCell(polygon, cell, index => { cells++; covered += taken[index]! });
+      if (!cells) { const index = centerCell(polygon, cell); cells = 1; covered = index >= 0 ? taken[index]! : 0 }
+      if (covered / cells >= OVERLAP_SHARE) continue;
+      added.push({ ...(feat.id === undefined ? {} : { id: feat.id }), type: 3, parts: polygon, props });
+    }
   }
   const filled = fillHeights(ownBuildings, osm, extent);
   if (!added.length && !filled) return kr;

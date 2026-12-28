@@ -145,6 +145,32 @@ test('mergeBuildingTiles: 국토부 건물은 그대로, OSM 은 국토부 윤�
   assert.equal(feats[1].props.render_height, 80);
   assert.deepEqual(ringsOf(feats[1].geom)[0][0], [3000, 3000], 'OSM 좌표를 국토부 extent 로');
 });
+// OpenFreeMap 은 칸 값(높이)이 같은 건물을 타일 전체에서 한 피처로 묶어 준다 — 묶음째 가리던 때 화랑대 새 아파트 13동 중 5동만 섰다(2026-12-28)
+test('mergeBuildingTiles: OSM 이 높이가 같은 여러 건물을 한 피처로 묶어 줘도 건물마다 가린다(번호 · 칸은 묶음 것 그대로)', async () => {
+  const { mergeBuildingTiles } = await import('../web/map/building_merge.mts');
+  const { encodeLayer, readLayer, ringsOf } = await import('../web/map/real_roads.mts');
+  const kr = encodeLayer('building', [{ type: 3, parts: [...box(1000, 1000, 400), ...box(2000, 1000, 400)], props: { floors: 5 } }], 4096);
+  const left = parts => readLayer(mergeBuildingTiles(kr, encodeLayer('building', [{ id: 7, type: 3, parts, props: { render_height: 40 } }], 4096)), 'building').feats.slice(1);
+  const corners = feats => feats.map(feat => ringsOf(feat.geom).map(ring => ring[0]));
+  // 묶음의 대부분이 국토부와 겹친다 — 새 건물은 그래도 선다. 안쪽 고리(중정)는 제 건물을 따라간다
+  const yard = [...box(3000, 3000, 300), [[3100, 3100], [3100, 3200], [3200, 3200], [3200, 3100], [3100, 3100]]];
+  const mostlyKnown = left([...box(1000, 1000, 400), ...yard, ...box(2000, 1000, 400)]);
+  assert.deepEqual(corners(mostlyKnown), [[[3000, 3000], [3100, 3100]]]);
+  assert.deepEqual([mostlyKnown[0].id, mostlyKnown[0].props.render_height], [7, 40]);
+  // 묶음의 대부분이 새 건물이다 — 국토부에 있는 하나는 그래도 두 겹으로 서지 않는다
+  const mostlyNew = left([...box(1000, 1000, 400), ...box(3000, 3000, 400), ...box(3000, 2000, 400), ...box(2000, 3000, 400), ...box(1000, 3000, 400)]);
+  assert.deepEqual(corners(mostlyNew), [[[3000, 3000]], [[3000, 2000]], [[2000, 3000]], [[1000, 3000]]]);
+  assert.deepEqual(mostlyNew.map(feat => feat.id), [7, 7, 7, 7]);
+});
+test('mergeBuildingTiles: 타일 경계에 걸치거나 여백에만 있는 OSM 건물도 여백의 국토부 건물과 견준다(이웃 타일 건물 위에 두 겹으로 서지 않게)', async () => {
+  const { mergeBuildingTiles } = await import('../web/map/building_merge.mts');
+  const { encodeLayer, readLayer, ringsOf } = await import('../web/map/real_roads.mts');
+  const kr = encodeLayer('building', [{ type: 3, parts: box(-80, 2000, 80), props: { floors: 5 } }], 4096);
+  // 차례로 경계에 걸침(안쪽은 8 칸뿐) · 여백에만 · 국토부에 없는 여백 건물
+  const parts = [...box(-64, 2004, 72), ...box(-60, 2020, 40), ...box(-60, 3000, 40)];
+  const left = readLayer(mergeBuildingTiles(kr, encodeLayer('building', [{ id: 7, type: 3, parts, props: { render_height: 40 } }], 4096)), 'building').feats.slice(1);
+  assert.deepEqual(left.map(feat => ringsOf(feat.geom)[0][0]), [[-60, 3000]]);
+});
 // OFM 건물 타일의 hide_3d 는 불리언 값(field 7) — encodeLayer 는 불리언을 못 쓰니 손으로 짠다(층 building · 건물 둘 · 칸 hide_3d true / false)
 function ofmBoolTile() {
   const varint = num => { const out = []; while (num >= 0x80) { out.push((num & 0x7f) | 0x80); num = Math.floor(num / 128) } out.push(num); return out };
