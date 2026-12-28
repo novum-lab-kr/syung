@@ -18,6 +18,7 @@ from server.jobs.debug_prune import prune_loop
 from server.jobs.bus_samples import background_loop
 from server.jobs.station_probe import station_probe_loop
 from server.jobs.commute_alert import commute_alert_loop
+from server.jobs.gyeonggi_samples import gyeonggi_samples_loop
 from server.jobs.health import baseline_loop, probe_loop
 from server.jobs.ride_activity import ride_activity_loop
 from server.jobs.ride_share import ride_share_loop
@@ -46,6 +47,8 @@ def main() -> None:
     if config.burst_every > 0:
         threading.Thread(target=burst_loop, args=(services.live,), daemon=True).start()
     threading.Thread(target=_bus_samples, args=(services,), daemon=True).start()
+    if services.gyeonggi_samples.running:
+        threading.Thread(target=gyeonggi_samples_loop, args=(services.gyeonggi_samples,), daemon=True).start()   # 경기 버스 운행 기록
     threading.Thread(target=baseline_loop, args=(services.health,), daemon=True).start()   # 이상 감지: 평소 기준
     threading.Thread(target=prune_loop, args=(lambda: services.debug, time.sleep, lambda: services.bug_reports),
                      daemon=True).start()   # 90일 지난 디버깅 기록 · 버그 신고 지우기

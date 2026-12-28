@@ -150,7 +150,7 @@ class BackgroundTest(unittest.TestCase):
 
 
 class AppTest(unittest.TestCase):
-    def run_main(self, every, push=False, share=False, commute=False):
+    def run_main(self, every, *, gyeonggi=False, push=False, share=False, commute=False):
         events = []
         config = SubwayConfig(host="127.0.0.1", port=38199, burst_every=every, response_seconds=1.75)
         services = SimpleNamespace(
@@ -158,6 +158,7 @@ class AppTest(unittest.TestCase):
             journey=object(), bus=object(), health=object(), debug=object(), crowd=object(),
             fun_places=SimpleNamespace(ensure_fresh=Mock()),   # 즐길 곳 미리 받기
             ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(APNs · FCM 가운데 하나라도 있으면)
+            gyeonggi_samples=SimpleNamespace(running=gyeonggi),   # 경기 버스 운행 기록 모으기
             ride_share=SimpleNamespace(enabled=share),   # 타고 가기 위치 공유 따라가기(회원 · SYUNG_RIDE_SHARE 가 켜졌을 때)
             commute_alert=SimpleNamespace(running=commute, ready=False),   # 매일 출근길 알림(회원이 켜졌을 때 — 보내기가 꺼져도 기기 정리는 돈다)
         )
@@ -221,6 +222,11 @@ class AppTest(unittest.TestCase):
         self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_activity_loop, (services.ride_activity,), True))
 
+    def test_main_starts_gyeonggi_samples_loop_only_when_it_is_on(self):
+        events, threads, services = self.run_main(0, gyeonggi=True)
+        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
+        self.assertIn((app.gyeonggi_samples_loop, (services.gyeonggi_samples,), True), threads)
+
     def test_main_starts_ride_share_loop_only_when_share_is_on(self):
         events, threads, services = self.run_main(0, share=True)
         self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
@@ -239,6 +245,7 @@ class AppTest(unittest.TestCase):
             live = SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load")))
             health = object()
             ride_activity = SimpleNamespace(ready=False)
+            gyeonggi_samples = SimpleNamespace(running=False)
             ride_share = SimpleNamespace(enabled=False)
             commute_alert = SimpleNamespace(running=False, ready=False)
             crowd = object()

@@ -192,6 +192,20 @@ class ArrivalConfig:
                    timeout=float(_env("BUS_LIVE_TIMEOUT", "8")),
                    quota_file=Path(_env("GYEONGGI_BUS_QUOTA_FILE", "/var/lib/subway-live/gyeonggi-bus-arrival-quota.json")))
 
+    @classmethod
+    def gyeonggi_samples_from_env(cls):
+        """경기 운행 기록 모으기(services/gyeonggi_samples.py): 길찾기와 다른 장부 · 다른 하루 한도. 0 이면 끈다."""
+        limit = int(_env("GYEONGGI_BUS_SAMPLE_LIMIT", "1900"))
+        return cls(key=_env("SEOUL_BUS_SERVICE_KEY", ""),
+                   mode=_env("BUS_LIVE_MODE", "auto") if limit > 0 else "disabled",
+                   daily_limit=limit,
+                   timeout=float(_env("BUS_LIVE_TIMEOUT", "8")),
+                   quota_file=Path(_env("GYEONGGI_BUS_SAMPLE_QUOTA_FILE", "/var/lib/subway-live/gyeonggi-bus-sample-quota.json")))
+
+
+def gyeonggi_record_dir() -> Path:
+    return Path(_env("GYEONGGI_BUS_RECORD_DIR", "/var/lib/subway-live/bus-gyeonggi"))
+
 
 @dataclass
 class BusServerConfig:

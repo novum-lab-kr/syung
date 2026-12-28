@@ -19,6 +19,7 @@ from server.services.crosswalks import CrosswalkTileService
 from server.services.crowd import CrowdService
 from server.services.debug import DebugService
 from server.services.fun_places import FunPlacesService
+from server.services.gyeonggi_samples import GyeonggiSamples
 from server.services.health import HealthService
 from server.services.journey import JourneyPlanner
 from server.services.live import SubwayLiveService
@@ -57,6 +58,7 @@ class Services:
         self._buildings, self._roads, self._shops, self._sidewalks, self._crosswalks = buildings, roads, shops, sidewalks, crosswalks
         self._bug_reports = bug_reports
         self._fun_places = fun_places
+        self._gyeonggi_samples: GyeonggiSamples | None = None
         self.started_at = time.time()   # 관리 화면 '서버 시작 시각'
 
     @property
@@ -127,6 +129,14 @@ class Services:
             if self._fun_places is None:
                 self._fun_places = FunPlacesService()
             return self._fun_places
+
+    @property
+    def gyeonggi_samples(self) -> GyeonggiSamples:
+        """경기 버스 운행 기록 모으기(배경 작업만 쓴다)."""
+        with self._lock:
+            if self._gyeonggi_samples is None:
+                self._gyeonggi_samples = GyeonggiSamples()
+            return self._gyeonggi_samples
 
     @property
     def crowd(self) -> CrowdService:
