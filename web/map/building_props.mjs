@@ -237,8 +237,8 @@ function pointInLngLat(ring, lng, lat) {
 	}
 	return inside;
 }
-function buildingNamePoints(found, box, label, sameNameM = 80) {
-	const candidates = /* @__PURE__ */ new Map();
+function buildingNameSpots(found) {
+	const named = [];
 	for (const feature of found) {
 		const geometry = feature.geometry, name = buildingLabel(feature.properties?.name);
 		if (!geometry || !name) continue;
@@ -248,10 +248,20 @@ function buildingNamePoints(found, box, label, sameNameM = 80) {
 			const centre = polygon[0] && polygon[0].length >= 3 ? ringCentroid(polygon[0]) : null;
 			if (centre && (!pick || centre.area > pick.area)) pick = centre;
 		}
-		if (!pick || pick.lng < box.west || pick.lng > box.east || pick.lat < box.south || pick.lat > box.north) continue;
+		if (pick) named.push({
+			name,
+			spot: pick
+		});
+	}
+	return named;
+}
+function mergeNameSpots(tiles, box, label, sameNameM = 80) {
+	const candidates = /* @__PURE__ */ new Map();
+	for (const tile of tiles) for (const { name, spot } of tile) {
+		if (spot.lng < box.west || spot.lng > box.east || spot.lat < box.south || spot.lat > box.north) continue;
 		const list = candidates.get(name);
-		if (list) list.push(pick);
-		else candidates.set(name, [pick]);
+		if (list) list.push(spot);
+		else candidates.set(name, [spot]);
 	}
 	const best = /* @__PURE__ */ new Map();
 	for (const [name, spots] of candidates) {
@@ -426,4 +436,4 @@ function readGeometry(bytes, start, end) {
 		else if (id !== 7) throw new Error(`모르는 도형 명령 ${id}`);
 	}
 }
-export { FLOOR_M, buildingBaseM, buildingHeightExpr, buildingHeightM, buildingLabel, buildingNamePoints, isBuildingTile, isLargeUnknownHeight, nearBox, squeezeHeight };
+export { FLOOR_M, buildingBaseM, buildingHeightExpr, buildingHeightM, buildingLabel, buildingNameSpots, isBuildingTile, isLargeUnknownHeight, mergeNameSpots, nearBox, squeezeHeight };

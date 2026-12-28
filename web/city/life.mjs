@@ -1,7 +1,7 @@
 import { __vitePreload } from "../_virtual/_vite/preload-helper.mjs";
 import { SEOUL_CITY_STYLE } from "../modes/basic/city.mjs";
-import { measureLines, roadAreaIndex } from "./road_width.mjs";
 import { queryTiles } from "../map/tile_stamp.mjs";
+import { measureLines, roadAreaIndex } from "./road_width.mjs";
 import { RoadGraph, TrafficSim, VehicleRenderer, compileProgram, hashi, sampleS, visibleRanges } from "./traffic.mjs";
 import { PAPER_CAR, SketchTrees, inked, inkedVS, paperCarVS } from "./watercolor_trees.mjs";
 import { BULB_FS, bulbSize } from "../modes/coaster/night.mjs";

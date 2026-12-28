@@ -18,8 +18,8 @@ import { ridePalette } from "./modes/coaster/metrics.mjs";
 import { UNIT_SHAPES } from "./modes/starcraft/unit_shapes.mjs";
 import { shapeTriangles } from "./modes/starcraft/units.mjs";
 import { lang } from "./i18n/index.mjs";
-import { pickTag, splitPicked } from "./map/shops.mjs";
 import { createTileReader, createTileStamp, joinStamps } from "./map/tile_stamp.mjs";
+import { pickTag, splitPicked } from "./map/shops.mjs";
 import { placeLookFor } from "./lib/station_signs.mjs";
 // \0rolldown/runtime.js
 var __defProp = Object.defineProperty;

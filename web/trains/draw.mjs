@@ -1,4 +1,5 @@
 import { buildingBaseM, buildingHeightM, nearBox } from "../map/building_props.mjs";
+import { createTileReader } from "../map/tile_stamp.mjs";
 import { wirePaper } from "../lib/paper_grain.mjs";
 import { shaderLook, styledShaders } from "../lib/shader_look.mjs";
 // web/trains/draw.mts
@@ -818,6 +819,39 @@ in vec3 a_pos;uniform mat4 u_matrix;uniform float u_h;
 void main(){gl_Position=u_matrix*vec4(a_pos.xy,a_pos.z*u_h,1.);}`;
 var BLD_FS = `#version 300 es
 precision mediump float;out vec4 o;void main(){o=vec4(0.);}`;
+function packWalls(features) {
+	const xy = [], starts = [0], boxes = [], owner = [], heights = [];
+	for (const { geometry: g, properties } of features) {
+		const top = buildingHeightM(properties) || 10, base = buildingBaseM(properties);
+		if (top <= base) continue;
+		for (const poly of g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []) {
+			const own = heights.length / 2;
+			heights.push(top, base);
+			for (const ring of poly) {
+				if (!ring.length) continue;
+				let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+				for (const point of ring) {
+					const lng = point[0], lat = point[1];
+					west = Math.min(west, lng);
+					east = Math.max(east, lng);
+					south = Math.min(south, lat);
+					north = Math.max(north, lat);
+					xy.push((lng + 180) / 360, (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360);
+				}
+				boxes.push(west, south, east, north);
+				owner.push(own);
+				starts.push(xy.length / 2);
+			}
+		}
+	}
+	return {
+		xy: new Float64Array(xy),
+		starts: new Uint32Array(starts),
+		boxes: new Float64Array(boxes),
+		owner: new Uint32Array(owner),
+		heights: new Float64Array(heights)
+	};
+}
 function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live, triangulate }) {
 	class BuildingDepth {
 		constructor(gl) {
@@ -842,6 +876,7 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live, triangulate 
 			this.walls = /* @__PURE__ */ new Float32Array(0);
 			this.roofs = [];
 			this.rb = null;
+			this.readTiles = createTileReader(map);
 		}
 		shown() {
 			if (cityOn()) return false;
@@ -851,50 +886,80 @@ function buildingDepthClass({ cityOn, map, PHONE, maplibregl, live, triangulate 
 			this.n = 0;
 			this.roofs = [];
 			if (!this.shown()) return;
-			const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), mpu = O.meterInMercatorCoordinateUnits(), out = [];
+			const O = maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()), mpu = O.meterInMercatorCoordinateUnits();
 			this.ox = O.x;
 			this.oy = O.y;
-			const X = (l) => (l + 180) / 360 - O.x, Y = (a) => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + a * Math.PI / 360))) / 360 - O.y;
 			const bb = map.getBounds(), near = nearBox({
 				west: bb.getWest(),
 				east: bb.getEast(),
 				south: bb.getSouth(),
 				north: bb.getNorth()
 			}, 400);
-			for (const f of map.querySourceFeatures("bld", { sourceLayer: "building" })) {
-				const g = f.geometry, top = (buildingHeightM(f.properties) || 10) * mpu, base = buildingBaseM(f.properties) * mpu;
-				if (top <= base) continue;
-				for (const poly of g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []) {
-					const rings = [];
-					let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
-					for (const ring of poly) {
-						if (!ring.length || !near(ring)) continue;
-						rings.push(out.length);
-						for (let i = 0; i + 1 < ring.length; i++) {
-							const x0 = X(ring[i][0]), y0 = Y(ring[i][1]), x1 = X(ring[i + 1][0]), y1 = Y(ring[i + 1][1]);
-							bx0 = Math.min(bx0, x0);
-							by0 = Math.min(by0, y0);
-							bx1 = Math.max(bx1, x0);
-							by1 = Math.max(by1, y0);
-							out.push(x0, y0, base, x1, y1, base, x1, y1, top, x0, y0, base, x1, y1, top, x0, y0, top);
-						}
-					}
-					if (rings.length) this.roofs.push({
+			const tiles = this.readTiles("walls", "bld", { sourceLayer: "building" }, "", packWalls);
+			const corners = [[0, 0], [0, 0]], picked = [];
+			let size = 0;
+			for (const tile of tiles) for (let r = 0; r + 1 < tile.starts.length; r++) {
+				corners[0][0] = tile.boxes[r * 4];
+				corners[0][1] = tile.boxes[r * 4 + 1];
+				corners[1][0] = tile.boxes[r * 4 + 2];
+				corners[1][1] = tile.boxes[r * 4 + 3];
+				if (!near(corners)) continue;
+				picked.push([tile, r]);
+				size += (tile.starts[r + 1] - tile.starts[r] - 1) * 18;
+			}
+			const out = new Float32Array(size);
+			let at = 0, roof = null, owner = -1, from = null;
+			for (const [tile, r] of picked) {
+				const own = tile.owner[r], top = tile.heights[own * 2] * mpu, base = tile.heights[own * 2 + 1] * mpu, xy = tile.xy;
+				if (!roof || tile !== from || own !== owner) {
+					roof = {
 						top,
-						rings,
-						to: out.length,
+						rings: [],
+						to: at,
 						box: [
-							bx0,
-							by0,
-							bx1,
-							by1
+							Infinity,
+							Infinity,
+							-Infinity,
+							-Infinity
 						]
-					});
+					};
+					this.roofs.push(roof);
+					owner = own;
+					from = tile;
 				}
+				roof.rings.push(at);
+				const box = roof.box;
+				for (let i = tile.starts[r]; i + 1 < tile.starts[r + 1]; i++) {
+					const x0 = xy[i * 2] - O.x, y0 = xy[i * 2 + 1] - O.y, x1 = xy[i * 2 + 2] - O.x, y1 = xy[i * 2 + 3] - O.y;
+					box[0] = Math.min(box[0], x0);
+					box[1] = Math.min(box[1], y0);
+					box[2] = Math.max(box[2], x0);
+					box[3] = Math.max(box[3], y0);
+					out[at] = x0;
+					out[at + 1] = y0;
+					out[at + 2] = base;
+					out[at + 3] = x1;
+					out[at + 4] = y1;
+					out[at + 5] = base;
+					out[at + 6] = x1;
+					out[at + 7] = y1;
+					out[at + 8] = top;
+					out[at + 9] = x0;
+					out[at + 10] = y0;
+					out[at + 11] = base;
+					out[at + 12] = x1;
+					out[at + 13] = y1;
+					out[at + 14] = top;
+					out[at + 15] = x0;
+					out[at + 16] = y0;
+					out[at + 17] = top;
+					at += 18;
+				}
+				roof.to = at;
 			}
 			const gl = this.gl;
 			gl.bindBuffer(gl.ARRAY_BUFFER, this.b);
-			this.walls = new Float32Array(out);
+			this.walls = out;
 			gl.bufferData(gl.ARRAY_BUFFER, this.walls, gl.STATIC_DRAW);
 			this.n = out.length / 3;
 		}

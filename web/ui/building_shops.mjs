@@ -1,11 +1,11 @@
 import { tr } from "../i18n/index.mjs";
 import { afterTurn } from "./heading_up.mjs";
 import { buildingBaseM, buildingHeightExpr, buildingHeightM } from "../map/building_props.mjs";
+import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 import "../map/buildings.mjs";
 import { groupByFloor, grownRing, headLines, heightOnSight, hiddenShopKeys, insideRing, isGroundFloor, keptOsmShops, readFloor, sameShopKind, shopCellM, sortShops } from "../map/shop_floors.mjs";
 import { osmKind, shopIcon } from "../map/shop_kinds.mjs";
 import { OSM_SHOP_LAYER, SHOP_LAYER, SHOP_SOURCE, hideShops, isFirstCat, osmShopBase, setShopKind, setShopsQuiet, shopKey, shopName, shopRank, showOsmShops } from "../map/shops.mjs";
-import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 // web/ui/building_shops.mts
 var MALL_NAME = /지하\s*(쇼핑|상가)|쇼핑\s*센터|지하상가|지하도\s*상가/;
 var MALL_RADIUS_M = 120;

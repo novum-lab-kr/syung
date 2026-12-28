@@ -2,7 +2,8 @@ import { nameReader } from "../lib/place-name.mjs";
 import { serverUrl } from "../lib/server_url.mjs";
 import { afterTurn } from "../ui/heading_up.mjs";
 import { linesText, linesWidth, withLines } from "../lib/label-lines.mjs";
-import { buildingNamePoints, isBuildingTile } from "./building_props.mjs";
+import { buildingNameSpots, isBuildingTile, mergeNameSpots } from "./building_props.mjs";
+import { createTileReader } from "./tile_stamp.mjs";
 var BUILDING_NAME_LAYER = "bm-label-bld";
 var BUILDING_NAME_SOURCE = "bm-bld-name";
 var PROTOCOL = "syung-bld";
@@ -140,6 +141,7 @@ function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 	}, before);
 	const label = foreign ? nameReader().korean : (name) => name;
 	let lastKey = "", timer = 0;
+	const readTiles = createTileReader(map);
 	const rebuild = () => {
 		timer = 0;
 		const source = map.getSource(BUILDING_NAME_SOURCE);
@@ -151,16 +153,16 @@ function addBuildingNames(map, { before, font, halo, foreign, filter }) {
 			south: bounds.getSouth() - padLat,
 			north: bounds.getNorth() + padLat
 		};
-		let found = [];
+		let named = [];
 		try {
-			found = map.querySourceFeatures("bld", {
+			named = readTiles("names", "bld", {
 				sourceLayer: "building",
 				filter: ["has", "name"]
-			});
+			}, "", buildingNameSpots);
 		} catch {
 			return;
 		}
-		const features = withLines(buildingNamePoints(found, box, label), "label", NAME_EM);
+		const features = withLines(mergeNameSpots(named, box, label), "label", NAME_EM);
 		const setKey = JSON.stringify(features);
 		if (setKey === lastKey) return;
 		lastKey = setKey;

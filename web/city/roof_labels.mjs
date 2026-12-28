@@ -1,8 +1,8 @@
 import { lang } from "../i18n/index.mjs";
 import { buildingHeightM, isLargeUnknownHeight, squeezeHeight } from "../map/building_props.mjs";
+import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 import { schoolSignName } from "../map/building_use.mjs";
 import { pickTag, splitPicked } from "../map/shops.mjs";
-import { createTileReader, createTileStamp, joinStamps } from "../map/tile_stamp.mjs";
 import { placeLookFor } from "../lib/station_signs.mjs";
 import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
 // web/city/roof_labels.mts
