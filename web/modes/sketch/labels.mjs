@@ -1,6 +1,6 @@
 import { CROWD_COLORS } from "../../map/crowd.mjs";
 import { hatchPattern, strokePattern } from "./ground.mjs";
-import { SIGN, SIGN_FONT, borderSegments, registerPlaceLook, registerSignLook, routeTextColor, signDimensions, stationLabelName } from "../../lib/station_signs.mjs";
+import { SIGN, SIGN_FONT, borderSegments, nameSize, registerPlaceLook, registerSignLook, routeTextColor, signDimensions, stationLabelName } from "../../lib/station_signs.mjs";
 // web/modes/sketch/labels.mts
 var FAMILY = "Gaegu";
 var SCREEN = "watercolor-map";
@@ -56,6 +56,22 @@ function handPill(ctx, x, top, width, height, wobble, seed) {
 	}
 	ctx.closePath();
 }
+var HAND_FONT = `700 14px ${HAND}`;
+var handSizes = /* @__PURE__ */ new Map();
+function handSize(ctx, name) {
+	let found = handSizes.get(name);
+	if (!found) {
+		ctx.font = HAND_FONT;
+		const metrics = ctx.measureText(name);
+		found = {
+			width: metrics.width / 14,
+			ascent: metrics.actualBoundingBoxAscent / 14,
+			descent: metrics.actualBoundingBoxDescent / 14
+		};
+		handSizes.set(name, found);
+	}
+	return found;
+}
 function drawSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 0, still = false }) {
 	const tone = TONE[dark ? "dark" : "light"], pen = stroke !== "paint";
 	ctx.save();
@@ -65,8 +81,7 @@ function drawSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 0, stil
 	ctx.lineJoin = ctx.lineCap = "round";
 	for (const { x, y, scale, size, rows, phase = 0 } of signs) {
 		const letter = size * scale, name = stationLabelName(rows.name), seed = seedOf(name), dots = rows.dots;
-		ctx.font = `700 ${letter}px ${SIGN_FONT}`;
-		const box = signDimensions(ctx.measureText(name).width, size, dots.length, scale), lift = still ? 0 : Math.sin(now / SIGN.bobPeriod * Math.PI * 2 + phase) * SIGN.bob * scale;
+		const box = signDimensions(nameSize(ctx, name).width * letter, size, dots.length, scale), lift = still ? 0 : Math.sin(now / SIGN.bobPeriod * Math.PI * 2 + phase) * SIGN.bob * scale;
 		const top = y - SIGN.gap * scale - box.height - lift, small = 1 - lift / (SIGN.gap * scale) * .25;
 		ctx.globalAlpha = alpha * small;
 		const reach = Math.min(box.width * .32, 18 * scale) * small;
@@ -123,12 +138,14 @@ function drawSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 0, stil
 			ctx.restore();
 		});
 		ctx.globalAlpha = alpha;
-		ctx.font = `700 ${letter * 1.24}px ${HAND}`;
-		const wide = ctx.measureText(name).width, fit = Math.min(1, (box.width - .5 * letter) / wide);
-		if (fit < 1) ctx.font = `700 ${letter * 1.24 * fit}px ${HAND}`;
-		const metrics = ctx.measureText(name);
+		const hand = handSize(ctx, name), wanted = letter * 1.24, tall = Math.min(wanted, (box.width - .5 * letter) / hand.width), grow = tall / 14;
 		ctx.fillStyle = routeTextColor(dots.length === 1 ? dots[0].color : "#141414");
-		ctx.fillText(name, x, top + box.height / 2 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
+		ctx.save();
+		ctx.translate(x, top + box.height / 2 + (hand.ascent - hand.descent) * tall / 2);
+		ctx.scale(grow, grow);
+		ctx.font = HAND_FONT;
+		ctx.fillText(name, 0, 0);
+		ctx.restore();
 		const dotY = top - (SIGN.rim / 2 + SIGN.dotRise) * scale - (SIGN.dot + SIGN.dotRim) * scale / 2, side = SIGN.dot * scale;
 		dots.forEach((dot, index) => {
 			handPill(ctx, x + box.dots.centers[index], dotY - side / 2, side, side, .5 * scale, seed + 23 + index);

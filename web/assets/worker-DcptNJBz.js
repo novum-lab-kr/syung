@@ -201,23 +201,44 @@ function roadAreaIndex(polys) {
 	return {
 		areas,
 		grid,
-		cell: CELL
+		cell: CELL,
+		flat: []
 	};
 }
 function inside(x, y, rings) {
 	let hit = false;
-	for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-		const yi = r[i][1], yj = r[j][1];
-		if (yi > y !== yj > y && x < (r[j][0] - r[i][0]) * (y - yi) / (yj - yi) + r[i][0]) hit = !hit;
+	for (const r of rings) {
+		let xj = r[r.length - 2], yj = r[r.length - 1];
+		for (let i = 0; i < r.length; i += 2) {
+			const xi = r[i], yi = r[i + 1];
+			if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+			xj = xi;
+			yj = yi;
+		}
 	}
 	return hit;
 }
+function flatRings(index, id) {
+	return index.flat[id] ??= index.areas[id].rings.map((ring) => {
+		const out = new Float64Array(ring.length * 2);
+		ring.forEach((pt, i) => {
+			out[i * 2] = pt[0];
+			out[i * 2 + 1] = pt[1];
+		});
+		return out;
+	});
+}
 function areaAt(index, x, y) {
-	let best = -1;
-	for (const id of index.grid.get(key(Math.floor(x / index.cell), Math.floor(y / index.cell))) || []) {
+	return areaIn(index, index.grid.get(key(Math.floor(x / index.cell), Math.floor(y / index.cell))), x, y);
+}
+function areaIn(index, ids, x, y) {
+	let best = -1, wide = 0;
+	if (!ids) return best;
+	for (const id of ids) {
 		const A = index.areas[id], b = A.box;
-		if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !inside(x, y, A.rings)) continue;
-		if (best < 0 || A.w > index.areas[best].w) best = id;
+		if (best >= 0 && !(A.w > wide) || x < b[0] || x > b[2] || y < b[1] || y > b[3] || !inside(x, y, flatRings(index, id))) continue;
+		best = id;
+		wide = A.w;
 	}
 	return best;
 }

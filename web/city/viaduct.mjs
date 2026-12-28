@@ -592,6 +592,7 @@ var CityViaduct = class {
 		this.levelsVersion = 0;
 		this.exitLayouts = /* @__PURE__ */ new Map();
 		this.stairMemo = /* @__PURE__ */ new Map();
+		this.stairGen = 0;
 		this.probeChecked = null;
 	}
 	get railM() {
@@ -1199,7 +1200,7 @@ var CityViaduct = class {
 		};
 		this.cache.set(k, a);
 		this.bytes += a.bytes;
-		if (k.startsWith("ex:")) this.stairMemo.clear();
+		if (k.startsWith("ex:")) this.stairsChanged();
 		return a;
 	}
 	del(k) {
@@ -1209,7 +1210,7 @@ var CityViaduct = class {
 		this.gl.deleteBuffer(a.b);
 		this.bytes -= a.bytes;
 		this.cache.delete(k);
-		if (k.startsWith("ex:")) this.stairMemo.clear();
+		if (k.startsWith("ex:")) this.stairsChanged();
 	}
 	lineRaw(line) {
 		const k = line + ":raw";
@@ -1594,14 +1595,11 @@ var CityViaduct = class {
 		for (const e of edges) {
 			const rows = checked && e.rows ? e.rows : this.rowsOf(e), half = (W.lane + W.body * .5 + this.V.marginPx + Math.abs(e.eo || 0)) * mpp;
 			if (rows.length < 2 || !near(e.box, half)) continue;
+			const x0 = x - r - half, x1 = x + r + half, y0 = y - r - half, y1 = y + r + half;
 			for (let i = 1; i < rows.length; i++) {
 				const a = rows[i - 1], b = rows[i];
-				if (near([
-					Math.min(a.x, b.x),
-					Math.min(a.y, b.y),
-					Math.max(a.x, b.x),
-					Math.max(a.y, b.y)
-				], half)) segs.push([
+				if (a.x < x0 && b.x < x0 || a.x > x1 && b.x > x1 || a.y < y0 && b.y < y0 || a.y > y1 && b.y > y1) continue;
+				segs.push([
 					[a.x, a.y],
 					[b.x, b.y],
 					half
@@ -1622,6 +1620,10 @@ var CityViaduct = class {
 			for (const [a, b, h] of segs) if (pointSegmentDistance([px, py], a, b) < h + m) return true;
 			return false;
 		};
+	}
+	stairsChanged() {
+		this.stairMemo.clear();
+		this.stairGen++;
 	}
 	hasStair(id, lon, lat) {
 		const key = String(id);

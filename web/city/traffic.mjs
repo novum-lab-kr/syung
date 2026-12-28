@@ -186,8 +186,14 @@ var RoadGraph = class RoadGraph {
 		const edges = [], touched = /* @__PURE__ */ new Set(), cell = {
 			key,
 			edges,
-			box
-		};
+			box,
+			reach: [
+				Infinity,
+				Infinity,
+				-Infinity,
+				-Infinity
+			]
+		}, reach = cell.reach;
 		this.cells.set(key, cell);
 		L.forEach((ln, li) => {
 			const S = splits[li].sort((a, b) => a[0] - b[0] || a[1] - b[1]), pieces = [[ln.pts[0]]];
@@ -259,6 +265,10 @@ var RoadGraph = class RoadGraph {
 				});
 				edges.push(e);
 				this.edges.add(e);
+				reach[0] = Math.min(reach[0], bx0);
+				reach[1] = Math.min(reach[1], by0);
+				reach[2] = Math.max(reach[2], bx1);
+				reach[3] = Math.max(reach[3], by1);
 				touched.add(a);
 				touched.add(b);
 			}
@@ -351,12 +361,8 @@ function visibleRanges(e, [x0, y0, x1, y1]) {
 	for (let i = 1; i < xs.length; i++) {
 		const ax = xs[i - 1], ay = ys[i - 1], dx = xs[i] - ax, dy = ys[i] - ay;
 		let t0 = 0, t1 = 1, ok = true;
-		for (const [p, q] of [
-			[-dx, ax - x0],
-			[dx, x1 - ax],
-			[-dy, ay - y0],
-			[dy, y1 - ay]
-		]) {
+		for (let side = 0; side < 4; side++) {
+			const p = side === 0 ? -dx : side === 1 ? dx : side === 2 ? -dy : dy, q = side === 0 ? ax - x0 : side === 1 ? x1 - ax : side === 2 ? ay - y0 : y1 - ay;
 			if (p === 0) {
 				if (q < 0) {
 					ok = false;
@@ -494,14 +500,17 @@ var TrafficSim = class {
 		];
 		const vis = [];
 		let want = 0;
-		for (const e of G.edges) {
-			if (e.level < 0 || e.box[2] < x0 || e.box[0] > x1 || e.box[3] < y0 || e.box[1] > y1) continue;
-			const d = this.per100[e.cls] || 0;
-			if (!d || e.len < 2 * this.clearance + 6) continue;
-			const V = visibleRanges(e, box);
-			if (!V.len) continue;
-			vis.push([e, V]);
-			want += V.len / 100 * d;
+		for (const { edges, reach } of G.cells.values()) {
+			if (reach[2] < x0 || reach[0] > x1 || reach[3] < y0 || reach[1] > y1) continue;
+			for (const e of edges) {
+				if (e.level < 0 || e.box[2] < x0 || e.box[0] > x1 || e.box[3] < y0 || e.box[1] > y1) continue;
+				const d = this.per100[e.cls] || 0;
+				if (!d || e.len < 2 * this.clearance + 6) continue;
+				const V = visibleRanges(e, box);
+				if (!V.len) continue;
+				vis.push([e, V]);
+				want += V.len / 100 * d;
+			}
 		}
 		const target = Math.min(cap, Math.round(want * fade));
 		const busy = [];

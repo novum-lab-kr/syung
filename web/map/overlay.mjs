@@ -572,7 +572,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 		}
 		if (!journeyMap.subwayOff) {
 			const fitM = fitStand() ? exitPillars.clearM(map.getZoom()) : 0;
-			exitPillars.render(gl, pd.mainMatrix, m.clientWidth, m.clientHeight, c.width / Math.max(1, m.clientWidth), cityOn() && drawn, cityOn() && cityLife ? (id, lon, lat) => cityViaduct.hasStair(id, lon, lat) ? null : fitM ? cityLife.spotAt(lon, lat, fitM, true) : cityLife.exitSpot(lon, lat) : null);
+			exitPillars.render(gl, pd.mainMatrix, m.clientWidth, m.clientHeight, c.width / Math.max(1, m.clientWidth), cityOn() && drawn, cityOn() && cityLife ? (id, lon, lat) => cityViaduct.hasStair(id, lon, lat) ? null : fitM ? cityLife.spotAt(lon, lat, fitM, true) : cityLife.exitSpot(lon, lat) : null, spotStamp(fitM));
 		}
 		if (rider.ride && park && layer.c88ride?.n) {
 			const ppm = 512 * 2 ** RIDE_ZOOM * maplibregl.MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits();
@@ -735,6 +735,17 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 			};
 		}
 		return exitIds.by.get(lon + "," + lat);
+	};
+	let stampOf = null;
+	const spotStamp = (fitM) => {
+		const spots = cityLife?.spotGen ?? -1, stairs = cityViaduct.stairGen;
+		if (!stampOf || stampOf.life !== cityLife || stampOf.spots !== spots || stampOf.stairs !== stairs || stampOf.fitM !== fitM) stampOf = {
+			life: cityLife,
+			spots,
+			stairs,
+			fitM
+		};
+		return stampOf;
 	};
 	const standAt = (kind, lngLat, zoom, avoid = null) => {
 		if (!cityLife || !fitStand()) return null;

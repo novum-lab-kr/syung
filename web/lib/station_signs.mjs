@@ -162,8 +162,7 @@ function bubblePath(ctx, x, top, w, h) {
 	ctx.beginPath();
 	ctx.roundRect(x - w / 2, top, w, h, h / 2);
 }
-var TEXT_PX = 14;
-var TEXT_FONT = `700 ${TEXT_PX}px ${SIGN_FONT}`;
+var TEXT_FONT = `700 14px ${SIGN_FONT}`;
 var nameSizes = /* @__PURE__ */ new WeakMap();
 function nameSize(ctx, name) {
 	let sizes = nameSizes.get(ctx);
@@ -173,9 +172,9 @@ function nameSize(ctx, name) {
 		ctx.font = TEXT_FONT;
 		const metrics = ctx.measureText(name);
 		found = {
-			width: metrics.width / TEXT_PX,
-			ascent: metrics.actualBoundingBoxAscent / TEXT_PX,
-			descent: metrics.actualBoundingBoxDescent / TEXT_PX
+			width: metrics.width / 14,
+			ascent: metrics.actualBoundingBoxAscent / 14,
+			descent: metrics.actualBoundingBoxDescent / 14
 		};
 		sizes.set(name, found);
 	}
@@ -267,7 +266,7 @@ function drawStationSigns(ctx, signs, { dpr = 1, dark = false, alpha = 1, now = 
 			ctx.stroke();
 		}
 		ctx.fillStyle = routeTextColor(color);
-		const grow = S / TEXT_PX * dpr, baseline = top + box.height / 2 + (measured.ascent - measured.descent) * S / 2;
+		const grow = S / 14 * dpr, baseline = top + box.height / 2 + (measured.ascent - measured.descent) * S / 2;
 		ctx.setTransform(grow, 0, 0, grow, x * dpr, baseline * dpr);
 		ctx.fillText(name, 0, 0);
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -392,4 +391,4 @@ function signAnchor(platforms) {
 	} else anchor = nearest.length ? mean(nearest) : mean(local.map(midpoint));
 	return [origin[0] + anchor[0] / longitude, origin[1] + anchor[1] / meters];
 }
-export { SIGN, SIGN_FONT, borderSegments, dodgeSign, dotLayout, drawStationSigns, perspectiveRatio, placeLookFor, placeholderText, registerPlaceLook, registerSignLook, routeTextColor, signAnchor, signBounds, signCollisionLayout, signDimensions, signRows, signTextSize, sortLines, stationLabelName, whiteContrast };
+export { SIGN, SIGN_FONT, borderSegments, dodgeSign, dotLayout, drawStationSigns, nameSize, perspectiveRatio, placeLookFor, placeholderText, registerPlaceLook, registerSignLook, routeTextColor, signAnchor, signBounds, signCollisionLayout, signDimensions, signRows, signTextSize, sortLines, stationLabelName, whiteContrast };

@@ -410,7 +410,7 @@ function cityGeom(line, a, b) {
 	known.set(pair, g);
 	return g;
 }
-var STATION_IDS = 1e6;
+var STATION_IDS = 32768;
 var CITY_GEOMS_MAX = 1e3;
 var cityGeoms = /* @__PURE__ */ new Map();
 function snappedGeom(line, a, b) {

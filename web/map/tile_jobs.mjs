@@ -47,7 +47,7 @@ function startWorkers() {
 			const slot = {
 				worker: new Worker(new URL(
 					/* @vite-ignore */
-					new URL("../assets/tile_worker-CgJovxFo.js", import.meta.url).href,
+					new URL("../assets/tile_worker-0ZfddldK.js", import.meta.url).href,
 					"" + import.meta.url
 				), { type: "module" }),
 				busy: null

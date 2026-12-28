@@ -542,6 +542,7 @@ var NEAR_SQUARE = [
 	[1, 1],
 	[-1, 1]
 ];
+var GROUP_UNIT = 2 ** -14;
 var ExitPillars = class {
 	constructor(deps) {
 		this.d = deps;
@@ -788,26 +789,45 @@ void main(){
 	}
 	exitRows(exits, selected) {
 		const { stations, maplibregl } = this.d, old = this.flat;
-		if (old && old.exits === exits && old.stations === stations && old.size === stations.length && old.selected === selected) return old.rows;
+		if (old && old.exits === exits && old.stations === stations && old.size === stations.length && old.selected === selected) return old;
 		const byId = /* @__PURE__ */ new Map();
 		for (const station of stations) if (!byId.has(String(station.id))) byId.set(String(station.id), station);
-		const ids = new Set(selected === "all" ? Object.keys(exits) : stations.filter((s) => s.lines.some((x) => x.name === selected)).map((s) => String(s.id))), rows = [];
-		for (const id of ids) for (const row of exits[id] || []) rows.push({
-			id,
-			row,
-			raw: maplibregl.MercatorCoordinate.fromLngLat([row[0], row[1]]),
-			station: byId.get(id)
-		});
-		this.flat = {
+		const ids = new Set(selected === "all" ? Object.keys(exits) : stations.filter((s) => s.lines.some((x) => x.name === selected)).map((s) => String(s.id))), rows = [], groups = /* @__PURE__ */ new Map();
+		for (const id of ids) for (const row of exits[id] || []) {
+			const raw = maplibregl.MercatorCoordinate.fromLngLat([row[0], row[1]]), at = Math.floor(raw.x / GROUP_UNIT) + "," + Math.floor(raw.y / GROUP_UNIT);
+			let group = groups.get(at);
+			if (!group) groups.set(at, group = {
+				x0: raw.x,
+				y0: raw.y,
+				x1: raw.x,
+				y1: raw.y,
+				off: false
+			});
+			group.x0 = Math.min(group.x0, raw.x);
+			group.y0 = Math.min(group.y0, raw.y);
+			group.x1 = Math.max(group.x1, raw.x);
+			group.y1 = Math.max(group.y1, raw.y);
+			rows.push({
+				id,
+				row,
+				raw,
+				station: byId.get(id),
+				place: row[0] + "," + row[1],
+				group,
+				stamp: null,
+				moved: null
+			});
+		}
+		return this.flat = {
 			exits,
 			stations,
 			size: stations.length,
 			selected,
-			rows
+			rows,
+			groups: [...groups.values()]
 		};
-		return rows;
 	}
-	render(gl, M, W, H, dpr, solid = false, spot = null) {
+	render(gl, M, W, H, dpr, solid = false, spot = null, stamp = null) {
 		const { map, maplibregl, stations, exitCol, colors, hexRGB3, EXIT_MINZOOM, document } = this.d, exits = this.d.getExits(), selected = this.d.getSelected();
 		const z = map.getZoom();
 		if (z < EXIT_MINZOOM || !Object.keys(exits).length) return;
@@ -919,9 +939,35 @@ void main(){
 			const sx = ((M[0] * x + M[4] * y + M[12]) / depth + 1) / 2 * W, sy = (1 - (M[1] * x + M[5] * y + M[13]) / depth) / 2 * H;
 			return !(sx < -40 || sx > W + 40 || sy < -60 || sy > H + 40);
 		};
-		for (const { id, row, raw, station } of this.exitRows(exits, selected)) {
+		const { rows, groups } = this.exitRows(exits, selected), pad = spot ? R : 0;
+		const groupOff = (x0, y0, x1, y1) => {
+			let left = true, right = true, above = true, below = true;
+			for (let i = 0; i < 4; i++) {
+				const px = i & 1 ? x1 : x0, py = i & 2 ? y1 : y0, depth = M[3] * px + M[7] * py + M[15];
+				if (depth <= 0) return false;
+				const sx = ((M[0] * px + M[4] * py + M[12]) / depth + 1) / 2 * W, sy = (1 - (M[1] * px + M[5] * py + M[13]) / depth) / 2 * H;
+				left &&= sx < -41;
+				right &&= sx > W + 41;
+				above &&= sy < -61;
+				below &&= sy > H + 41;
+				if (!left && !right && !above && !below) return false;
+			}
+			return true;
+		};
+		for (const group of groups) group.off = groupOff(group.x0 - pad, group.y0 - pad, group.x1 + pad, group.y1 + pad);
+		for (const exit of rows) {
+			if (exit.group.off) continue;
+			const { id, row, raw, station } = exit;
 			if (spot ? offScreen(raw.x, raw.y) : !near(raw.x, raw.y)) continue;
-			const [lon, lat, ref] = row, m = spot?.(id, lon, lat) || raw;
+			const [lon, lat, ref] = row;
+			let m = raw;
+			if (spot) {
+				if (!stamp || exit.stamp !== stamp) {
+					exit.moved = spot(id, lon, lat);
+					exit.stamp = stamp;
+				}
+				m = exit.moved || raw;
+			}
 			if (m !== raw && !near(m.x, m.y)) continue;
 			const b = proj(m.x, m.y, 0);
 			if (!b || b[0] < -40 || b[0] > W + 40 || b[1] < -60 || b[1] > H + 40) continue;
@@ -929,7 +975,7 @@ void main(){
 				m,
 				b,
 				String(ref),
-				exitCol.get(lon + "," + lat) || hexRGB3(colors[station?.lines[0]?.name] || "#52646a")
+				exitCol.get(exit.place) || hexRGB3(colors[station?.lines[0]?.name] || "#52646a")
 			]);
 		}
 		items.sort((a, b) => a[1][1] - b[1][1]);

@@ -42,23 +42,44 @@ function roadAreaIndex(polys) {
 	return {
 		areas,
 		grid,
-		cell: CELL
+		cell: CELL,
+		flat: []
 	};
 }
 function inside(x, y, rings) {
 	let hit = false;
-	for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-		const yi = r[i][1], yj = r[j][1];
-		if (yi > y !== yj > y && x < (r[j][0] - r[i][0]) * (y - yi) / (yj - yi) + r[i][0]) hit = !hit;
+	for (const r of rings) {
+		let xj = r[r.length - 2], yj = r[r.length - 1];
+		for (let i = 0; i < r.length; i += 2) {
+			const xi = r[i], yi = r[i + 1];
+			if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+			xj = xi;
+			yj = yi;
+		}
 	}
 	return hit;
 }
+function flatRings(index, id) {
+	return index.flat[id] ??= index.areas[id].rings.map((ring) => {
+		const out = new Float64Array(ring.length * 2);
+		ring.forEach((pt, i) => {
+			out[i * 2] = pt[0];
+			out[i * 2 + 1] = pt[1];
+		});
+		return out;
+	});
+}
 function areaAt(index, x, y) {
-	let best = -1;
-	for (const id of index.grid.get(key(Math.floor(x / index.cell), Math.floor(y / index.cell))) || []) {
+	return areaIn(index, index.grid.get(key(Math.floor(x / index.cell), Math.floor(y / index.cell))), x, y);
+}
+function areaIn(index, ids, x, y) {
+	let best = -1, wide = 0;
+	if (!ids) return best;
+	for (const id of ids) {
 		const A = index.areas[id], b = A.box;
-		if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !inside(x, y, A.rings)) continue;
-		if (best < 0 || A.w > index.areas[best].w) best = id;
+		if (best >= 0 && !(A.w > wide) || x < b[0] || x > b[2] || y < b[1] || y > b[3] || !inside(x, y, flatRings(index, id))) continue;
+		best = id;
+		wide = A.w;
 	}
 	return best;
 }
@@ -69,11 +90,17 @@ function mainArea(index, pts) {
 	const len = cum[cum.length - 1];
 	if (!(len > 0)) return -1;
 	const trim = Math.min(12, len / 4), count = /* @__PURE__ */ new Map();
-	let seg = 1;
+	let seg = 1, cellX = NaN, cellY = NaN, ids;
 	for (let s = trim; s <= len - trim + 1e-9; s += STEP) {
 		while (seg < pts.length - 1 && cum[seg] < s) seg++;
 		const a = pts[seg - 1], b = pts[seg], span = cum[seg] - cum[seg - 1] || 1, u = (s - cum[seg - 1]) / span;
-		const id = areaAt(index, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
+		const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, cx = Math.floor(x / index.cell), cy = Math.floor(y / index.cell);
+		if (cx !== cellX || cy !== cellY) {
+			cellX = cx;
+			cellY = cy;
+			ids = index.grid.get(key(cx, cy));
+		}
+		const id = areaIn(index, ids, x, y);
 		if (id >= 0) count.set(id, (count.get(id) || 0) + 1);
 	}
 	let best = -1, most = 0;
