@@ -1000,3 +1000,43 @@ test('정류장을 열어 둔 동안 도착정보를 30초마다 계속 받고, 
     t.mock.timers.tick(120000); await settle(); assert.equal(asks(), closed, '닫으면 멈춘다');
   } finally { arrivalBody = before; t.mock.timers.reset(); }
 }, false));
+
+test('도착정보로 정류장을 지난 것을 안 버스는 지도에서도 그 정류장 너머로 간다 — 아닐 수 있으면 그대로 둔다', () => withLayerFixture(async layer => {
+  const saved = arrivalBody, settle = async () => { for (let k = 0; k < 6; k++) await new Promise(resolve => setImmediate(resolve)); };
+  const r = layer.data.routeById.get(route.id), path = layer.geometry(r), stop = path.stops[1].distance;
+  layer.data.stopById.get('02').arsId = '00222';
+  const say = (message, status = 'fresh') => { arrivalBody = {...saved, status, arrivals: [{routeId: route.id, name: '100', type: 'trunk', buses: [{message, seconds: 400, last: false}]}]}; };
+  // back: 정류장에서 얼마나 앞(m)에서, ago: 몇 초 전에 본 위치
+  const feed = (back, ago) => { const t = (stop - back) / stop; return {schemaVersion: 1, mode: 'live', fetchedAt: new Date().toISOString(),
+    buses: [{id: 'b', routeId: route.id, lng: 127 + .01 * t, lat: 37.5 + .01 * t, receivedAt: new Date(Date.now() - ago * 1000).toISOString()}],
+    routes: {[route.id]: {status: 'fresh', ageSeconds: 0, retryAfterSeconds: 30}}}; };
+  const open = async message => { say(message); layer.clearSelection(); layer.arrivals = null; layer.select({kind: 'stop', id: '02'}); await settle(); };
+  const after = ms => busMotionDistance(layer.fleet.get('b').motion, performance.now() + ms);
+  const start = back => { layer.clearSelection(); layer.arrivals = null; layer.fleet.clear(); layer.setLiveData(feed(back, 60), [route.id]); };
+  try {
+    layer.setEnabled(false); await settle(); layer.enabled = true; layer.pollLive = () => {};
+    start(200); assert.ok(after(60000) < stop - 150);
+    await open('8분후[5번째 전]');
+    assert.ok(after(1000) < stop, '건너뛰지 않고 길을 따라간다');
+    assert.ok(after(12000) > stop + 15, '200 m 를 12초 안에 지나 오고 있는 버스에서 빠진다');
+    layer.fleet.get('b').motion = {...layer.fleet.get('b').motion, startedAt: performance.now() - 20000};
+    assert.equal(layer.approachingBus(r, '02'), null);
+    // 도착정보보다 먼저 본 위치가 늦게 와도 되돌아가지 않는다
+    layer.setLiveData(feed(100, 30), [route.id]); assert.ok(after(0) > stop + 15 && after(40000) > stop + 15);
+    // 도착정보 뒤에 본 위치면 그 위치를 믿는다
+    await new Promise(resolve => setTimeout(resolve, 5));
+    layer.setLiveData(feed(100, 0), [route.id]); assert.equal(layer.fleet.get('b').passed, null);
+
+    for (const message of ['2분후[1번째 전]', '곧 도착', '출발대기', '운행종료']) { start(200); await open(message); assert.ok(after(60000) < stop - 150, message); }
+    start(200); say('8분후[5번째 전]', 'stale'); layer.select({kind: 'stop', id: '02'}); await settle();
+    assert.ok(after(60000) < stop - 150, '새로 받지 못한 도착정보로는 옮기지 않는다');
+    // 노선이 두 번 서는 정류장(01)은 어느 쪽 도착인지 몰라 쓰지 않는다
+    say('8분후[5번째 전]'); start(200); layer.select({kind: 'stop', id: '01'}); await settle();
+    assert.equal(layer.fleet.get('b').passed ?? null, null);
+    // 흐리게 선 버스(2분 넘은 자료)와 움직임 줄이기는 바로 그 자리에
+    start(200); layer.freeze(layer.fleet.get('b')); await open('8분후[5번째 전]');
+    assert.equal(after(0), stop + 20); assert.equal(layer.fleet.get('b').stale, true);
+    layer.checkFreshness(); assert.equal(after(0), stop + 20);
+    layer.reduced.matches = true; start(200); await open('8분후[5번째 전]'); assert.equal(after(0), stop + 20);
+  } finally { arrivalBody = saved; }
+}));

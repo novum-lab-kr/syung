@@ -159,14 +159,14 @@ export function busPaceLead(pace:unknown, bin:number, distance:number, observed:
 
 // 배운 빠르기를 따라가는 움직임: 화면이 어느 순간에도 '그 시각에 있을 자리'(lead(지금부터 ms))를 그린다.
 // 다음 응답까지 고르게 가면 어긋난 만큼을 그동안 내내 안고 가고, 새 자리가 늦으면(노선 8개 70~90초) 먼저 닿아 섰다 — 실제보다 중앙 113 m 뒤(2026-12-28).
-// 그려 온 자리와 다르면 초속 10 m 로 좁힌다: 뒤였으면 조금 빨리, 앞이었으면 뒤로 가지 않고 서서 기다린다. 350 m 넘게 다르면 바로 옮긴다.
-export function followBusPace(previous:BusMotion | null | undefined, now:number, lead:(ahead:number) => number | null, until:number):BusMotion | null {
+// 그려 온 자리와 다르면 초속 10 m 로 좁힌다: 뒤였으면 조금 빨리, 앞이었으면 뒤로 가지 않고 서서 기다린다. 350 m 넘게 다르면 바로 옮긴다. closing: 좁히는 빠르기(m/s).
+export function followBusPace(previous:BusMotion | null | undefined, now:number, lead:(ahead:number) => number | null, until:number, closing = 10):BusMotion | null {
   const first = lead(0);
   if (first == null) return null;
   const shown = previous ? busMotionDistance(previous, now) : first, gap = Math.abs(shown - first) > 350 ? 0 : shown - first;
   const track = [{t: 0, d: first + gap}];
   for (let t = 2000; t <= until; t += 2000) {
-    const rest = Math.sign(gap) * Math.max(0, Math.abs(gap) - t / 100);
+    const rest = Math.sign(gap) * Math.max(0, Math.abs(gap) - t / 1000 * closing);
     track.push({t, d: Math.max(track.at(-1)!.d, (lead(t) ?? first) + rest)});
   }
   const last = track.at(-1)!;

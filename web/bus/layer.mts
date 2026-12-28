@@ -36,7 +36,7 @@ interface ArrivalRow { routeId:string; name?:string; type?:string; direction?:st
 interface ArrivalsPayload { schemaVersion?:number; arrivals:ArrivalRow[]; status:string; mode?:string; fetchedAt?:unknown; ageSeconds?:unknown; errors?:{ code?:string }[] }
 // 정류장 시트 한 줄: 우리 노선(live) 또는 도착 정보에만 있는 번호
 interface StopItem { route:BusRoute | { id:string; name?:string; type?:string }; row:ArrivalRow | undefined; live:boolean }
-interface Arrivals { stopId:string; state:string; rows:ArrivalRow[]; misses:number; mode?:string; fetchedAt?:number | null; code?:string }
+interface Arrivals { stopId:string; state:string; rows:ArrivalRow[]; misses:number; mode?:string; fetchedAt?:number | null; gotAt?:number; code?:string }
 // 선을 그릴 수 있는 노선(자료의 노선, 또는 노선을 못 맞춘 길찾기 구간의 임시 노선)
 type RouteLike = Pick<BusRoute, 'id' | 'name' | 'path' | 'type' | 'approximate' | 'stopIds'> & Partial<Pick<BusRoute, 'geometry' | 'snapped' | 'line'>>;
 // 길찾기 버스 구간(ui/journey 가 넘긴다) — displayRoute 는 노선을 못 맞췄을 때 이 화면이 붙인다
@@ -47,7 +47,9 @@ type JourneyLegIn = Omit<BusLeg, 'path'> & { path?:LngLatPt[] };   // 넘어오�
 interface FleetBus {
   row:LiveRow; route:BusRoute; path:StopsPath; motion:BusMotion; observed:number | null; fetched:number | null; received:number | null; stale:boolean; receivedWall:number;
   snapped:number; history:{ t:number; d:number }[]; mock:boolean; status?:string;
+  passed?:Passed | null;   // 도착 정보로 안 '이 정류장은 지났다'(passedBy). 그 뒤의 새 위치를 받으면 버린다
 }
+interface Passed { t:number; d:number }
 interface Pace { bin:number; hours:Record<string, unknown> }
 type Selection = { kind:string; id:string };
 
@@ -173,6 +175,8 @@ const isLongNumber = (shown:string) => [...shown].length > 4;
 const routeBadge = (route:{ name?:string; type?:string }) => { const shown = busLabel(String(route.name ?? '')); return `<span class="bus-num${isLongNumber(shown) ? ' bus-num-long' : ''}" style="--c:${color(route, 'light')}">${text(shown)}</span>`; };
 const typeName = (route:{ type?:string }) => (BUS_TYPES[route.type!] || BUS_TYPES.other!).name;
 const badgeView = (route:{ name?:string; type?:string }):BusBadgeView => { const {main, ko} = busWords(String(route.name ?? '')); return {name: main, ko, long: isLongNumber(main), color: color(route, 'light')}; };
+const PASSED_M = 20;   // 지난 버스를 세울 자리(정류장 너머 m) — '오고 있는 버스' 여유 15 m(approachingBus) 바로 밖
+const PASSED_CLOSING = 20;   // 지난 버스를 그리로 보내는 빠르기(m/s) — 보통(10)보다 빨리, 오는 것처럼 보이는 시간을 줄인다
 const ARRIVAL_POLL_MS = 30000, ARRIVAL_RETRY_MS = 6000, ARRIVAL_RETRIES = 10;   // 정류장을 연 동안 30초마다 계속. 못 받으면 6초 뒤, 잇따라 10번 넘게 못 받으면 다시 30초마다
 // 서울시 도착 문구 '6분후[3번째 전]' · '[막차] 10분후[6번째 전]' · '운행종료' → 크게 쓸 때 · 작게 쓸 덧말
 export function arrivalParts(bus:ArrivalBus | null | undefined) {
@@ -210,6 +214,8 @@ function arrivalRank(row:ArrivalRow | null | undefined) {
   return seconds > 0 && /분|초/.test(message) ? seconds : 2e6;
 }
 const isSoon = (row:ArrivalRow | null | undefined) => /곧 도착/.test(String(row?.buses?.[0]?.message || ''));
+// 첫 버스가 몇 번째 전인지(「3분후[2번째 전]」 → 2). 곧 도착 · 출발대기 · 회차대기 · 운행종료처럼 안 적힌 것은 null
+const stopsAway = (row:ArrivalRow | null | undefined) => { const n = String(row?.buses?.[0]?.message || '').match(/\[(\d+)번째 전\]/); return n ? Number(n[1]) : null; };
 const isEnded = (row:ArrivalRow | null | undefined) => /운행종료/.test(String(row?.buses?.[0]?.message || ''));
 // 남은 초 → '7분 12초' · '48초' · '도착 중'(0이 되면 새 정보가 올 때까지)
 export function countdownText(seconds:number) {
@@ -827,10 +833,12 @@ class BusLayer {
         : [...previous.history, {t: previous.observed, d: previous.snapped}].filter(h => observed - h.t <= 120000 && h.d <= snap.distance + 30);
       // 배운 구간 빠르기(그 노선 · 원자료 시각의 시간대)가 있으면 그것으로, 없으면 최근 2분 속도로 앞지른다
       const pace = this.paceFor(row.routeId), hourPace = pace && observed != null ? pace.hours[busKstHour(observed)] : null;
-      const target = stale || observed == null ? snap.distance
+      const passed = this.passedBy(route, path, snap.distance, observed) ?? (previous?.passed && observed != null && previous.passed.t > observed ? previous.passed : null);
+      const lead = stale || observed == null ? snap.distance
         : busPaceLead(hourPace, pace?.bin!, snap.distance, observed, wall + interval) ?? busLeadDistance(history, snap.distance, observed, wall + interval, path.stops.map(s => s.distance));
-      const motion = (stale ? null : this.follow(row.routeId, previous?.motion, snap.distance, observed)) ?? (same ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {interval, reduced: this.reduced.matches, stale, hold: true}));   // 앞질렀던 자리에서 뒤로 끌려가지 않게
-      const bus = {row, route, path, motion: this.reduced.matches ? motion : withBusFade(motion, previous?.motion, now), observed, fetched, received, stale, receivedWall: wall, snapped: snap.distance, history,
+      const target = Math.max(lead, passed?.d ?? 0);
+      const motion = (stale ? null : this.follow(row.routeId, previous?.motion, snap.distance, observed, passed)) ?? (same && (passed?.d ?? 0) <= previous.motion.to ? retimeBusMotion(previous.motion, now, interval) : nextBusMotion(previous?.motion, target, now, {interval, reduced: this.reduced.matches, stale, hold: true}));   // 앞질렀던 자리에서 뒤로 끌려가지 않게
+      const bus = {row, route, path, motion: this.reduced.matches ? motion : withBusFade(motion, previous?.motion, now), observed, fetched, received, stale, receivedWall: wall, snapped: snap.distance, history, passed,
         mock: payload.mode === 'mock' || row.mock === true || row.id.startsWith('mock:'), status: state.status};
       if (stale) this.freeze(bus);
       this.fleet.set(row.id, bus);
@@ -857,17 +865,46 @@ class BusLayer {
   }
 
   // 배운 빠르기가 있는 노선: 원자료 시각부터 흐른 만큼 간 자리를 매 순간 그린다(처음 본 버스도 바로). 없으면 null — 지어내지 않는다. 자료가 2분 지나면 선다(STALE_MS)
-  follow(id:string, previous:BusMotion | undefined, distance:number, observed:number | null):BusMotion | null {
+  // passed 가 있으면 그 정류장 너머에서 그때부터 간 자리와 견줘 앞선 쪽
+  follow(id:string, previous:BusMotion | undefined, distance:number, observed:number | null, passed:Passed | null = null):BusMotion | null {
     const pace = this.paceFor(id);
     if (!pace || observed == null || this.reduced.matches) return null;
     const wall = Date.now(), hourPace = pace.hours[busKstHour(observed)];
-    return followBusPace(previous, performance.now(), ahead => busPaceLead(hourPace, pace.bin, distance, observed, wall + ahead, {horizon: STALE_MS, cap: 1600}), Math.min(STALE_MS, observed + STALE_MS - wall));   // 기기 시계가 늦어도 2분치까지만
+    return followBusPace(previous, performance.now(), ahead => {
+      const lead = busPaceLead(hourPace, pace.bin, distance, observed, wall + ahead, {horizon: STALE_MS, cap: 1600});
+      return lead == null || !passed ? lead : Math.max(lead, busPaceLead(hourPace, pace.bin, passed.d, passed.t, wall + ahead, {horizon: STALE_MS, cap: 1600}) ?? passed.d);
+    }, Math.min(STALE_MS, observed + STALE_MS - wall), passed ? PASSED_CLOSING : undefined);   // 기기 시계가 늦어도 2분치까지만
+  }
+  // 연 정류장의 도착 정보로 '이 버스는 벌써 지났다'를 안다: 위치 자료는 중앙 70초 늦지만 도착 정보는 지난 때와 20초 안에 다음 차로 바뀐다(2026-12-28 정류장 5곳 기록).
+  // 바로 앞 정류장과 이 정류장 사이에서 본 버스인데 그 뒤에 받은 도착 정보의 첫 버스가 2번째 전 이상이면, 그 사이에 버스가 없다 = 이 버스는 지났다.
+  // 어느 차가 첫 버스인지는 맞추지 않는다. 노선이 이 정류장에 두 번 서면(어느 쪽 도착인지 모른다) 쓰지 않는다
+  passedBy(route:BusRoute, path:StopsPath, distance:number, observed:number | null):Passed | null {
+    const a = this.arrivals;
+    if (observed == null || !a?.gotAt || !['fresh', 'cached'].includes(a.state) || a.gotAt <= observed || this.selection?.kind !== 'stop' || this.selection.id !== a.stopId) return null;
+    if ((stopsAway(a.rows.find(r => r.routeId === route.id)) ?? 0) < 2) return null;
+    const at = path.stops.findIndex(s => s.stop.id === a.stopId);
+    if (at < 1 || path.stops.some((s, i) => i > at && s.stop.id === a.stopId)) return null;
+    const stop = path.stops[at]!.distance;
+    return distance > path.stops[at - 1]!.distance && distance < stop + PASSED_M ? {t: a.gotAt, d: Math.min(path.total, stop + PASSED_M)} : null;
+  }
+  // 도착 정보를 새로 받은 때: 다음 위치를 기다리지 않고 지난 버스를 정류장 너머로 보낸다
+  applyPassed() {
+    const now = performance.now();
+    for (const bus of this.fleet.values()) {
+      const passed = this.passedBy(bus.route, bus.path, bus.snapped, bus.observed); if (!passed) continue;
+      bus.passed = passed;
+      const shown = busMotionDistance(bus.motion, now), to = Math.max(shown, passed.d);
+      const motion = (bus.stale ? null : this.follow(bus.route.id, bus.motion, bus.snapped, bus.observed, passed))
+        ?? (to <= bus.motion.to ? bus.motion : {from: bus.stale || this.reduced.matches ? to : shown, to, startedAt: now, duration: bus.stale || this.reduced.matches ? 0 : (to - shown) / PASSED_CLOSING * 1000});
+      bus.motion = this.reduced.matches ? motion : withBusFade(motion, bus.motion, now);
+    }
+    this.draw();
   }
   // 배운 빠르기는 첫 위치보다 조금 늦게 온다 — 다음 응답(30초 뒤)을 기다리지 않고 그때 출발시킨다
   followWaiting(id:string) {
     if (this.disposed) return;
     for (const bus of this.fleet.values()) if (bus.route.id === id && !bus.stale && bus.snapped != null) {
-      const motion = this.follow(id, bus.motion, bus.snapped, bus.observed);
+      const motion = this.follow(id, bus.motion, bus.snapped, bus.observed, bus.passed);
       if (motion) bus.motion = withBusFade(motion, bus.motion, performance.now());
     }
     this.draw();
@@ -1346,7 +1383,8 @@ class BusLayer {
       const got = Date.now(), age = Number(body.ageSeconds) || 0;
       const rows = body.arrivals.filter(a => a && typeof a.routeId === 'string').map(a => ({...a, buses: (a.buses || []).map(b =>
         ({...b, etaAt: Number.isFinite(b?.seconds) && b.seconds! > 0 ? got + (b.seconds! - age) * 1000 : null}))}));
-      this.arrivals = {...this.arrivals, state: body.status, mode: body.mode, rows, fetchedAt: timestamp(body.fetchedAt), code: body.errors?.[0]?.code || ''};
+      this.arrivals = {...this.arrivals, state: body.status, mode: body.mode, rows, gotAt: got - age * 1000, fetchedAt: timestamp(body.fetchedAt), code: body.errors?.[0]?.code || ''};
+      this.applyPassed();
     } catch {
       if (controller !== this.arrivalController) return;
       this.arrivals = {...this.arrivals, state: this.arrivals.rows.length ? 'stale' : 'error', code: ''};
