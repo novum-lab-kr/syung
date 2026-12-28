@@ -41,6 +41,14 @@ ARRIVAL_ROUTE_TYPES = {"1": "airport", "2": "village", "3": "trunk", "4": "branc
 AUTH_RETRY_SECONDS, AUTH_STRIKES, AUTH_SILENT_SECONDS = 5, 5, 600
 FRESH_SECONDS = 5   # 정류장 팝업의 새로고침이 서울시에 새로 묻는 최소 간격
 SAMPLE_HOURS = (5 * 60, 24 * 60)   # KST 분: 버스가 다니는 동안만 모은다
+# 길찾기가 여러 정류장을 한꺼번에 물을 때(BusArrivalService.coming). 서울시 응답은 대개 1초 안, 14번 중 한 번 2초 넘음(2026-12-28)
+JOURNEY_WAIT = 1.0        # 길찾기가 기다리는 상한(초). 늦은 답은 뒤에서 마저 받아 다음 검색이 쓴다
+JOURNEY_STOPS = 4         # 검색 한 번이 묻는 정류장 수 상한
+JOURNEY_REST = 30         # 새로 부른 정류장이 하나도 제때 안 오면 이만큼은 길찾기가 새로 묻지 않는다
+JOURNEY_PENDING = 8       # 답을 기다리는 호출이 이만큼 쌓이면 길찾기는 더 부르지 않는다
+JOURNEY_RESERVE = 0.2     # 하루 한도의 이 몫은 정류장을 누른 사람에게 남긴다
+# 달리는 버스의 문구만 믿는다. 출발대기 · 회차대기 · [차고지출발] · 운행종료는 초가 있어도 언제 올지 모른다
+RUNNING_MESSAGE = re.compile(r"곧 도착|\d+분후\[\d+번째 전\]")
 WATCH_SECONDS = 90   # 지도가 이 안에 물은 노선은 '보는 중': 수집보다 먼저 새로 받아 둔다
 
 
@@ -141,6 +149,17 @@ def normalize_arrivals(items: list[Row]) -> list[Row]:
         rows[rid] = {"routeId": rid, "name": name[:20], "type": ARRIVAL_ROUTE_TYPES.get(str(item.get("routeType")), "other"),
                      "direction": str(item.get("adirection") or "").strip()[:30] or None, "buses": buses}
     return list(rows.values())
+
+
+def running_times(stamp: float, rows: list[Row]) -> dict[str, list[float]]:
+    """정류장 도착 줄 → 노선 id 마다 달리는 버스가 닿는 때(epoch 초, 이른 차례). 받은 때 + 남은 초."""
+    times: dict[str, list[float]] = {}
+    for row in rows:
+        coming = sorted(stamp + bus["seconds"] for bus in row["buses"]
+                        if bus["seconds"] and RUNNING_MESSAGE.fullmatch(bus["message"]))
+        if coming:
+            times[row["routeId"]] = coming
+    return times
 
 
 def error_entry(route_id: str | None, code: str) -> Row:
@@ -367,7 +386,8 @@ class BusLiveService:
 
 
 class BusArrivalService:
-    """정류장을 누른 사람이 있을 때만 그 정류장 하나를 부른다(정류장 하나 = 호출 1번). 옛 이름 ArrivalProxy."""
+    """정류장을 누른 사람이 있거나(snapshot) 길찾기가 곧 탈 정류장을 물을 때만(coming) 부른다(정류장 하나 = 호출 1번).
+    옛 이름 ArrivalProxy."""
     def __init__(self, config: ArrivalConfig | None = None, *, stops: dict[str, Any] | None = None,
                  fetch: Callable[[str, ArrivalConfig], list[Row]] | None = None, clock: Callable[[], float] | None = None):
         self.config = config or ArrivalConfig.from_env()
@@ -384,6 +404,7 @@ class BusArrivalService:
         self.lock = threading.Lock()
         self.next_at: float = 0
         self.backoff_until: float = 0
+        self.journey_rest: float = 0   # 이때까지 길찾기는 받아 둔 것만 쓴다
         self.auth_strikes = 0   # 연속 401 수
         self.last_ok = self.clock()   # 마지막으로 받은 때(띄운 때부터 센다)
         self.mock_routes: list[Any] | None = None
@@ -469,6 +490,60 @@ class BusArrivalService:
         if status == "error" and not code:
             code = "in_flight" if waiting else "upstream_error"
         return self._body(stop, now, status, stamp, rows, [error_entry(None, code)] if code else [])
+
+    def coming(self, stops: list[str], wait: float = JOURNEY_WAIT) -> dict[str, dict[str, list[float]]]:
+        """길찾기용: 정류장(arsId)마다 {노선 id: 버스가 닿는 때(epoch 초)들}. 제때 못 받은 정류장은 빠진다(시간표를 쓴다).
+
+        앞에 적은 정류장부터 JOURNEY_STOPS 곳까지, 한꺼번에 물어 모두 합쳐 wait 초만 기다린다. 오류를 내지 않는다.
+        받아 둔 것 · 부르는 중인 것은 정류장 팝업과 함께 쓰고, 팝업의 1초 간격(next_at)은 건드리지 않는다."""
+        if self.mode != "live":
+            return {}
+        wanted = [stop for stop in dict.fromkeys(stops) if stop in self.stops][:JOURNEY_STOPS]
+        started: list[str] = []
+        waiting: dict[str, threading.Event] = {}
+        with self.lock:
+            now = self.clock()
+            for stop in wanted:
+                cached = self.cache.get(stop)
+                if cached and now - cached[0] < self.config.cache_seconds:
+                    continue
+                if stop in self.pending:
+                    if now >= self.journey_rest:
+                        waiting[stop] = self.pending[stop]
+                    continue
+                if (now < max(self.journey_rest, self.backoff_until, self.failures.get(stop, (0, ""))[0])
+                        or len(self.pending) >= JOURNEY_PENDING):
+                    continue
+                try:
+                    allowed, _, _ = self.ledger.reserve(now, paced=False,
+                                                        reserve_calls=math.ceil(self.config.daily_limit * JOURNEY_RESERVE))
+                except BusError:
+                    break
+                if not allowed:
+                    break
+                self.pending[stop] = threading.Event()
+                waiting[stop] = threading.Event()   # 섞여 온 401 을 다시 부른 것까지 끝난 때
+                started.append(stop)
+        for stop in started:
+            threading.Thread(target=self._fetch_for_journey, args=(stop, waiting[stop]), daemon=True).start()
+        deadline = time.monotonic() + wait
+        for event in waiting.values():
+            event.wait(max(0.0, deadline - time.monotonic()))
+        with self.lock:
+            now = self.clock()
+            if started and not any(waiting[stop].is_set() for stop in started):
+                self.journey_rest = now + JOURNEY_REST
+            fresh = {stop: self.cache[stop] for stop in wanted
+                     if stop in self.cache and now - self.cache[stop][0] < self.config.cache_seconds}
+        return {stop: running_times(stamp, rows) for stop, (stamp, rows) in fresh.items()}
+
+    def _fetch_for_journey(self, stop: str, done: threading.Event) -> None:
+        try:
+            self._fetch(stop, self.pending[stop])
+            if retry_reserve(self, stop):
+                self._fetch(stop, self.pending[stop])
+        finally:
+            done.set()
 
     def _fetch(self, stop: str, done: threading.Event) -> None:
         try:

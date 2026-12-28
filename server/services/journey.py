@@ -31,8 +31,11 @@ from server.config import JourneyConfig
 if TYPE_CHECKING:   # 타입만(실행 때 실시간 서비스를 부르지 않는다)
     from concurrent.futures import Future
 
+    from server.services.bus import BusArrivalService
     from server.services.live import SubwayLiveService
 
+
+BUS_NOW_SECONDS = 10 * 60   # 떠날 때가 지금에서 이 안이면 정류장 실시간 도착을 묻는다
 
 _cancel_flags: Any = None   # 일꾼 프로세스 안: 취소 깃발 배열(_init_worker 가 넣는다 · 부모 쪽은 JourneyPlanner._flags)
 
@@ -91,9 +94,11 @@ class _PoolStream:
 
 
 class JourneyPlanner:
-    def __init__(self, config: JourneyConfig | None = None, *, live: SubwayLiveService | None = None):
+    def __init__(self, config: JourneyConfig | None = None, *, live: SubwayLiveService | None = None,
+                 arrivals: BusArrivalService | None = None):
         self.config = config or JourneyConfig.from_env()
         self.live = live   # SubwayLiveService: 곧 탈 열차를 실시간으로
+        self.arrivals = arrivals   # BusArrivalService: 곧 탈 버스를 실시간으로
         self._pool = None
         self._lock = threading.Lock()   # 줄 · 도는 수 · 풀 만들기
         self._waiting: list[tuple[int, int, _Task]] = []   # (rank, 줄 선 차례, 탐색) 힙
@@ -224,12 +229,15 @@ class JourneyPlanner:
              via: tuple[float, float] | None = None) -> dict[str, Any]:
         """when 이 지금 ±1시간이면 실시간 열차를 붙인다 — 들고 있는 지하철 캐시로 바로(지났으면 새로 받기는 배경에서,
         2026-10-28 결정 E: 길찾기가 서울 API 를 기다리지 않는다 · 실시간이 한 주기 늦을 수 있음). 그 밖의 시각이면 부르지 않는다.
+        곧 탈 버스의 정류장 도착은 지금 떠나는 검색에만 묻는다(BUS_NOW_SECONDS — 도착 안내는 지금 달리는 버스뿐이다).
         via: 경유지(있으면 출발 → 경유지 → 도착을 이어 붙인 길 — journey_graph.plan_via)."""
-        near_now = abs((when - datetime.now(KST)).total_seconds()) < 3600
+        ahead = (when - datetime.now(KST)).total_seconds()
+        near_now = abs(ahead) < 3600
+        bus_arrivals = self.arrivals.coming if self.arrivals and abs(ahead) < BUS_NOW_SECONDS else None
         live = self.live.all_lines_now() if self.live and near_now else cast("dict[str, Any]", {})
         if via is not None:
-            return self._graph().plan_via(origin, via, dest, when, live, self._run_batch, self.config.workers, self.open_stream)
-        return self._graph().plan(origin, dest, when, live, self._run_batch, self.config.workers, self.open_stream)
+            return self._graph().plan_via(origin, via, dest, when, live, self._run_batch, self.config.workers, self.open_stream, bus_arrivals)
+        return self._graph().plan(origin, dest, when, live, self._run_batch, self.config.workers, self.open_stream, bus_arrivals)
 
     def walk(self, origin: tuple[float, float], dest: tuple[float, float] | None = None,
              station: int | None = None) -> dict[str, Any] | None:

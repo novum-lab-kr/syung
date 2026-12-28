@@ -19,8 +19,9 @@ import bisect
 import heapq
 import math
 import re
+import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -42,6 +43,7 @@ if TYPE_CHECKING:   # 타입만
     Node = tuple[Any, ...]   # 탐색 상태 — ("at", 역) · ("bs", 정류장[, "w"]) · (노선, 출발, 다음, 종점) · ("goal",)
     Walk = tuple[int, int, str, float, float]   # 걷기 (초, 미터, 출구, lat, lng)
     Live = dict[str, list[Row]]   # 노선 → 실시간 열차(SubwayLiveService.all_lines)
+    BusTimes = dict[str, dict[str, list[float]]]   # 정류장 번호(arsId) → 서울 노선 id → 버스가 닿는 때(epoch 초, 이른 차례)
     Job = tuple[Any, ...]   # _search 인자 한 벌(일꾼에 피클로 보낸다)
 
     class SearchStream(Protocol):
@@ -69,6 +71,8 @@ WALK_PLAN_M = 30000           # 두 곳이 직선으로 이보다 가까우면 �
 WALK_RIVAL_M = 2500           # 걷기가 탈것을 대신할 만한 직선 거리: 이 안에서만 걷기보다 늦은 탈것 길을 빼고, 경유지 앞뒤 구간을 걷기로 바꾼다
 WAY_GAP = 120                  # 타는 시간으로 방향을 가를 때 두 방향이 이만큼은 달라야 한다(초 — _ride_way)
 REALTIME_HORIZON = 45 * 60    # use the live feed for boardings up to this far ahead
+BUS_LIVE_STOPS = 4            # 검색 한 번이 실시간 도착을 묻는 정류장 수 — 찾은 길에서 이른 승차부터(20분 안 승차는 대개 이 안에 든다 · 2026-12-28 다섯 길 잼)
+BUS_LIVE_SECONDS = 1.0        # 도착을 받은 뒤 그 길들의 시각을 다시 맞추는 탐색의 상한(초)
 BUS_RADIUS_M = 600            # bus stops considered at either end
 MAX_BUS_STOPS = 24
 STATION_BUS_M = 250           # bus stops this close to a station exit are a transfer
@@ -469,6 +473,8 @@ _seoul_routes = cast("dict[str, Any]", journey_data.read_optional(journey_data.B
 SEOUL: dict[int, SeoulRun] = seoul_runs(
     BPATS, BROUTES, BSTOPS, cast("list[Row]", _seoul_routes.get("routes", [])),
     {str(row["id"]): row for row in cast("list[Row]", _catalog.get("stops", ()))} if BUS else {}, BSTOPS_RAW)
+SEOUL_TWICE: set[tuple[str, str]] = {   # (서울 노선 id, 정류장 id): 그 노선이 두 번 서는 정류장
+    (str(row["id"]), str(stop)) for row in cast("list[Row]", _seoul_routes.get("routes", [])) for stop, times in Counter(cast("list[str]", row["stopIds"])).items() if times > 1}
 BUS_AT = bus_boardings(BPATS, BROUTES, SEOUL)
 # 서울 정류장 id → (lat, lng): 버스가 실제로 서는 자리. KTDB 는 길 양쪽 정류장을 하나로 합친 곳이 있어(노들섬 — 03340 · 03341 이
 # 한 점, bus-stop-fix 가 동쪽 03341 자리에 옮겨 둠) 그 점으로 그리면 남쪽 가는 버스도 길 건너편에 내린다(2026-11-30 운영 재현)
@@ -575,6 +581,34 @@ def _bus_next(p: Row, k: int, ready: float) -> tuple[int, float, float] | None:
             if st > r:
                 break
     return found
+
+
+def _bus_live_key(pi: int, k: int) -> tuple[str, str] | None:
+    """패턴 pi 의 k 번째 자리의 실시간 도착을 찾는 열쇠 (정류장 번호, 서울 노선 id). 서울 자료에 맞추지 못한 자리와,
+    노선이 두 번 서는 정류장(도착 줄이 어느 방향 버스인지 가를 수 없다)은 None — 시간표를 쓴다."""
+    run = SEOUL.get(pi)
+    spot = run[1][k] if run else None
+    if run is None or spot is None or not spot[1] or (run[0], spot[0]) in SEOUL_TWICE:
+        return None
+    return spot[1], run[0]
+
+
+def _bus_board(pi: int, k: int, ready: float, day0: float, arrivals: BusTimes | None) -> tuple[float, float, float, bool] | None:
+    """ready(그날 자정부터 초) 뒤에 패턴 pi 의 k 번째 자리를 처음 떠나는 버스: (운행 시작, 배율, 떠나는 때, 실시간인가).
+    실시간 도착이 있으면 ready 뒤에 닿는 첫 버스(운행 시작은 닿는 때에서 거꾸로 — 뒤 정류장 시각이 그 버스를 따라 밀린다),
+    아는 버스가 모두 ready 전에 지나가면 마지막 버스보다 뒤의 시간표."""
+    p = BPATS[pi]
+    key = _bus_live_key(pi, k) if arrivals else None
+    times = arrivals.get(key[0], {}).get(key[1], []) if arrivals and key else []
+    if times:
+        coming = next((at - day0 for at in times if at - day0 >= ready), None)
+        if coming is not None:
+            near = _bus_next(p, k, coming)   # 그 시각 시간표의 빠르기(막히는 때는 느리다)
+            scale = near[1] if near else p["d"][-1][1]
+            return coming - p["t"][k] * scale, scale, coming, True
+        ready = max(ready, times[-1] - day0 + 1)
+    nxt = _bus_next(p, k, ready)
+    return (*nxt, False) if nxt else None
 
 
 def _hop(line: str, a: int, b: int) -> int | None:
@@ -1154,8 +1188,10 @@ def _node_name(n: Node) -> str:
 def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live: Live, penalty: int,
             banned: frozenset[Node] = frozenset(), modes: frozenset[str] = frozenset({"subway", "bus"}),
             ceiling: float = math.inf, toward: tuple[float, float] | None = None, walk_weight: float = 1.0,
-            start_margin: float = 0.0, stop_at: float = math.inf, cancelled: Callable[[], bool] | None = None) -> Row | None:
-    """stop_at: 이 시각(time.time())을 넘기면 찾다 말고 None — 요청이 이미 끝난 탐색이 일꾼을 붙잡지 않게.
+            start_margin: float = 0.0, arrivals: BusTimes | None = None, only: frozenset[Node] | None = None,
+            stop_at: float = math.inf, cancelled: Callable[[], bool] | None = None) -> Row | None:
+    """arrivals: 정류장 실시간 도착(_bus_board) — 없으면 버스는 시간표로. only: 이 지하철 노선 · (버스, 타는 정류장)만 탄다(찾은 길의 시각 다시 맞추기 — _with_bus_live).
+    stop_at: 이 시각(time.time())을 넘기면 찾다 말고 None — 요청이 이미 끝난 탐색이 일꾼을 붙잡지 않게.
     cancelled: 참이 되면 stop_at 전이라도 찾다 말고 None — 응답을 이미 보낸 요청(스트림을 닫음)의 탐색(services/journey.py 취소 깃발).
     start_margin: 출발 자리에서 바로 타는 버스에도 둘 여유 초(경유지까지 탈것으로 온 뒤 구간 — plan_via). 보통은 0.
     walk_weight: 걷는 초(출발 · 도착 · 갈아타며 걷기)를 비용에 이만큼 곱해 넣는다(LESS_WALK_WEIGHT — 시각은 실제 초 그대로).
@@ -1168,7 +1204,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
     day0 = t0.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     heap, best, back, tick = cast("list[tuple[float, int, int, float, Node]]", []), cast("dict[Node, tuple[float, float]]", {}), cast("dict[Node, tuple[str, Node | None, Row]]", {}), [0]
     bbest = [math.inf] * len(BSTOPS)   # best cost per bus stop, to turn down most bus pushes cheaply
-    scanned: dict[tuple[int, int], tuple[int, float]] = {}   # (pattern, trip start) → (from position, cost offset)
+    scanned: dict[tuple[int, float], tuple[int, float]] = {}   # (pattern, trip start) → (from position, cost offset)
 
     hcache: dict[Node, float] = {}
 
@@ -1239,7 +1275,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
             sid = s[1]
             if "subway" in modes:
                 for line in STATIONS[sid]["lines"]:
-                    if (line, sid) in banned or (line,) in banned:
+                    if (line, sid) in banned or (line,) in banned or only is not None and (line,) not in only:
                         continue
                     change = _data["transfer"].get(str(sid), _data["defaultTransfer"]) if kind == "alight" else 0   # 같은 역 지하철 갈아타기 초
                     ready = t + change
@@ -1282,12 +1318,12 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
                 ready = t - day0 + (start_margin if kind == "start" else BUS_CHANGE_MARGIN)
                 for pi, k in BUS_AT.get(stop, ()):
                     p = BPATS[pi]
-                    if ("bus", p["r"]) in banned or ("bus", p["r"], stop) in banned:
+                    if ("bus", p["r"]) in banned or ("bus", p["r"], stop) in banned or only is not None and ("bus", p["r"], stop) not in only:
                         continue
-                    nxt = _bus_next(p, k, ready)
+                    nxt = _bus_board(pi, k, ready, day0, arrivals)
                     if not nxt:
                         continue
-                    st, scale, dep = nxt
+                    st, scale, dep, now_live = nxt
                     base, extra, ps, pt = day0 + st, cost - t + pen, p["s"], p["t"]
                     # this very bus already boarded upstream at no higher cost: what lies ahead is done
                     seen_ = scanned.get((pi, st))
@@ -1298,7 +1334,7 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
                         arr = base + pt[j] * scale
                         if arr + extra < bbest[ps[j]] and _alights(pi, j):
                             push(("bs", ps[j]), arr + extra, arr,
-                                 ("bus", s, {"p": pi, "k": k, "j": j, "base": base, "sc": scale, "departs": day0 + dep, "ready": t}), changes + (kind != "start"))
+                                 ("bus", s, {"p": pi, "k": k, "j": j, "base": base, "sc": scale, "departs": day0 + dep, "ready": t, "live": now_live}), changes + (kind != "start"))
             if kind == "bus":
                 for j, m in BUS_WALK[stop]:
                     w = _walk_sec(m)
@@ -1374,11 +1410,11 @@ def _search(t0: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], live:
             legs.append({"type": "bus", "route": route, "kind": rkind, "color": BUS_COLORS.get(rkind, "#3d5bab"),
                          "from": BSTOPS[ids[0]][0], "to": BSTOPS[ids[-1]][0], "departs": _fmt(info["departs"]),
                          "arrives": _fmt(best[s][1]), "stops": len(ids) - 1, "wait": round(info["departs"] - info["ready"]),
-                         "realtime": False, "toward": BSTOPS[p["s"][-1]][0],
+                         "realtime": bool(info.get("live")), "toward": BSTOPS[p["s"][-1]][0],
                          "path": _bus_path(info["p"], info["k"], info["j"]), "shaped": _bus_shaped(info["p"]),
                          **_seoul_ids(info["p"], info["k"], info["j"]),
                          "_dep": info["departs"], "_arr": best[s][1], "_ban": [("bus", p["r"], ids[0]), ("bus", p["r"])], "_stop": ids[-1],
-                         "_run": (info["p"], info["base"], info["sc"], info["j"]), **({"_stay": True} if info.get("stay") else {})})
+                         "_run": (info["p"], info["base"], info["sc"], info["j"]), "_at": info["k"], **({"_stay": True} if info.get("stay") else {})})
     transit = [l for l in legs if l["type"] != "walk"]
     leave = transit[0]["_dep"] - (legs[0]["seconds"] if legs[0]["type"] == "walk" else 0) if transit else T0
     return {"legs": legs, "leave": max(T0, leave), "arrive": best[("goal",)][1]}
@@ -1491,9 +1527,10 @@ class _BatchStream:
 
 
 def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], dest: tuple[float, float], live: Live,
-            stream: SearchStream, workers: int, seconds: float, grace: float = 0.0) -> tuple[list[Row], int]:
+            stream: SearchStream, workers: int, seconds: float, grace: float = 0.0, on_found: Callable[[list[Row]], None] | None = None) -> tuple[list[Row], int]:
     """탐색 결과 모으기 → (가장 빠른 것보다 ROUTE_SLACK 안에 닿는 길들, 탐색 수). seconds: 이 모으기의 예산(상한).
-    grace: 예산이 끝날 때까지 길을 하나도 못 찾았으면 돌고 있는 탐색을 이만큼 더 기다린다(새 탐색은 더 넣지 않는다)."""
+    grace: 예산이 끝날 때까지 길을 하나도 못 찾았으면 돌고 있는 탐색을 이만큼 더 기다린다(새 탐색은 더 넣지 않는다).
+    on_found: 노선을 빼지 않은 첫 탐색들이 끝난 뒤로 길을 찾을 때마다 그때까지 찾은 길로 부른다(버스 실시간 도착을 탐색과 나란히 묻기 — _BusLive.ask)."""
     both, subway, bus = frozenset({"subway", "bus"}), frozenset({"subway"}), frozenset({"bus"})
 
     # Many routes: the fastest by each mode, then, breadth first, the same search with one more
@@ -1520,7 +1557,8 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
         # 버스 든 덜 걷는 길 둘은 그 뒤에 — 앞의 다섯이 먼저 일꾼을 잡는다(노선을 빼고 다시 찾기보다는 앞)
         queue = [(subway, frozenset(), TIE_PENALTY, 1.0), less_walk, *queue[:2], (bus, frozenset(), TIE_PENALTY, 1.0), *less_walk_bus]
     searches = 0
-    running: dict[int, tuple[int, frozenset[str], frozenset[Node]]] = {}   # 스트림 번호 → (낸 차례, 탈것, 뺀 노선)
+    running: dict[int, tuple[int, frozenset[str], frozenset[Node], int, float]] = {}   # 스트림 번호 → (낸 차례, 탈것, 뺀 노선, 환승 벌점, 걷기 가중치)
+    firsts_left = len(queue)   # 아직 안 끝난 첫 탐색
     try:
         while len(seen_sigs) < MAX_FOUND:
             now = time.monotonic()
@@ -1533,19 +1571,26 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
                 # 걷기 가중치가 있으면 비용이 시각보다 커서 도착 시각 상한으로 자르지 않는다(늦게 닿는 길은 아래 ROUTE_SLACK 이 거른다)
                 ceiling = best_arrive + ROUTE_SLACK + 2 * max(pen, TRANSFER_PENALTY) if weight == 1.0 else math.inf
                 job = (when, start, goal, live, pen, banned, modes, ceiling, dest, weight, 0.0)
-                running[stream.submit(job, time.time() + (wait_until - now))] = (searches, modes, banned)
+                running[stream.submit(job, time.time() + (wait_until - now))] = (searches, modes, banned, pen, weight)
                 searches += 1
             if not running or now >= wait_until:
                 break
             done = stream.next(wait_until - now)
             if done is None:   # 기다리는 동안 끝난 것이 없다
                 break
-            order, modes, banned = running.pop(done[0])
+            order, modes, banned, pen, weight = running.pop(done[0])
             r = done[1]
-            if not r or r["arrive"] > best_arrive + ROUTE_SLACK:
+            useful = r is not None and r["arrive"] <= best_arrive + ROUTE_SLACK
+            if r is not None and useful:
+                r["_cost"] = (pen, weight)   # 시각을 다시 맞출 때 같은 기준으로(_with_bus_live)
+                got.append((order, r))
+            if not banned:
+                firsts_left -= 1
+            if on_found and firsts_left <= 0:
+                on_found([row for _order, row in got])
+            if r is None or not useful:
                 continue
             best_arrive = min(best_arrive, r["arrive"])
-            got.append((order, r))
             seen_sigs.add(_signature(r))
             if len(banned) < 3:   # route around each line or bus of this one
                 for l in r["legs"]:
@@ -1560,6 +1605,80 @@ def _gather(when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk], des
             sigs.add(_signature(r))
             found.append(r)
     return found, searches
+
+
+def _bus_boards(rows: list[Row], when: datetime) -> list[str]:
+    """그 길들이 REALTIME_HORIZON 안에 타는, 실시간을 붙일 수 있는 정류장 번호 — 이른 승차부터."""
+    boards: list[tuple[float, str]] = []
+    for r in rows:
+        for l in r["legs"]:
+            if l["type"] == "bus" and l["_dep"] - when.timestamp() < REALTIME_HORIZON:
+                pi, _base, _scale, _j = l["_run"]
+                key = _bus_live_key(pi, l["_at"])
+                if key:
+                    boards.append((l["_dep"], key[0]))
+    return list(dict.fromkeys(ars for _dep, ars in sorted(boards)))
+
+
+class _BusLive:
+    """검색 하나의 버스 실시간 도착: 탐색이 도는 동안 뒤에서 묻고(ask), 탐색이 끝나면 받은 것을 쓴다(times).
+    ask_stops(정류장 번호들) 는 스스로 기다리는 상한이 있고 오류를 내지 않는다(BusArrivalService.coming). None 이면 묻지 않는다."""
+
+    def __init__(self, ask_stops: Callable[[list[str]], BusTimes] | None, when: datetime):
+        self.ask_stops, self.when = ask_stops, when
+        self.got: BusTimes = {}
+        self.asked: list[str] = []
+        self.threads: list[threading.Thread] = []
+
+    def ask(self, rows: list[Row]) -> None:
+        """아직 안 물은 승차 정류장을 묻는다 — 검색 하나에 모두 합쳐 BUS_LIVE_STOPS 곳까지."""
+        if self.ask_stops is None or len(self.asked) >= BUS_LIVE_STOPS:
+            return
+        stops = [ars for ars in _bus_boards(rows, self.when) if ars not in self.asked][:BUS_LIVE_STOPS - len(self.asked)]
+        if stops:
+            self.asked += stops
+            thread = threading.Thread(target=self._run, args=(self.ask_stops, stops), daemon=True)
+            self.threads.append(thread)
+            thread.start()
+
+    def _run(self, ask_stops: Callable[[list[str]], BusTimes], stops: list[str]) -> None:
+        self.got.update(ask_stops(stops))
+
+    def times(self, rows: list[Row]) -> BusTimes:
+        if not self.asked:   # 첫 탐색들이 예산 안에 다 끝나지 않아 아직 묻지 않았으면 지금
+            self.ask(rows)
+        for thread in self.threads:
+            thread.join()
+        return self.got
+
+
+def _with_bus_live(found: list[Row], arrivals: BusTimes, when: datetime, start: dict[Node, Walk], goal: dict[Node, Walk],
+                   dest: tuple[float, float], live: Live, run_batch: Callable[[list[Job], float], list[Row | None]]) -> list[Row]:
+    """실시간 도착이 온 정류장에서 버스를 타는 길마다, 그 길이 탄 지하철 노선 · 버스(타는 정류장까지)만으로 다시 찾아 시각을 맞춘다(뒤 갈아타기까지 따라 밀린다).
+    모든 길을 다시 찾지 않는다 — 버스 든 탐색 하나가 0.1~0.75초(2026-12-28)이고, 묻지 않은 정류장의 시간표 버스로 옮겨 갈 뿐이다.
+    시간 안에 못 맞춘 길은 시간표 그대로 둔다. 다 돌았는데 길이 없으면(막차가 이미 지나갔다) 뺀다."""
+    def touched(r: Row) -> bool:
+        keys = [_bus_live_key(l["_run"][0], l["_at"]) for l in r["legs"] if l["type"] == "bus"]
+        return any(key and key[1] in arrivals.get(key[0], {}) for key in keys)
+
+    again = [i for i, r in enumerate(found) if touched(r)] if arrivals else []
+    if not again:
+        return found
+    jobs: list[Job] = [(when, start, goal, live, found[i]["_cost"][0], frozenset(), frozenset({"subway", "bus"}), math.inf, dest, found[i]["_cost"][1], 0.0,
+             arrivals, frozenset(l["_ban"][0 if l["type"] == "bus" else 1] for l in found[i]["legs"] if l["type"] != "walk")) for i in again]
+    begin = time.monotonic()
+    results = run_batch(jobs, BUS_LIVE_SECONDS)
+    in_time = time.monotonic() - begin < BUS_LIVE_SECONDS and any(results)   # 하나도 없으면 일꾼이 죽은 것일 수 있다
+    fixed = dict(zip(again, results))
+    rows: list[Row] = []
+    sigs: set[tuple[Any, ...]] = set()
+    for i, r in enumerate(found):
+        row = fixed.get(i) or (None if i in fixed and in_time else r)
+        if row is not None and _signature(row) not in sigs:
+            sigs.add(_signature(row))
+            rows.append(row)
+    best = min((r["arrive"] for r in rows), default=math.inf)
+    return [r for r in rows if r["arrive"] <= best + ROUTE_SLACK]
 
 
 def _distinct(found: list[Row]) -> list[Row]:
@@ -1676,7 +1795,7 @@ def _shaped(found: list[Row], origin: tuple[float, float], dest: tuple[float, fl
                     l["_alt"] = (l["_ban"][0][2], (*l.get("_via", ()), l["_stop"]), ready, l["_dep"], l["_arr"], before, after, r["arrive"] if last_ride else None)
                 l.pop("_dep")
                 l.pop("_ban")
-                for k in ("_stop", "_run", "_stay", "_arr", "_via"):   # 경유지 역 · 정류장에서 이어 갈 자리 · 같은 차량 알아보기(plan_via) — 응답에는 안 싣는다
+                for k in ("_stop", "_run", "_at", "_stay", "_arr", "_via"):   # 경유지 역 · 정류장에서 이어 갈 자리 · 같은 차량 알아보기(plan_via) — 응답에는 안 싣는다
                     l.pop(k, None)
         transit = [l for l in legs if l["type"] != "walk"]
         plans.append({"tag": names[0] if names else "", "tags": names, "kind": _kind(r) if transit else "walk", "leaveBy": _fmt(r["leave"]), "arrives": _fmt(r["arrive"]),
@@ -1733,13 +1852,15 @@ def _stop_note(stop: int, metres: float, sid: int | None) -> Row:
     return note
 
 
-def _alternatives(alt: tuple[Any, ...], route: str, day0: float, goal: dict[Node, Walk] | None = None) -> list[Row]:
+def _alternatives(alt: tuple[Any, ...], route: str, day0: float, goal: dict[Node, Walk] | None = None,
+                  arrivals: BusTimes | None = None) -> list[Row]:
     """고른 버스 구간(alt = 타는 정류장, 지나 내리는 정류장들(경유지에서 이어 탔으면 경유 정류장 포함 · 차례대로), 정류장에 닿은 때, 떠난 때, 닿은 때,
     [앞 구간에서 내린 역 | None, 뒤 구간에서 탈 역 | None, 길이 목적지에 닿는 때 | None(마지막 탈것일 때만)])과 같은 구간을 가는 다른 노선(노선마다 가장 먼저 떠나는 한 대 · 먼저 떠나는 순 · MAX_ALTERNATIVES 개까지).
     타는 정류장 · (경유지 없는 구간의) 내리는 정류장은 걸어서 이어지는 옆 정류장도 된다 — 옆 정류장은 걷는 시간만큼 늦게 닿는 것으로 보고
     (이미 떠난 버스는 뺀다), 응답에 boardAt · alightAt(이름 · 정류장 번호 · 거리 · 출구)을 싣는다. 같은 정류장이면 칸이 없다.
     마지막 탈것(뒤에 목적지까지 걷기만 남음)이면 내리는 정류장 후보를 거리 대신 '내려서 목적지까지 걸어 닿는 때'로 가른다 —
-    goal 표에 든 정류장 어디든, 닿는 때가 고른 길보다 ALT_ARRIVE_LATE 안이면 후보(응답 alightAt 에 목적지까지 걷는 분 destMinutes)."""
+    goal 표에 든 정류장 어디든, 닿는 때가 고른 길보다 ALT_ARRIVE_LATE 안이면 후보(응답 alightAt 에 목적지까지 걷는 분 destMinutes).
+    arrivals: 고른 버스를 맞춘 것과 같은 실시간 도착 — 실시간으로 본 버스는 응답에 realtime: true."""
     from_stop, onward, ready, dep, arr = alt[:5]
     board_sid, alight_sid = (alt[5], alt[6]) if len(alt) >= 7 else (None, None)
     final = alt[7] if len(alt) >= 8 else None
@@ -1749,7 +1870,7 @@ def _alternatives(alt: tuple[Any, ...], route: str, day0: float, goal: dict[Node
         tails = {node[1]: walk[0] for node, walk in goal.items() if node[0] == "bs"}
         here = (BSTOPS[onward[-1]][1], BSTOPS[onward[-1]][2])
         ends = [*ends, *((stop, _meters(here, (BSTOPS[stop][1], BSTOPS[stop][2]))) for stop in tails if all(stop != e for e, _ in ends))]
-    best: dict[str, tuple[float, float, float, str, int, float, int, float]] = {}
+    best: dict[str, tuple[float, float, float, str, int, float, int, float, bool]] = {}
     for board, board_m in _nearby(from_stop):
         for pi, k in BUS_AT.get(board, ()):
             p = BPATS[pi]
@@ -1763,10 +1884,10 @@ def _alternatives(alt: tuple[Any, ...], route: str, day0: float, goal: dict[Node
                     if j < 0:
                         break
                     at = j
-                nxt = _bus_next(p, k, ready + (_walk_sec(board_m) if board_m else 0) - day0) if j > 0 else None
+                nxt = _bus_board(pi, k, ready + (_walk_sec(board_m) if board_m else 0) - day0, day0, arrivals) if j > 0 else None
                 if not nxt:
                     continue
-                start, scale, left = nxt
+                start, scale, left, now_live = nxt
                 leaves, gets = day0 + left, day0 + start + p["t"][j] * scale
                 if leaves > dep + ALT_DEPART_WITHIN:
                     continue
@@ -1777,11 +1898,11 @@ def _alternatives(alt: tuple[Any, ...], route: str, day0: float, goal: dict[Node
                     continue
                 key = (leaves, gets, board_m + end_m)   # 같은 노선이 여럿이면 먼저 떠나는 것 · 같으면 덜 걷는 것
                 if name not in best or key < best[name][:3]:
-                    best[name] = (leaves, gets, board_m + end_m, BUS_COLORS.get(rkind, "#3d5bab"), board, board_m, end, end_m)
+                    best[name] = (leaves, gets, board_m + end_m, BUS_COLORS.get(rkind, "#3d5bab"), board, board_m, end, end_m, now_live)
     ordered = sorted(best.items(), key=lambda item: item[1][:3])[:MAX_ALTERNATIVES]
     out: list[Row] = []
-    for name, (leaves, gets, _w, color, board, board_m, end, end_m) in ordered:
-        row: Row = {"route": name, "color": color, "departs": _fmt(leaves), "arrives": _fmt(gets)}
+    for name, (leaves, gets, _w, color, board, board_m, end, end_m, now_live) in ordered:
+        row: Row = {"route": name, "color": color, "departs": _fmt(leaves), "arrives": _fmt(gets), **({"realtime": True} if now_live else {})}
         if board != from_stop:
             row["boardAt"] = _stop_note(board, board_m, board_sid)
         if end != onward[-1]:
@@ -1792,7 +1913,8 @@ def _alternatives(alt: tuple[Any, ...], route: str, day0: float, goal: dict[Node
     return out
 
 
-def _finish(plans: list[Row], when: datetime, straight: float, searches: int, t_begin: float, goal: dict[Node, Walk] | None = None) -> Row:
+def _finish(plans: list[Row], when: datetime, straight: float, searches: int, t_begin: float, goal: dict[Node, Walk] | None = None,
+            arrivals: BusTimes | None = None) -> Row:
     """도착 차례 → 보여 줄 MAX_PLANS 개 → 도착이 비슷하면 환승 · 걷기 적은 길 앞으로 → 환승 많은 길 뒤로 → 응답."""
     plans.sort(key=lambda p: p["_arrive"])
     plans = _easy_first(_calm_first(_pick_shown(plans)))
@@ -1802,7 +1924,7 @@ def _finish(plans: list[Row], when: datetime, straight: float, searches: int, t_
         for l in p["legs"]:
             alt = l.pop("_alt", None)   # 버스 구간만(_shaped 가 달았다)
             if alt:
-                found_alts = _alternatives(alt, l["route"], day0, goal)
+                found_alts = _alternatives(alt, l["route"], day0, goal, arrivals)
                 if found_alts:
                     l["alternatives"] = found_alts
     out = {"ok": bool(plans), "at": when.strftime("%Y-%m-%d %H:%M"), "straightMetres": round(straight), "plans": plans,
@@ -1814,17 +1936,20 @@ def _finish(plans: list[Row], when: datetime, straight: float, searches: int, t_
 
 def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime, live: Live,
          run_batch: Callable[[list[Job], float], list[Row | None]], workers: int,
-         open_stream: Callable[[], SearchStream] | None = None) -> Row:
+         open_stream: Callable[[], SearchStream] | None = None, bus_arrivals: Callable[[list[str]], BusTimes] | None = None) -> Row:
     """run_batch(jobs, seconds): 탐색 여럿을 나란히(JourneyPlanner._run_batch), workers: 늘 workers*2 개씩 돌린다.
-    open_stream: 끝나는 대로 받는 통로(JourneyPlanner.open_stream) — 없으면 run_batch 로 묶어 돌린다(_BatchStream)."""
+    open_stream: 끝나는 대로 받는 통로(JourneyPlanner.open_stream) — 없으면 run_batch 로 묶어 돌린다(_BatchStream).
+    bus_arrivals: 정류장 번호들 → 실시간 도착(BusArrivalService.coming) — 없으면 버스는 시간표로."""
     start_ways, goal_ways = _walk_ways(origin, _near_nodes(origin)), _walk_ways(dest, _near_nodes(dest), reverse=True)
     start, goal = _with_access(_picked(origin, start_ways)), _with_access(_picked(dest, goal_ways))
     straight = _meters(origin, dest)
     t_begin = time.monotonic()
     # close enough to just walk
     walk = walk_path(origin, dest) if straight < WALK_PLAN_M else None
-    stream = open_stream() if open_stream else _BatchStream(run_batch)
-    found, searches = _gather(when, start, goal, dest, live, stream, workers, SEARCH_SECONDS, EMPTY_GRACE)
+    stream, bus_live = open_stream() if open_stream else _BatchStream(run_batch), _BusLive(bus_arrivals, when)
+    found, searches = _gather(when, start, goal, dest, live, stream, workers, SEARCH_SECONDS, EMPTY_GRACE, bus_live.ask)
+    arrivals = bus_live.times(found)
+    found = _with_bus_live(found, arrivals, when, start, goal, dest, live, run_batch)
     found = _distinct(_platform_exits(found, start_ways, goal_ways, origin, dest, when.timestamp()))
     plans = _shaped(_undominated(_bus_stop_walks(found, origin, dest, when.timestamp())), origin, dest, when, goal)
     if walk and _measured(walk):   # 늘 하나(2026-12-23 사용자 요청) — 실제 길을 못 받았으면(OSRM 실패) 넣지 않는다
@@ -1844,7 +1969,7 @@ def plan(origin: tuple[float, float], dest: tuple[float, float], when: datetime,
             if spare is not None:
                 spare["tag"], spare["tags"] = "덜 걷는 길", ["덜 걷는 길"]
             plans = [p for p in plans if p is on_foot or p is spare or p["_arrive"] < on_foot["_arrive"]]
-    return _finish(plans, when, straight, searches, t_begin, goal)
+    return _finish(plans, when, straight, searches, t_begin, goal, arrivals)
 
 
 def walk_leg(origin: tuple[float, float], dest: tuple[float, float] | None = None, station: int | None = None) -> Row | None:
@@ -2065,7 +2190,7 @@ def _via_join(first: Row, second: Row, via: tuple[float, float], start: dict[Nod
 
 def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[float, float], when: datetime, live: Live,
              run_batch: Callable[[list[Job], float], list[Row | None]], workers: int,
-             open_stream: Callable[[], SearchStream] | None = None) -> Row:
+             open_stream: Callable[[], SearchStream] | None = None, bus_arrivals: Callable[[list[str]], BusTimes] | None = None) -> Row:
     """출발 → 경유지 → 도착. 앞 구간은 plan 과 같은 모으기(예산 VIA_FIRST_SHARE 몫)로 찾고, 그 가운데 VIA_FIRST 개마다
     그 길이 경유지에 닿은 시각(+ 갈아타기 여유)부터 뒤 구간 가장 빠른 길을 같은 탈것으로(없으면 둘 다로) 찾아 이어 붙인다.
     경유지가 역 · 정류장이면(_via_nodes) 앞 구간은 그 역 · 정류장에 닿으면 끝, 뒤 구간은 내린 자리에서 탐색의 갈아타기 규칙대로 출발한다.
@@ -2091,8 +2216,12 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
     # 한 구간이라도 실제 길을 못 받았으면(OSRM 실패) 걷기끼리 잇지 않고, 그 걷기 때문에 탈것 길을 빼지도 않는다 — 걷기만 하는 길만 빠지게
     real_walks = all(walk is None or _measured(walk) for walk in (walk_a, walk_b))
     t_search = time.monotonic()
-    stream = open_stream() if open_stream else _BatchStream(run_batch)
-    found, searches = _gather(when, start, to_via, via, live, stream, workers, SEARCH_SECONDS * VIA_FIRST_SHARE)
+    stream, bus_live = open_stream() if open_stream else _BatchStream(run_batch), _BusLive(bus_arrivals, when)
+    found, searches = _gather(when, start, to_via, via, live, stream, workers, SEARCH_SECONDS * VIA_FIRST_SHARE, 0.0, bus_live.ask)
+    t_live = time.monotonic()
+    bus_times = bus_live.times(found)   # 뒤 구간도 같은 정류장이면 이 도착을 쓴다(새로 묻지는 않는다)
+    found = _with_bus_live(found, bus_times, when, start, to_via, via, live, run_batch)
+    t_search += time.monotonic() - t_live   # 도착 기다림 · 다시 맞추기(저마다 상한이 있다)는 뒤 구간 탐색 몫을 먹지 않게
     # 나을 것 없는 길 빼기는 이어 붙인 뒤에만: 경유지에 늦게 닿는 버스도 내리지 않고 계속 타면 환승이 하나 적다
     firsts = _via_firsts(_grouped(found))
     if walk_a and _walk_competes([r["arrive"] for r in firsts], walk_a[1], t0):
@@ -2114,7 +2243,7 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
             continue
         jobs = [(at, _start_walks(starts[i]) or from_via, goal, live if (at - when).total_seconds() < REALTIME_HORIZON else {}, TIE_PENALTY,
                  cast("frozenset[Node]", frozenset()), modes, math.inf, dest, 1.0,
-                 BUS_CHANGE_MARGIN if any(l["type"] != "walk" for l in firsts[i]["legs"]) else 0.0)   # 경유지까지 타고 왔으면 이어 타는 버스도 갈아타기
+                 BUS_CHANGE_MARGIN if any(l["type"] != "walk" for l in firsts[i]["legs"]) else 0.0, *((bus_times,) if bus_times else ()))   # 경유지까지 타고 왔으면 이어 타는 버스도 갈아타기
                 for (i, modes), at in ((item, datetime.fromtimestamp(readies[item[0]], KST)) for item in todo)]
         searches += len(jobs)
         for (i, _modes), r in zip(todo, run_batch(jobs, left)):
@@ -2138,7 +2267,7 @@ def plan_via(origin: tuple[float, float], via: tuple[float, float], dest: tuple[
     plans = _shaped(_undominated(_bus_stop_walks(_distinct(joined), origin, dest, t0)), origin, dest, when, goal)
     if all_walk and far_a and far_b:   # 두 구간이 저마다 WALK_PLAN_M 안이면 걸어가기도 늘 하나(plan 과 같다)
         _add_via_walk(plans, far_a, far_b, origin, via, dest, when)
-    return _finish(plans, when, _meters(origin, dest), searches, t_begin, goal)
+    return _finish(plans, when, _meters(origin, dest), searches, t_begin, goal, bus_times)
 
 
 def _add_via_walk(plans: list[Row], walk_a: WalkPath, walk_b: WalkPath, origin: tuple[float, float], via: tuple[float, float],

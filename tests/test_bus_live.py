@@ -2,6 +2,7 @@ import io
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.parse
 import urllib.request
@@ -13,6 +14,7 @@ from unittest.mock import patch
 
 from server import bus_live_proxy as bus
 from server.routes import bus as bus_routes
+from server.services import bus as bus_service
 from server.services.runtime import Services
 from server.sources import seoul_bus
 
@@ -607,6 +609,110 @@ class ArrivalTest(unittest.TestCase):
         self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["22532"]})[1], 200)
         stops_file.write_text("{")   # 반쯤 쓴 파일: 읽던 목록을 그대로 쓴다
         self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["07103"]})[1], 200)
+
+    def journey_proxy(self, fetch=None, **kwargs):
+        config = bus.ArrivalConfig(key="test-secret", quota_file=self.path, **kwargs)
+        stops = {f"0710{i}": {"id": f"10600000{i}", "arsId": f"0710{i}", "name": "정류장"} for i in range(1, 8)}
+        return bus_service.BusArrivalService(config, stops=stops, fetch=fetch or self.fetch, clock=lambda: self.now)
+
+    def test_running_times_trust_only_buses_on_the_road(self):
+        def row(rid, *pairs):
+            return {"routeId": rid, "buses": [{"message": message, "seconds": seconds} for message, seconds in pairs]}
+        times = bus_service.running_times(1000, [
+            row("a", ("곧 도착", 154), ("10분후[2번째 전]", 652)), row("b", ("출발대기", 0), ("운행종료", 0)),
+            row("c", ("[차고지출발]", 5), ("회차대기", 14)), row("d", ("곧 도착", 0), ("3분후[1번째 전]", None)),
+            row("e", ("회차대기", 14), ("8분후[3번째 전]", 480))])
+        self.assertEqual(times, {"a": [1154, 1652], "e": [1480]})
+
+    def test_journey_asks_stops_together_and_shares_the_popup_cache(self):
+        gate = threading.Barrier(2, timeout=2)   # 차례로 부르면 여기서 깨진다
+        def fetch(stop, config):
+            self.calls.append(stop)
+            gate.wait()
+            return [ARRIVAL]
+        proxy = self.journey_proxy(fetch)
+        due = {"100100025": [self.now + 40, self.now + 480]}
+        self.assertEqual(proxy.coming(["07101", "07102", "07101", "99999"], wait=2), {"07101": due, "07102": due})
+        self.assertEqual(sorted(self.calls), ["07101", "07102"], "겹친 정류장 · 모르는 정류장은 부르지 않는다")
+        self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["07101"]})[0]["status"], "cached")
+        self.now += 10
+        self.assertEqual(proxy.coming(["07101"])["07101"], due, "받아 둔 것도 닿는 때는 그대로")
+        self.assertEqual(len(self.calls), 2)
+
+    def test_journey_calls_do_not_pace_the_popup(self):
+        proxy = self.journey_proxy()
+        proxy.coming(["07101"])
+        self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["07102"]})[0]["status"], "fresh")
+
+    def test_journey_stop_cap(self):
+        proxy = self.journey_proxy()
+        self.assertEqual(list(proxy.coming([f"0710{i}" for i in range(1, 8)])), ["07101", "07102", "07103", "07104"])
+        self.assertEqual(len(self.calls), bus_service.JOURNEY_STOPS)
+
+    def test_a_slow_api_costs_one_wait_then_journeys_rest(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        def fetch(stop, config):
+            self.calls.append(stop)
+            release.wait(5)
+            return [ARRIVAL]
+        proxy = self.journey_proxy(fetch)
+        started = time.monotonic()
+        self.assertEqual(proxy.coming(["07101", "07102"], wait=0.1), {})
+        self.assertLess(time.monotonic() - started, 0.6, "정류장이 여럿이어도 모두 합쳐 한 번만 기다린다")
+        started = time.monotonic()
+        self.assertEqual(proxy.coming(["07101", "07103"], wait=2), {})
+        self.assertLess(time.monotonic() - started, 0.6, "쉬는 동안은 기다리지도 부르지도 않는다")
+        self.assertEqual(sorted(self.calls), ["07101", "07102"])
+        pending = list(proxy.pending.values())
+        release.set()
+        for event in pending:
+            self.assertTrue(event.wait(2))
+        self.assertIn("07101", proxy.coming(["07101"]), "늦게 온 답은 다음 검색이 쓴다")
+        self.now += bus_service.JOURNEY_REST
+        self.assertIn("07103", proxy.coming(["07103"], wait=2), "쉬고 나면 다시 묻는다")
+
+    def test_one_late_stop_does_not_drop_the_others(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        def fetch(stop, config):
+            if stop == "07102":
+                release.wait(5)
+            return [ARRIVAL]
+        proxy = self.journey_proxy(fetch)
+        self.assertEqual(list(proxy.coming(["07101", "07102"], wait=0.3)), ["07101"])
+        self.assertEqual(proxy.journey_rest, 0)
+
+    def test_journey_failures_and_old_answers_mean_timetable(self):
+        proxy = self.journey_proxy()
+        proxy.coming(["07101"])
+        self.now += 30
+        self.result = bus.BusError("upstream_error")
+        self.assertEqual(proxy.coming(["07101"]), {}, "못 받으면 지난 답을 쓰지 않는다")
+        self.assertEqual(proxy.coming(["07101"]), {})
+        self.assertEqual(len(self.calls), 2, "실패한 정류장은 30초 동안 다시 안 부른다")
+        self.result = RuntimeError("http://x?serviceKey=test-secret")
+        self.assertEqual(proxy.coming(["07102"]), {})
+        self.assertEqual(self.journey_proxy(mode="disabled").coming(["07101"]), {})
+
+    def test_a_mixed_in_401_is_retried_within_the_journey_wait(self):
+        results = [bus.BusError("upstream_auth"), [ARRIVAL]]
+        def fetch(stop, config):
+            result = results.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+        proxy = self.journey_proxy(fetch)
+        self.assertIn("07101", proxy.coming(["07101"], wait=2))
+        self.assertEqual(proxy.ledger.view(self.now)["used"], 2)
+
+    def test_journeys_leave_the_last_calls_of_the_day_to_the_popup(self):
+        proxy = self.journey_proxy(daily_limit=5)   # 1번(20%)은 남긴다
+        self.assertEqual(len(proxy.coming(["07101", "07102", "07103", "07104"])), 4)
+        self.assertEqual(proxy.coming(["07105"]), {})
+        self.assertEqual(bus_routes.arrivals(proxy, {"stop": ["07105"]})[0]["status"], "fresh")
+        self.path.write_text("{")   # 장부를 못 읽어도 길찾기는 그대로
+        self.assertEqual(proxy.coming(["07106"]), {})
 
     def test_module_snapshot_routes_stop_queries_to_arrivals(self):
         body, status = bus_routes.snapshot(Services(arrivals=self.proxy()), {"stop": ["07103"]})

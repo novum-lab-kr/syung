@@ -94,7 +94,7 @@ class Services:
         """길찾기(탐색 자료는 warm() 이나 첫 길찾기 때 읽는다)."""
         with self._lock:
             if self._journey is None:
-                self._journey = JourneyPlanner(live=self.live)
+                self._journey = JourneyPlanner(live=self.live, arrivals=self.arrivals)
             return self._journey
 
     @property
