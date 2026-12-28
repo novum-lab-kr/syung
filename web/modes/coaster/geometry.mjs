@@ -196,6 +196,7 @@ function bumpAt(height, x, grade, bend) {
 	const drop = (far) => far <= grade / bend ? bend * far * far / 2 : grade * far - grade * grade / (2 * bend);
 	return x <= run / 2 ? height - drop(x) : drop(run - x);
 }
+var highestIn = (room, grade, bend) => room >= 2 * grade / bend ? grade * room - grade * grade / bend : bend * room * room / 4;
 function fillValleys(row, st, bend) {
 	const last = row.length - 1, span = Math.ceil(Math.sqrt(2 * Math.max(...row) / bend) / st), lift = (cells) => bend * (cells * st) ** 2 / 2, high = new Float32Array(last + 1);
 	for (let at = 0; at <= last; at++) for (let near = Math.max(0, at - span); near <= Math.min(last, at + span); near++) high[at] = Math.max(high[at], row[near] - lift(near - at));
@@ -208,12 +209,20 @@ function fillValleys(row, st, bend) {
 function raiseOver(ex, wants, deckBefore, deckAfter, st, grade) {
 	const last = ex.length - 1, top = new Float32Array(last + 1);
 	let raised = 0;
-	for (const { from, to, height } of wants) {
-		const first = Math.max(0, Math.floor((from - 8) / st)), end = Math.min(last, Math.ceil((to + 8) / st));
+	for (const { from, to, height: full, least } of wants) {
+		let height = full, first = Math.max(0, Math.floor((from - 8) / st)), end = Math.min(last, Math.ceil((to + 8) / st));
 		if (!(height > 0) || first > end) continue;
+		let room = Math.min(deckBefore[first], deckAfter[end]), bend = OVER_BENDS.find((value) => bumpRun(height, grade, value) <= room);
+		if (!bend && least !== void 0) {
+			first = Math.max(0, Math.floor(from / st));
+			end = Math.min(last, Math.ceil(to / st));
+			room = Math.min(deckBefore[first], deckAfter[end]);
+			const steep = OVER_BENDS.at(-1);
+			height = Math.min(full, highestIn(room, grade, steep));
+			if (height >= least) bend = steep;
+		}
 		let free = true;
 		for (let at = first; at <= end; at++) if (!deckBefore[at] || !deckAfter[at]) free = false;
-		const room = Math.min(deckBefore[first], deckAfter[end]), bend = OVER_BENDS.find((value) => bumpRun(height, grade, value) <= room);
 		if (!free || !bend) continue;
 		raised++;
 		const reach = Math.ceil(bumpRun(height, grade, bend) / st);
@@ -608,9 +617,10 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		});
 	}
 	const OVER_LENGTH = 20;
-	function deckGaps(line, lo, hi, n, st) {
+	const OVER_LOW = /* @__PURE__ */ new Set(["4호선:5:13"]), OVER_DECK = 2;
+	function deckGaps(line, lo, hi, n, st, crossed = true) {
 		const flat = new Uint8Array(n + 1), deckBefore = new Float32Array(n + 1), deckAfter = new Float32Array(n + 1);
-		for (const m of crossings().get(`${line}:${lo}:${hi}`) || []) flat.fill(1, Math.max(0, Math.floor((m - CROSS_NEAR) / st)), Math.min(n, Math.ceil((m + CROSS_NEAR) / st)) + 1);
+		if (crossed) for (const m of crossings().get(`${line}:${lo}:${hi}`) || []) flat.fill(1, Math.max(0, Math.floor((m - CROSS_NEAR) / st)), Math.min(n, Math.ceil((m + CROSS_NEAR) / st)) + 1);
 		let gap = Infinity;
 		for (let i = 0; i <= n; i++) {
 			gap = flat[i] ? 0 : gap + st;
@@ -766,14 +776,15 @@ function createCoasterGeometry({ maplibregl, paths, byId, cityViaduct, edgeGeom,
 		const O = coasterOver.get(`${line}:${lo}:${hi}`);
 		let bumps = 0;
 		if (O && Math.abs(O.length - L) < OVER_LENGTH && !g.spiral) {
-			const { deckBefore, deckAfter } = deckGaps(line, lo, hi, n, st);
+			const low = OVER_LOW.has(`${line}:${lo}:${hi}`), { deckBefore, deckAfter } = deckGaps(line, lo, hi, n, st, !low);
 			bumps = raiseOver(ex, O.spots.map(({ from, to, top }) => {
-				let low = Infinity;
-				for (let i = Math.max(0, Math.floor(from / st)); i <= Math.min(n, Math.ceil(to / st)); i++) low = Math.min(low, base[i]);
+				let deck = Infinity;
+				for (let i = Math.max(0, Math.floor(from / st)); i <= Math.min(n, Math.ceil(to / st)); i++) deck = Math.min(deck, base[i]);
 				return {
 					from,
 					to,
-					height: top + COASTER_CLEAR - low
+					height: top + COASTER_CLEAR - deck,
+					...low && { least: top + OVER_DECK - deck }
 				};
 			}), deckBefore, deckAfter, st, COASTER_GRADE);
 		}
