@@ -8,12 +8,16 @@ import { BusRoadNetwork, busLinePointAt, busMetresPerPixel } from "./roads.mjs";
 import { BUS_REGIONS, BusRegionFeed, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates } from "./regions.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "../lib/journey_map_style.mjs";
 // web/bus/layer.mts
+var UNIT_LOOK = {
+	widthK: 1.12,
+	halfWidth: .56,
+	growFrom: 18,
+	sizeK: 1.6
+};
 var BUS_LOOKS = {
 	bus: {
-		widthK: 1.12,
-		halfWidth: .56,
-		growFrom: 18,
-		sizeK: 1.6
+		...UNIT_LOOK,
+		screenK: .8
 	},
 	palanquin: {
 		widthK: 1.3,
@@ -38,7 +42,7 @@ function busRoadScale(zoom, lat, laneWidth, look, size = "screen") {
 		return near(from, fit / grow) * grow * (look.sizeK || 1) * GROUND_K * Math.max(1, CITY_CAR_MIN_PX * mpp / CITY_CAR_M);
 	}
 	const grow = 2 ** (zoom - (look.growFrom ?? 17));
-	return (look.growFrom && zoom > look.growFrom ? near(look.growFrom, fit / grow) * grow : near(zoom, fit)) * (look.sizeK || 1);
+	return (look.growFrom && zoom > look.growFrom ? near(look.growFrom, fit / grow) * grow : near(zoom, fit)) * (look.sizeK || 1) * (look.screenK || 1);
 }
 var BUS_ZOOM = {
 	routes: 0,
@@ -1932,23 +1936,27 @@ var BusLayer = class {
 			if (overview) pose = busPointAt(bus.path, distance);
 			else pose = regional ? this.regionPose(bus, distance) : busLinePointAt(this.snappedLine(bus.route, bus.path), distance);
 			if (!pose || !contains(view, pose.coordinate)) continue;
-			const L = BUS_LOOKS[this.look] || BUS_LOOKS.bus;
+			const L = BUS_LOOKS[this.look] || UNIT_LOOK;
 			const routeView = overview && this.selectedRoute === bus.route.id;
 			const scale = L.dotPx ? L.dotPx * 2 ** ((zoom - 13) / 8) / 1.2 * (routeView ? 1.3 : 1) : routeView ? busModelScale(zoom) * 1.5 : overview ? busModelScale(zoom) : busRoadScale(zoom, pose.coordinate[1], pose.laneWidth, L, this.size);
 			const world = busMercator(pose.coordinate), yaw = (pose.heading - 90) * Math.PI / 180;
-			const c = Math.cos(yaw), s = Math.sin(yaw), corners = [];
-			for (const x of [-1.55, 1.55]) for (const y of [-L.halfWidth, L.halfWidth]) for (const z of [0, 1.35]) {
-				const q = project([world[0] + (c * x - s * y) * scale * unit, world[1] + (s * x + c * y) * scale * unit], z * scale * unit);
-				if (q) corners.push(q);
-			}
-			if (corners.length !== 8) continue;
-			const rectangle = bounds(corners);
-			if (!intersects(rectangle, [
+			const c = Math.cos(yaw), s = Math.sin(yaw);
+			const boxAt = (size) => {
+				const corners = [];
+				for (const x of [-1.55, 1.55]) for (const y of [-L.halfWidth, L.halfWidth]) for (const z of [0, 1.35]) {
+					const q = project([world[0] + (c * x - s * y) * size * unit, world[1] + (s * x + c * y) * size * unit], z * size * unit);
+					if (q) corners.push(q);
+				}
+				return corners.length === 8 ? bounds(corners) : null;
+			};
+			const rectangle = boxAt(scale);
+			if (!rectangle || !intersects(rectangle, [
 				0,
 				0,
 				width,
 				height
 			])) continue;
+			const shrink = !overview && this.size !== "ground" ? L.screenK || 1 : 1, touch = shrink === 1 ? rectangle : boxAt(scale / shrink) || rectangle;
 			const p = project(world, .7 * scale * unit), selected = this.selection?.kind === "bus" && this.selection.id === bus.row.id || this.stopFollow === bus.row.id;
 			const run = !this.reduced.matches && !bus.stale && now < bus.motion.startedAt + bus.motion.duration;
 			const moves = run && busMotionDistance(bus.motion, now + 250) - busMotionDistance(bus.motion, now) > .01;
@@ -1967,7 +1975,7 @@ var BusLayer = class {
 			this.hits.push({
 				x: p.x,
 				y: p.y,
-				bounds: hitBox(rectangle, this.phone ? 44 : 24),
+				bounds: hitBox(touch, this.phone ? 44 : 24),
 				bus,
 				coordinate: pose.coordinate,
 				heading: pose.heading,
@@ -2718,4 +2726,4 @@ var BusLayer = class {
 		this.fleet.clear();
 	}
 };
-export { BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRoadScale, busRouteRefreshMs, busRoutesNearStops, busRowByName, busStopClearM, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, regionBusRoute, shownWhen, stopType, visibleBusRoutes };
+export { BUS_LOOKS, BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRoadScale, busRouteRefreshMs, busRoutesNearStops, busRowByName, busStopClearM, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, regionBusRoute, shownWhen, stopType, visibleBusRoutes };
