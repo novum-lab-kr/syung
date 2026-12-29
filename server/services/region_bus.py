@@ -22,7 +22,7 @@ from server.store.bus_catalog import read_region_route
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
 
-    from server.services.bus import Row
+    from server.services.bus import Caller, Row
     from server.store.bus_quota import Lane
 
 MOCK_GAP, MOCK_SECONDS = 12, 30   # 예시 버스: 정류소 12개마다 한 대, 30초마다 한 정류소씩
@@ -87,8 +87,8 @@ class GyeonggiLiveService(BusLiveService):
         asking.start()
         asking.join(ANSWER_WAIT)
 
-    def snapshot(self, ids: list[str], focus: str, now: float, follow: str = "") -> Row:
-        body = super().snapshot(ids, focus, now, follow)
+    def snapshot(self, ids: list[str], focus: str, now: float, follow: str = "", caller: Caller = "person") -> Row:
+        body = super().snapshot(ids, focus, now, follow, caller)
         for rid, status in body["routes"].items():
             if self.unmatched.get(rid):
                 status["unmatchedCount"] = self.unmatched[rid]

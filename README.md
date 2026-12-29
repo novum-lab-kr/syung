@@ -71,6 +71,12 @@ node --test tests/*.test.mjs
 `sources/`(바깥 API: 서울 지하철 · 버스 · 카카오 · OSRM) · `store/`(호출 한도 · 기록 파일). 배경 작업은 `jobs/`, 환경 변수는
 `server/config.py`만 읽습니다(따로 도는 `healthcheck.py`는 예외). `subway_live_proxy.py` · `bus_live_proxy.py` · `owner_auth.py`는 옛 실행 경로를 잇는 얇은 진입점입니다.
 
+버스를 재거나 점검할 때: 화면 · 성능 측정은 저장해 둔 응답이나 `BUS_LIVE_MODE=mock` 으로 한다. 운영 `/api/bus/live` 는 측정 · 점검 프로그램
+(User-Agent `syung-measure` · `syung-check` · `node` · `curl` · `python` · `HeadlessChrome` — `server/routes/bus.py` `PROGRAMS`)에는 받아 둔 자료만 준다.
+새로 만드는 측정 프로그램도 User-Agent 를 `syung-measure/…` 로 밝힌다(브라우저 이름을 쓰면 지도 보는 사람의 하루 호출을 쓴다).
+배포 뒤 새 자료가 꼭 필요할 때만 주소에 `check=1` 을 붙인다 — 서울 위치 · 경기 위치 · 서울 정류장 도착마다 하루 48번까지:
+`curl -s 'https://map.syung.novum-lab.com/api/bus/live?routes=100100118&focus=100100118&check=1'`
+
 ```bash
 cp server/subway-live.env.example /etc/subway-live.env   # 키 입력
 cp server/subway-live.service /etc/systemd/system/ && systemctl enable --now subway-live

@@ -36,7 +36,10 @@ WATCH = Lane("watch", share=1, keep=0.8, gap=2.5, burst=8)
 # 정류장 도착(팝업 · 길찾기)은 모두 묻는 즉시 부른다: 6,650번. 한 시간에 약 480번까지 바로(가장 많던 한 시간이 길찾기 40건 = 160번,
 # 2026-12-27), 쉬지 않고 써도 몫이 약 23시간 간다. 나머지 30%는 팝업만 평소 간격(약 30초)으로 쓴다
 ARRIVAL = Lane("ask", share=0.7, keep=0.3, gap=13, burst=200)
-LANES = (FOLLOW, COLD, WATCH, ARRIVAL)
+# check = 배포 뒤 확인처럼 새 자료가 꼭 필요하다고 밝힌 요청(check=1 — routes/bus.py): 장부마다 하루 48번. 배포가 하루 6~31번이고
+# (main 커밋, 2026-12-20~29) 확인 한 번이 호출 1~2번(섞여 온 401 이면 한 번 더)이라 그만큼만 둔다. 누가 흉내 내도 한도의 0.5%에서 멈춘다
+CHECK = Lane("check", share=0.005, keep=0.5, gap=60, burst=8)
+LANES = (FOLLOW, COLD, WATCH, ARRIVAL, CHECK)
 
 
 def day_weight(now: float, midnight: float) -> float:

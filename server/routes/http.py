@@ -328,7 +328,7 @@ def make_handler(services: Services, response_seconds: float) -> type[BaseHTTPRe
             if path in ("/bus/live", "/api/bus/live"):
                 if len(self.path) > 2048:
                     return self._send(400, b'{"ok":false,"error":"invalid_request"}')
-                body, status = bus_routes.snapshot(services, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+                body, status = bus_routes.snapshot(services, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query), self.headers.get("User-Agent") or "")
                 return self._send(status, json.dumps(body, ensure_ascii=False, allow_nan=False).encode())
             if path.startswith(building_routes.PREFIX):
                 return self._write(building_routes.tile(services, path, self.headers.get("Accept-Encoding") or ""))
