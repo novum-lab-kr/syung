@@ -19,7 +19,10 @@ export interface RideJudgeExtra { note?:string | null; always?:boolean }
 export interface RideLogEvent extends Record<string, unknown> { kind:string; mode:RideLogMode; ride:string; t:number }
 export interface RideLog {
   // 「이 길로 출발」 누름 안에서 부른다(아이폰은 누르는 순간에만 센서 권한을 물을 수 있다 — 개발자 회원만 센서를 켠다)
-  begin(info:RideLogInfo, ends?:RideLogEnds):void;
+  //  startedMs: 출발한 때 — 탑승 번호(map-<ms>)가 된다. 이어 가기가 같은 값을 넘겨 한 탑승으로 묶인다
+  begin(info:RideLogInfo, ends?:RideLogEnds, startedMs?:number):void;
+  // 타는 중인데 기록이 없을 때(새로고침 · 앱 웹뷰 다시 뜸 — 기록기가 타고 가기보다 늦게 생긴다) 같은 탑승 번호로 이어 적는다: 첫 줄은 start 대신 mark 「이어 가기」
+  resume(info:RideLogInfo, ends:RideLogEnds, startedMs:number):void;
   setDeveloper(on:boolean):void;   // 개발자 회원인가(user/account.mts 가 /api/me 를 받을 때마다) — 켜면 쌓인 것을 보내고, 끄면 타는 중 기록을 끝내고 기기에 쌓인 것을 지운다
   readonly developer:boolean;
   gps(coords:{ latitude:number; longitude:number; accuracy:number; speed?:number | null; heading?:number | null }):void;
@@ -178,18 +181,20 @@ export function createRideLog(deps:RideLogDeps):RideLog {
     ride = null; stopped = true;
   }
 
+  function open(kind:'start' | 'mark', info:RideLogInfo, ends:RideLogEnds, startedMs:number, extra:Record<string, unknown> = {}) {
+    if (stopped || !developer) return;   // 개발자 회원이 아니면 기록하지 않는다
+    if (ride) log.end('다시 출발', infoNow);
+    ride = `map-${startedMs}`; lastState = ''; lastVehicle = ''; answered = null; gpsAt = 0; infoNow = info;
+    startMotion();   // 맨 먼저(누름 안에서 권한 묻기)
+    const names:Record<string, string> = {};
+    for (const key of ['origin', 'dest'] as const) { const name = ends[key]?.trim(); if (name) names[key] = name; }
+    push(kind, info, {...names, ...extra});
+    flushing();
+  }
 
   const log:RideLog = {
-    begin(info, ends = {}) {
-      if (stopped || !developer) return;   // 개발자 회원이 아니면 기록하지 않는다
-      if (ride) log.end('다시 출발', infoNow);
-      ride = `map-${deps.now()}`; lastState = ''; lastVehicle = ''; answered = null; gpsAt = 0; infoNow = info;
-      startMotion();   // 맨 먼저(누름 안에서 권한 묻기)
-      const names:Record<string, string> = {};
-      for (const key of ['origin', 'dest'] as const) { const name = ends[key]?.trim(); if (name) names[key] = name; }
-      push('start', info, names);
-      flushing();
-    },
+    begin(info, ends = {}, startedMs = deps.now()) { open('start', info, ends, startedMs); },
+    resume(info, ends, startedMs) { open('mark', info, ends, startedMs, {note: '이어 가기'}); },
     gps(coords) {
       if (!ride) return;
       const t = deps.now();
@@ -288,6 +293,10 @@ export function browserRideLog(forbidden?:() => void, send:RideLogDeps['send'] =
     fakeGps,
   });
   addEventListener('online', () => { void log.flush(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void log.flush(); });
+  // 화면을 숨길 때 바로 보내되, 새로고침 · 떠나기(pagehide 가 먼저 온다)면 보내지 않는다 — 답을 못 받고 페이지가 사라져 다시 뜬 뒤 같은 묶음을 또 보낸다(서버는 겹침을 거르지 않는다). 기기에 남은 것은 다음에 뜰 때 보낸다
+  let leaving = false;
+  addEventListener('pagehide', () => { leaving = true; });
+  addEventListener('pageshow', () => { leaving = false; });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !leaving) void log.flush(); });
   return log;
 }

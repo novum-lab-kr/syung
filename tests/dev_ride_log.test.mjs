@@ -419,3 +419,22 @@ test('기록기를 아직 · 더는 쓰지 않을 때도 기기에 쌓인 글의
   }
   rideLog.forgetRideLogHere?.(null);
 });
+
+test('브라우저: 화면을 숨기면 바로 보내고, 새로고침(pagehide 다음 hidden)이면 보내지 않고 기기에 둔다 — 답을 못 받아 다시 뜬 뒤 두 번 가지 않게', async context => {
+  const page = new Map(), store = new Map(), sent = [], names = ['addEventListener', 'document', 'localStorage'];
+  const before = names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  const put = (name, value) => Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
+  context.after(() => { for (const [name, old] of before) { if (old) Object.defineProperty(globalThis, name, old); else delete globalThis[name]; } });
+  put('addEventListener', (type, run) => page.set(type, run));
+  put('document', {visibilityState: 'visible', addEventListener: (type, run) => page.set(type, run)});
+  put('localStorage', {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key)});
+  const log = rideLog.browserRideLog(undefined, async (_url, init) => { sent.push(JSON.parse(init.body).events.length); return {status: 200}; });
+  context.after(() => log.close());
+  log.setDeveloper(true); log.begin(SUBWAY);
+  document.visibilityState = 'hidden';
+  page.get('pagehide')(); page.get('visibilitychange')();
+  assert.deepEqual(sent, []);
+  assert.equal(JSON.parse(store.get(RIDE_LOG_KEY)).length, 1, '기기에 남아 다시 뜬 뒤 간다');
+  page.get('pageshow')(); page.get('visibilitychange')();   // 뒤로 가기로 되살아난 페이지는 다시 보낸다
+  assert.deepEqual(sent, [1]);
+});

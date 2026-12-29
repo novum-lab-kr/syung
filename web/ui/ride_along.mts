@@ -370,7 +370,7 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     const spot = freshFix();
     if (following && spot && now.kind !== 'ride' && now.kind !== 'done') map.easeTo({center: [...spot], zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), padding: pad(), duration: 600});
     if (now.kind === 'done') {
-      { const log = devLog(); log?.judge('done', logInfo()); log?.end('도착', logInfo()); }   // 개발자 기록: 도착 판정 → 끝
+      logArrived();
       stopTimers(); unlocate();
       // 화면이 숨겨진 동안 도착이면 연기 · 닫힘 시간을 다시 보일 때로 미룬다(아래 visibilitychange — 30초 뒤 돌아오면 이미 닫혀 연기를 못 보던 것 · 2026-12-03 사용자 「돌아오면 다시 틀기」)
       if (document.hidden) arrivalHeld = true;
@@ -868,6 +868,22 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     const current = step(), note = current?.kind === 'wait' && waitNoteNow?.leg === current.leg ? waitNoteNow.text : null;
     log.judge(judgeState(), logInfo(), {note, always});
   }
+  // 도착 판정 → 끝(한 탑승에 한 번). 기록기가 아직 없으면 생긴 뒤 logReady 가 남긴다
+  let logOver = false, logFrom:string | null = null;   // logOver: 이 탑승의 끝을 남겼다 · logFrom: 출발 이름(이어 가기는 모른다 — 첫 start 에 이미 실렸다)
+  function logArrived() {
+    const log = devLog();
+    if (!log?.recording) return;
+    log.judge('done', logInfo()); log.end('도착', logInfo());
+    logOver = true;
+  }
+  // 기록기가 생겼거나 개발자 회원으로 알려졌다(본체가 부른다): 타는 중인데 기록이 없으면 같은 탑승으로 이어 적는다.
+  //  새로고침 · 앱 웹뷰 다시 뜸은 타고 가기(resume)가 먼저고 기록기는 지도가 다 뜬 뒤라, resume 안에서는 이을 수 없다(2026-12-29)
+  function logReady() {
+    const log = ride && !logOver ? devLog() : null;
+    if (!ride || !log?.developer || log.recording) return;
+    log.resume(logInfo(), {origin: logFrom, dest: ride.toName}, ride.startedMs);
+    if (step()?.kind === 'done') logArrived(); else draw();   // draw 가 지금 판정을 남기고 [탔음] [안 탔음] 을 보인다
+  }
   // 판정 이름: 단계(walk · wait · ride · done) + 기다리기의 속사정(missed 놓침 · back 탄 줄 알았다 되돌아옴) + @구간 번호
   function judgeState():string {
     const current = step();
@@ -1008,7 +1024,8 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     bus.routeOnly?.(true);
     const legs = ride.legs;
     following = true; cam = null;
-    devLog()?.begin(logInfo(), {origin: fromName, dest: toName});   // 누름 안에서(아이폰 센서 권한) — 첫 판정은 아래 draw 가 남긴다
+    logOver = false; logFrom = fromName;
+    devLog()?.begin(logInfo(), {origin: fromName, dest: toName}, ride.startedMs);   // 누름 안에서(아이폰 센서 권한) — 첫 판정은 아래 draw 가 남긴다
     markLocationPress();   // 「이 길로 출발」(웹 누름 · 앱 다리 rideBegin 모두 손으로 누름) — 이어 가기(resume)는 부르지 않는다
     locate();
     draw();
@@ -1033,6 +1050,7 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
     const legs = saved.plan.legs as RideLeg[];
     ride = {...freshRide(saved.plan, saved.toName, saved.startedMs), legs, steps: rideSteps(legs), at: saved.at, train: saved.train, boardedMs: saved.boardedMs, missed: new Set(saved.missed), waitFrom: {...saved.waitFrom}};
     noteGoal(ride);
+    logOver = false; logFrom = null;   // 기록은 기록기가 준비되면 logReady 가 잇는다
     const now = step()!;
     if (now.kind === 'done') { ride = null; keep(); return; }
     if (now.leg > 0) walked(now.leg - 1, null);   // 지나온 걷기는 흐리게(지금 걷기는 위치가 오면 tick 이 나눈다)
@@ -1120,5 +1138,5 @@ export function createRideAlong({trainRenamed = () => null, feedFreshAt = () => 
   };
   // 개발 도구(가짜 GPS · web/dev/fake_gps)가 경로를 따라 재생할 거리: 구간 · 지금 단계 · 붙든(없으면 짐작 · 탄) 열차 · 붙들었나(열차가 들어와 탈 수 있다)
   const devPlay = () => { const current = step(); return ride && current ? {legs: ride.legs, step: current, train: ride.train} : null; };
-  return {start, startChecked, resume, stop, arrive, repad, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get riding() { return step()?.kind === 'ride'; }, get stationIds() { return stationIds(); }};
+  return {start, startChecked, resume, stop, arrive, repad, logReady, tapTrain, rideTrain, devPlay, get active() { return !!ride; }, get followingTrain() { return followingTrain(); }, get infoScreen() { return infoOn; }, get riding() { return step()?.kind === 'ride'; }, get stationIds() { return stationIds(); }};
 }

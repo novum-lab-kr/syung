@@ -706,9 +706,11 @@ test('다리 위치 동의 철회: forgetHere 는 칸이 없다 · 일을 안 �
 test('본체: 앱 지도 모드의 타고 가기 기록기 — 앱이 개발자라고 알리면 만들고 보내기는 다리로(가짜 GPS 페이지도 만들고 패널이 켜진 동안만 fakeGps 표시)', () => {
   assert.match(runtimeSource, /rideLogDeveloper:\(on\s*\)=>appRideLogDeveloper\(on\)/);
   assert.match(runtimeSource, /rideLogSent:\(id\s*,status\s*\)=>\{appRideLogAnswered\?\.\(id,status\)\}/);
-  assert.match(runtimeSource, /function appRideLogDeveloper\(on\s*\)\{rideDeveloper=on;rideDeveloperKnown=true;devRideLog\?\.setDeveloper\(on\);const bridge=appBridge;if\(!on\|\|appRideLogAsked\|\|!bridge\)return;/);
+  assert.match(runtimeSource, /function appRideLogDeveloper\(on\s*\)\{rideDeveloper=on;rideDeveloperKnown=true;devRideLog\?\.setDeveloper\(on\);rideAlong\.logReady\(\);const bridge=appBridge;if\(!on\|\|appRideLogAsked\|\|!bridge\)return;/);
   assert.match(runtimeSource, /m\.bridgeSender\(\(id,events\)=>bridge\.rideLogSend\(id,events\)\);const log=m\.browserRideLog\(.*?,sender\.send,fakeGpsSending\)/);
   assert.match(runtimeSource, /const startRideLog=\(\)=>\{if\(rideLogAsked\)return;.*?m\.browserRideLog\(.*?,undefined,fakeGpsSending\)/, '웹도 가짜 GPS 페이지에서 기록기를 만들고 표시를 넘긴다');
+  assert.equal(runtimeSource.match(/devRideLog=log;rideAlong\.logReady\(\)/g)?.length, 2, '기록기가 생기면(웹 · 앱) 타는 중이던 탑승을 이어 적는다');
+  assert.doesNotMatch(runtimeSource, /if\(!rideDeveloperKnown\)/, '개발자인지 모르면(서버에 못 닿음) 쌓인 기록을 지우지 않는다');
 });
 
 test('본체: 앱 지도 모드면 타고 가기 웹 카드를 그리지 않고 글 · 날씨를 앱에(도착 연기만 웹이 그림) · 출발은 보여 준 경로로', () => {

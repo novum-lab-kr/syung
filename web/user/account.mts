@@ -157,7 +157,11 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
   let answer:Reply<{ providers?:string[]; me?:Me | null }> | null = null;
   try { answer = await getJson<{ providers?:string[]; me?:Me | null }>('./api/auth/providers'); } catch { return; }
   const providers = answer.status === 200 ? answer.body?.providers || [] : [];
-  if (!providers.length) { if (answer.status === 200) memberKnown?.(null); return; }   // 설정 전: 메뉴 칸을 숨긴 채로
+  if (!providers.length) {   // 설정 전: 메뉴 칸을 숨긴 채로. 회원 기능이 꺼진 것을 확인한 답(200 빈 목록 · 404)일 때만 개발자 아님으로 알린다 — 5xx 는 모르는 것(쌓인 기록을 지우지 않게)
+    if (answer.status === 200) memberKnown?.(null);
+    if (answer.status === 200 || answer.status === 404) devRides?.(false);
+    return;
+  }
   ticketsView.set({colors});   // 경로 띠 색
 
   const say = (id:string, text:string) => { $(id).textContent = text || ''; };
