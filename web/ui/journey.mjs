@@ -2,6 +2,7 @@ import "../trains/live_feed.mjs";
 // web/ui/journey.mts
 var INSIDE_REACH_M = 350;
 var ROUTE_FADE = .35;
+var FIT_ROOM = 120;
 function insideWalk(track, platform, exit) {
 	const straight = [platform, exit];
 	if (track.length < 2) return straight;
@@ -42,7 +43,7 @@ function insideWalk(track, platform, exit) {
 	if (direct < 25 || to.distance >= direct * .8 || along > direct * 2 + 60) return straight;
 	return way.filter((point, i) => i === 0 || metres(way[i - 1], point) > .5);
 }
-function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, stationTrack, cityViaduct, sheetPad, journeyCasingPaint, journeyRidePaint, journeyStopPaint, live, unlockLocation }) {
+function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, stationTrack, cityViaduct, sheetPad, journeyCasingPaint, journeyRidePaint, journeyStopPaint, live, unlockLocation, rowEnd }) {
 	function rideCoords(line, ids) {
 		const out = [];
 		for (let i = 1; i < ids.length; i++) {
@@ -384,9 +385,10 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 		if (!routeBounds) return;
 		unlockLocation?.();
 		const p = map.getPadding?.() || {}, less = (v, k) => Math.max(0, v - (p[k] || 0));
+		const top = rowEnd ? Math.max(90, Math.min(rowEnd() + 32, map.getContainer().clientHeight - bottom - FIT_ROOM)) : 90;
 		map.fitBounds(routeBounds, {
 			padding: {
-				top: less(90, "top"),
+				top: less(top, "top"),
 				bottom: less(bottom, "bottom"),
 				left: less(40, "left"),
 				right: less(right, "right")

@@ -98,7 +98,7 @@ import "./map/shop_kinds.mjs";
 import "./map/tile_refilter.mjs";
 import { shopName } from "./map/shops.mjs";
 import "./map/sidewalks.mjs";
-import { addBasemap as addBasemap$1, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
+import { addBasemap as addBasemap$1, dropCreditLater, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers } from "./map/layers.mjs";
 import { capTileCache } from "./map/tile_cache.mjs";
 import { LABEL_GRAPHEMES_URL } from "./map/label_graphemes.mjs";
 import { ownGpsWatch } from "./map/gps_watch.mjs";
@@ -2223,6 +2223,7 @@ var journeyMap = createJourneyMap({
 		headingUp.set(false);
 		unlockLocation();
 	},
+	rowEnd: () => (map.getContainer().querySelector(".maplibregl-ctrl-top-right")?.offsetTop ?? 0) + 2,
 	live: {
 		get busLayer() {
 			return busLayer;
@@ -2271,6 +2272,7 @@ var journey = initJourney({
 	myLocation: () => myLocation,
 	locate: locateOnce,
 	button: document.getElementById("routeButton"),
+	findButton: document.getElementById("findButton"),
 	showRoute: (...a) => {
 		ticketRouteGone?.();
 		showRoute(...a);
@@ -2300,7 +2302,7 @@ var journey = initJourney({
 addEventListener("storage", (event) => {
 	if (event.key === null || event.key === "subway-place-history") journey.placesChanged();
 });
-document.getElementById("routeButton").addEventListener("click", () => ticketRouteGone?.());
+for (const id of ["findButton", "routeButton"]) document.getElementById(id).addEventListener("click", () => ticketRouteGone?.());
 var ticketRoute = {
 	show(plan, pad) {
 		journey.drop();
@@ -3233,7 +3235,8 @@ map.on("load", () => {
 	map.on("idle", () => {
 		if (kitReady) "requestIdleCallback" in window ? requestIdleCallback(prebuildCity, { timeout: 3e3 }) : setTimeout(prebuildCity, 500);
 	});
-	map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-left");
+	const credit = new maplibregl.AttributionControl({ compact: false });
+	map.addControl(credit, "bottom-left");
 	let sunTimer = 0;
 	const sunSoon = () => {
 		clearTimeout(sunTimer);
@@ -3406,6 +3409,11 @@ map.on("load", () => {
 		refreshLive(true);
 	}
 	const resumed = resumeRide();
+	dropCreditLater({
+		map,
+		credit,
+		cover: appBridge ? 800 : 0
+	});
 	appBridge?.ready({
 		showRoute: (plan, pad) => {
 			ticketRoute.show(plan, {

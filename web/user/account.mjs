@@ -927,10 +927,10 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		panel: routePanel,
 		steps: () => {
 			if (!narrow.matches) return null;
-			const mastBottom = Math.max(0, document.querySelector(".mast")?.getBoundingClientRect().bottom ?? 0);
+			const topEdge = document.querySelector(".top-fade")?.getBoundingClientRect().height ?? 0;
 			const list = routePanel.querySelector(".menu-body");
 			const overflow = list ? list.scrollHeight - list.clientHeight : 0;
-			return growSteps(innerHeight * ROUTE_LOW, Math.min(innerHeight * SHEET_HIGH, innerHeight - mastBottom), overflow);
+			return growSteps(innerHeight * ROUTE_LOW, Math.min(innerHeight * SHEET_HIGH, innerHeight - topEdge), overflow);
 		},
 		sizeTo: (px) => {
 			if (px == null && routePanel.classList.contains("tall")) return;

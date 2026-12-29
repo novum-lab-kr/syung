@@ -198,6 +198,21 @@ function registerTransitLayers({ map, shapesReady, buildLineFeatures, buildStati
 		paint: SIGN_PAINT
 	});
 }
+var CREDIT_MS = 5e3;
+function dropCreditLater({ map, credit, cover = 0 }) {
+	let covered = cover, left = CREDIT_MS, drawn = false;
+	const timer = setInterval(() => {
+		if (document.hidden) return;
+		if (covered > 0) {
+			covered -= 250;
+			return;
+		}
+		drawn ||= !!map.getContainer().querySelector(".maplibregl-ctrl-attrib a") && !!map.getSource("ofm") && map.isSourceLoaded("ofm");
+		if (!drawn || (left -= 250) > 0) return;
+		clearInterval(timer);
+		map.removeControl(credit);
+	}, 250);
+}
 function registerLocationLayers({ map, geolocate, live, dotMaxzoom = 24 }) {
 	map.addSource("me", {
 		type: "geojson",
@@ -1084,4 +1099,4 @@ function addBasemap({ map, maplibre, buildingKind, sunShadows, PHONE, CITY_STYLE
 	addCityLayers(map, { pack: CITY_STYLE });
 	applyTheme();
 }
-export { BASE_ROAD_LAYERS, addBasemap, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers };
+export { BASE_ROAD_LAYERS, CREDIT_MS, addBasemap, dropCreditLater, placeNameKeys, poiKind, registerExitLayers, registerLocationLayers, registerTransitLayers };

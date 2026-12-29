@@ -54,6 +54,7 @@ var HERE_FAIL = tr("내 위치를 받지 못했어요. 출발할 곳을 검색�
 var PICK_ZOOM = 16;
 var SEEK_LIMIT_MS = 1e4;
 var PICK_PAD = 200;
+var STATION_SHEET = .62;
 var esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({
 	"&": "&amp;",
 	"<": "&lt;",
@@ -222,7 +223,7 @@ function wheelDate(time, now = /* @__PURE__ */ new Date()) {
 }
 var TICKET_NO_START = tr("내 위치를 찾지 못했어요. 위에서 출발을 다시 골라 주세요.");
 var TICKET_NO_END = tr("내 위치를 찾지 못했어요. 위에서 도착을 다시 골라 주세요.");
-function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, shownPlan, events, crowd, history }) {
+function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locate, button, findButton, showRoute, clearRoute, drawJourney, clearJourney, stations, showStation, setPlaceMarker, pickOnMap, ticketDesk, rideStart, shownPlan, events, crowd, history }) {
 	const picked = {
 		from: null,
 		to: null
@@ -253,6 +254,10 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		fixed,
 		here: fixed?.which === "to" && (hereKnown() || !!locate)
 	});
+	const findSearch = () => ({
+		...emptySearch(),
+		find: true
+	});
 	const freshView = () => ({
 		stage: "search",
 		search: emptySearch(),
@@ -273,7 +278,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 	const paint = () => {
 		if (body) {
 			noteEnds();
-			if (!view.search.fixed) {
+			if (!view.search.fixed && !view.search.find) {
 				view.search.tickets = picks?.list ?? [];
 				view.search.history = history?.list() ?? [];
 			}
@@ -403,6 +408,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		lng: hit.lng,
 		...hit.kind ? { kind: hit.kind } : {}
 	});
+	const stationOf = (hit) => stations.find((one) => one.name === hit.name && one.lat === hit.lat);
 	function placePicked(hit) {
 		if (hit.event && events && !view.search.fixed) {
 			document.activeElement?.blur?.();
@@ -418,16 +424,25 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			return;
 		}
 		document.activeElement?.blur?.();
+		const station = view.search.find ? stationOf(hit) : void 0;
+		if (station) {
+			showStation(station);
+			flyToPick(hit, map.getContainer().clientHeight * STATION_SHEET);
+			return;
+		}
 		view.picked = hit;
 		view.stage = "picked";
 		paint();
 		setPlaceMarker([hit.lng, hit.lat]);
+		flyToPick(hit, PICK_PAD);
+	}
+	function flyToPick(hit, bottom) {
 		map.flyTo({
 			center: [hit.lng, hit.lat],
 			zoom: Math.max(map.getZoom(), PICK_ZOOM),
 			padding: {
 				top: 0,
-				bottom: PICK_PAD,
+				bottom,
 				left: 0,
 				right: 0
 			},
@@ -1105,7 +1120,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			if (hit && !pointEnd(which, hit)) chooseEnd(which, endOf(hit));
 		},
 		arrivals() {
-			const hit = view.picked, station = hit && stations.find((one) => one.name === hit.name && one.lat === hit.lat);
+			const hit = view.picked, station = hit && stationOf(hit);
 			if (station) showStation(station);
 		},
 		changeEnd,
@@ -1171,12 +1186,13 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			};
 		});
 	}
-	function open() {
+	function open(find = false) {
 		loadPlaceNames();
 		stopSeeking();
-		const kept = trail?.search ?? (view.search.fixed ? null : view.search), keep = !last && !!kept?.query.trim(), unfinished = keep && (kept.pending || !!kept.cut);
+		const kept = trail?.search ?? (view.search.fixed ? null : view.search), keep = !last && !!kept?.query.trim() && !!kept.find === find, unfinished = keep && (kept.pending || !!kept.cut);
 		view = freshView();
 		if (keep) view.search = kept;
+		else if (find) view.search = findSearch();
 		trail = routeBack = originStation = null;
 		chosenTicket = null;
 		picks = picks?.again() ?? null;
@@ -1201,6 +1217,14 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 			focusSearch();
 			prepareTicket();
 		}
+	}
+	function startFind() {
+		if (last) {
+			last = null;
+			clearRoute?.();
+		}
+		open(true);
+		focusSearch();
 	}
 	function openWith(end, place) {
 		last = null;
@@ -1312,6 +1336,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		if (!mounted) {
 			mountView();
 			if (view.picked) setPlaceMarker([view.picked.lng, view.picked.lat]);
+			else if (view.stage === "search") resumeSeek();
 			return true;
 		}
 		view.notice = "";
@@ -1532,6 +1557,7 @@ function initJourney({ openSheetView, closeSheet, map, colors, myLocation, locat
 		return plan;
 	}
 	button.addEventListener("click", start);
+	findButton?.addEventListener("click", startFind);
 	return {
 		open,
 		openWith,

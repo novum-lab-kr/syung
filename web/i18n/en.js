@@ -125,6 +125,7 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "내 위치": "My location",
   "{field} 찾기 결과": "{field} search results",
   "장소 검색": "Search places",
+  "길찾기": "Directions",
   "지우기": "Clear",
   "찾은 곳": "Results",
   "검색하지 못했어요": "Search failed",

@@ -1060,18 +1060,33 @@ var RideEndIcon = () => /* @__PURE__ */ a("svg", {
 	"stroke-linejoin": "round",
 	"aria-hidden": "true",
 	children: [
-		/* @__PURE__ */ a("path", { d: RIDE_END_ICON.route }),
-		RIDE_END_ICON.dots.map(([cx, cy]) => /* @__PURE__ */ a("circle", {
-			cx,
-			cy,
-			r: RIDE_END_ICON.dotR,
-			fill: "currentColor",
-			stroke: "none"
-		}, `${cx},${cy}`)),
-		/* @__PURE__ */ a("path", {
-			class: "rg-end-gap",
-			d: RIDE_END_ICON.slash,
-			"stroke-width": RIDE_END_ICON.gap
+		/* @__PURE__ */ a("mask", {
+			id: "rgEndGap",
+			maskUnits: "userSpaceOnUse",
+			x: "0",
+			y: "0",
+			width: "24",
+			height: "24",
+			children: [/* @__PURE__ */ a("rect", {
+				width: "24",
+				height: "24",
+				fill: "#fff",
+				stroke: "none"
+			}), /* @__PURE__ */ a("path", {
+				d: RIDE_END_ICON.slash,
+				stroke: "#000",
+				"stroke-width": RIDE_END_ICON.gap
+			})]
+		}),
+		/* @__PURE__ */ a("g", {
+			mask: "url(#rgEndGap)",
+			children: [/* @__PURE__ */ a("path", { d: RIDE_END_ICON.route }), RIDE_END_ICON.dots.map(([cx, cy]) => /* @__PURE__ */ a("circle", {
+				cx,
+				cy,
+				r: RIDE_END_ICON.dotR,
+				fill: "currentColor",
+				stroke: "none"
+			}, `${cx},${cy}`))]
 		}),
 		/* @__PURE__ */ a("path", { d: RIDE_END_ICON.slash })
 	]
@@ -1080,7 +1095,7 @@ var RIDE_END_SIZE = 44;
 var RideEnd = ({ ask, top }) => /* @__PURE__ */ a("button", {
 	type: "button",
 	class: top === void 0 ? "rg-end" : "rg-end rg-end-map",
-	style: top === void 0 ? void 0 : `top:${top}px`,
+	style: top === void 0 ? void 0 : `top:calc(${top}px + var(--safe-top))`,
 	title: RIDE_END_LABEL,
 	"aria-label": RIDE_END_LABEL,
 	onClick: ask,

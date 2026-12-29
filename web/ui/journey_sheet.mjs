@@ -1,7 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { Fragment as M, render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
-import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlaceMapRow, PlacePickedSheet, PlaceSearch } from "../components/place_search.mjs";
+import { JourneyStep, PlaceEndsCard, PlaceHereRow, PlaceMapRow, PlacePickedSheet, PlaceSearch, PlaceSearchField } from "../components/place_search.mjs";
 import { JourneySummary } from "../components/journey_summary.mjs";
 import { JourneyWhen } from "../components/journey_when.mjs";
 import { RouteCard, RouteFailed, RouteLoading, RouteNote } from "../components/route_card.mjs";
@@ -56,7 +56,7 @@ function Result({ result, near, actions }) {
 }
 var rows = (here, onMap, actions) => here || onMap ? /* @__PURE__ */ a(M, { children: [here && /* @__PURE__ */ a(PlaceHereRow, { onPick: actions.here }), onMap && /* @__PURE__ */ a(PlaceMapRow, { onPick: actions.mapPick })] }) : null;
 function Search({ view, actions }) {
-	const { title, query, hits, pending, failed, fixed, here, tickets = [], history = [] } = view.search;
+	const { title, query, hits, pending, failed, fixed, find = false, here, tickets = [], history = [] } = view.search;
 	return /* @__PURE__ */ a(PlaceSearch, {
 		title,
 		query,
@@ -70,6 +70,11 @@ function Search({ view, actions }) {
 		children: fixed ? /* @__PURE__ */ a(PlaceEndsCard, {
 			fixedName: fixed.name,
 			fixed: fixed.which,
+			value: query,
+			onInput: actions.typed,
+			onClear: actions.clear,
+			onEnter: actions.enter
+		}) : find ? /* @__PURE__ */ a(PlaceSearchField, {
 			value: query,
 			onInput: actions.typed,
 			onClear: actions.clear,

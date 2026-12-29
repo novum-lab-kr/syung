@@ -10,22 +10,29 @@
 ::selection{background:var(--syung);color:var(--syung-ink)}
 :focus-visible{outline:var(--focus-width) solid var(--focus);outline-offset:var(--focus-offset);border-radius:var(--radius-12)}
 
-/* ---- header: the yellow bar ---- */
-.mast{background:var(--syung);color:var(--syung-ink);border-bottom:0;box-shadow:0 2px 0 rgba(20,20,20,.12);position:relative;z-index:10}
-.brand-icon{width:42px;height:42px;border-radius:var(--radius-12);box-shadow:0 2px 0 rgba(20,20,20,.18);transition:transform var(--duration-250) cubic-bezier(.3,1.6,.5,1)}
-.identity:hover .brand-icon{transform:translateX(3px) rotate(-6deg)}
-.identity h1{font-family:var(--round);font-weight:var(--weight-regular);font-size:28px;letter-spacing:.02em;line-height:1}
-.identity p{color:#5b4c00;font-size:var(--text-12-5);font-weight:var(--weight-semibold);margin-top:var(--space-1)}
+/* ---- 지도 위에 바로 뜨는 것(2026-12-28 사용자: 노란 머리줄 없음 · 지도가 최대한 보이게 — 781px 부터는 머리줄이 있다: 아래 「넓은 화면 머리줄」) ----
+   카테고리 줄 · 메뉴 · 내 위치 · 방향 단추는 같은 종이색 반투명 판이고, 노랑은 아래 검색 막대에만 쓴다(막대는 불투명 · 색과 폭은 --bar-* 값 — 2026-12-28 사용자 시안 G1): 판 색 60% · 가는 테두리 · 그림자와 흐림(backdrop) 없음. 판 위 글자 · 그림은 지도 이름표와 같은 색 테두리로 읽히게 한다.
+   테두리선은 안쪽 그림자라 누르는 자리(44px)를 줄이지 않는다. 글자 테두리는 text-shadow(글자 stroke 는 paint-order 를 모르는 브라우저에서 글자를 덮는다) */
+:root{--glass:color-mix(in srgb,var(--paper) 60%,transparent);--glass-edge:inset 0 0 0 1px color-mix(in srgb,var(--ink) 32%,transparent);--halo:rgba(255,255,255,.95);
+  --glass-on:color-mix(in srgb,var(--syung) 60%,transparent);--halo-on:color-mix(in srgb,var(--syung) 80%,transparent);
+  --halo-text-on:2.5px 0px 0 var(--halo-on),-2.5px 0px 0 var(--halo-on),0px 2.5px 0 var(--halo-on),0px -2.5px 0 var(--halo-on),1.8px 1.8px 0 var(--halo-on),-1.8px 1.8px 0 var(--halo-on),1.8px -1.8px 0 var(--halo-on),-1.8px -1.8px 0 var(--halo-on);
+  --bar-bg:var(--syung);--bar-ink:var(--syung-ink);--bar-w:min(360px,100% - 132px);
+  --halo-text:2.5px 0px 0 var(--halo),-2.5px 0px 0 var(--halo),0px 2.5px 0 var(--halo),0px -2.5px 0 var(--halo),1.8px 1.8px 0 var(--halo),-1.8px 1.8px 0 var(--halo),1.8px -1.8px 0 var(--halo),-1.8px -1.8px 0 var(--halo)}
+html[data-theme=dark]{--halo:rgba(12,19,23,.95)}
+/* 상태 줄(시계 · 배터리) 뒤 옅은 바탕 — 뒤 지도가 비쳐 보이게 맨 위 50% 에서 상태 줄 아래 끝 0% 로(2026-12-28 사용자 「지도가 보였으면」). 상태 줄이 없는 화면(PC · 브라우저 안)에서는 높이 0 */
+.top-fade{position:absolute;z-index:1;top:0;left:0;right:0;height:var(--safe-top);background:linear-gradient(color-mix(in srgb,var(--paper) 50%,transparent),transparent);pointer-events:none}
+.top-bar{position:absolute;z-index:8;top:calc(14px + var(--safe-top));right:10px}
+.brand-icon{display:none}   /* 로고는 넓은 화면 머리줄에만(아래 min-width:781px) */
 .source-state{background:rgba(255,255,255,.55);color:var(--syung-ink);font-weight:var(--weight-semibold);padding:6px var(--space-3) 6px 10px;border-radius:var(--radius-pill)}
 .source-state i{box-shadow:0 0 0 3px rgba(255,255,255,.7)}
 .source-state[data-state=ok] i{animation:syung-pulse 2s ease-in-out infinite}
 @keyframes syung-pulse{50%{transform:scale(1.35)}}
 /* settings (gear); the live status line stays in the DOM, hidden, for the runtime to write to */
 .source-state[hidden]{display:none!important}
-.settings-button{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:var(--radius-10);background:transparent;color:inherit;cursor:pointer}
-.settings-button svg{width:24px;height:24px;transition:transform .3s}
-.settings-button:hover{background:rgba(20,20,20,.08)}
-html[data-theme=dark] .settings-button:hover{background:rgba(227,197,79,.12)}
+.settings-button{width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:var(--radius-16);background:var(--glass);color:var(--ink);box-shadow:var(--glass-edge);cursor:pointer}
+.settings-button svg{width:24px;height:24px;overflow:visible}
+.settings-button .halo{stroke:var(--halo);stroke-width:6}
+@media(hover:hover){.settings-button:hover{background:color-mix(in srgb,var(--paper) 80%,transparent)}}
 /* 설정 서랍: 오른쪽에서 밀려 나온다. hidden 이면 닫힘(버스 층도 hidden 으로 닫는다), .open 이 붙으면 다 나온 자리.
    body 바로 아래라 지도 위 층(map-status 800 · error 1000)보다 위에 뜬다 */
 .settings-panel{position:fixed;z-index:1100;top:0;right:0;bottom:0;width:min(340px,86vw);display:flex;flex-direction:column;background:var(--paper);color:var(--ink);box-shadow:-6px 0 24px rgba(20,20,20,.18);border-radius:var(--radius-18) 0 0 var(--radius-18);transform:translateX(100%);transition:transform var(--duration-260) var(--ease-standard);padding-top:var(--safe-top);padding-right:var(--safe-right)}
@@ -127,6 +134,7 @@ html[data-theme=dark] .bus-follow.is-off .bus-follow-actions button:not([data-bu
 /* 버스 따라가기 · 따라가기 집중(2026-10-20 덕배가 고른 Codex 2차 시안 02, 노란 머리 띠는 그대로): 시트 · 검색창 · 지도 버튼을 내리고 아래 한 칸만 */
 .sheet.open.tucked{transform:translateY(calc(105% + var(--kb,0px)))!important;pointer-events:none}
 body.bus-following .route-cta,body.bus-following .maplibregl-ctrl-top-right{display:none}
+@media(max-width:780px){body.bus-following .top-bar,body.riding-along .top-bar{display:none}}   /* 넓은 화면의 머리줄은 남는다 */
 .bus-follow-ui{position:absolute;inset:0;z-index:7;pointer-events:none}
 .bfu-panel{position:absolute;left:max(12px,var(--safe-left));right:max(12px,var(--safe-right));bottom:calc(16px + var(--safe-bottom));max-width:480px;margin:0 auto;box-sizing:border-box;padding:11px var(--space-3) var(--space-3);border-radius:var(--radius-18);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);pointer-events:auto}
 .bfu-line{display:flex;align-items:center;gap:var(--space-2);min-width:0}
@@ -255,8 +263,6 @@ button.bus-row:focus-visible{outline:var(--focus-width-thin) solid var(--focus);
 @media(prefers-reduced-motion:reduce){.setting-modes .setting-switch:active{transform:none}}
 /* my location: bottom right */
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group{margin:0 10px 18px 0}
-html[data-theme=dark] .mast{background:#1b1c1f;color:var(--syung);box-shadow:0 2px 0 rgba(227,197,79,.35)}
-html[data-theme=dark] .identity p{color:#c9c2a0}
 html[data-theme=dark] .source-state{background:rgba(227,197,79,.1);color:#f1efe6}
 html[data-theme=dark] .source-state i{box-shadow:0 0 0 3px rgba(227,197,79,.15)}
 
@@ -297,13 +303,15 @@ html[data-theme=dark] .line-btn[aria-pressed=true] .count{background:rgba(0,0,0,
 .maplibregl-ctrl-group .map-toggle,.maplibregl-ctrl-group .train-toggle{width:34px!important;height:34px!important}
 .maplibregl-ctrl-group .map-toggle+.map-toggle,.maplibregl-ctrl-group .map-toggle+.train-toggle,.maplibregl-ctrl-group .train-toggle+.map-toggle{border-top:1px solid var(--rule)!important}
 .maplibregl-ctrl-group .map-toggle[aria-pressed=true],.maplibregl-ctrl-group .train-toggle[aria-pressed=true]{color:var(--syung-ink)!important}
+/* 메뉴 단추(위 14 · 높이 44) 바로 아래 8px 부터 — 첫 단추 위 끝이 상태 줄 아래 66px(앱 지도 모드도 같은 자리: 메뉴 단추는 앱이 그린다) */
+.maplibregl-ctrl-top-right{top:calc(56px + var(--safe-top))}
 .maplibregl-ctrl-top-right .maplibregl-ctrl{margin:10px 10px 0 0}
-html[data-theme=dark] .maplibregl-ctrl-group button:hover{background:rgba(227,197,79,.14)!important}
+html[data-theme=dark] .maplibregl-ctrl-group button:not([aria-pressed=true]):hover{background:rgba(227,197,79,.14)!important}   /* 켜진 단추(방향 단추의 노란 판 등)는 덮지 않는다 — 먹색 그림이 어두운 판에 묻힌다 */
 html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=true],html[data-theme=dark] .maplibregl-ctrl-group .train-toggle[aria-pressed=true]{color:var(--syung)!important}
 .webgl-zoom{border:0!important;border-radius:var(--radius-pill)!important;background:var(--paper)!important;color:var(--ink)!important;box-shadow:var(--shadow);padding:6px 11px!important;font-family:var(--round);font-weight:var(--weight-regular)!important;font-size:var(--text-13)!important}
 .live-notice{border-radius:var(--radius-pill)!important;border:0!important;background:var(--syung)!important;color:var(--syung-ink)!important;box-shadow:var(--shadow)!important;padding:var(--space-2) var(--space-4)!important}
 /* 모드 바꾸는 중 게이지: 먹색 알약 + 노랑 막대(흰 바탕 위 노랑 금지라 바탕을 먹색으로) */
-.mode-busy{position:fixed;z-index:30;left:50%;top:calc(70px + var(--safe-top));transform:translateX(-50%);display:grid;grid-template-columns:auto auto;align-items:baseline;gap:2px 10px;min-width:190px;padding:9px var(--space-4) 11px;border-radius:var(--radius-16);background:var(--syung-ink);color:#fff;box-shadow:var(--shadow);font-size:var(--text-12);pointer-events:none;animation:js-in var(--duration-180) ease-out}
+.mode-busy{position:fixed;z-index:30;left:50%;top:calc(66px + var(--safe-top));transform:translateX(-50%);display:grid;grid-template-columns:auto auto;align-items:baseline;gap:2px 10px;min-width:190px;padding:9px var(--space-4) 11px;border-radius:var(--radius-16);background:var(--syung-ink);color:#fff;box-shadow:var(--shadow);font-size:var(--text-12);pointer-events:none;animation:js-in var(--duration-180) ease-out}
 .mode-busy[hidden]{display:none}
 .mode-busy b{font:400 15px/1.2 var(--round)}
 .mode-busy span{color:rgba(255,255,255,.72);text-align:right;font-variant-numeric:tabular-nums}
@@ -312,7 +320,7 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=true],html
 .mode-busy--wait em{width:40px;animation:jsk-run var(--duration-1100) ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.mode-busy,.mode-busy--wait em{animation:none}.mode-busy--wait em{width:100%;opacity:.5}}
 html[data-theme=dark] .live-notice{background:#2a2612!important;color:var(--syung)!important}
-.live-notice{top:66px!important;max-width:calc(100% - 28px)!important;text-align:center}
+.live-notice{top:calc(66px + var(--safe-top))!important;max-width:calc(100% - 124px)!important;text-align:center}   /* 카테고리 줄 아래 · 오른쪽 내 위치 단추(10 + 44 + 8)를 피한다 */
 
 /* ---- popups (station, train) ---- */
 .maplibregl-popup-content{border-radius:var(--radius-18)!important;padding:14px var(--space-4) var(--space-3)!important;box-shadow:var(--shadow)!important;background:var(--paper);color:var(--ink)}
@@ -328,10 +336,8 @@ html[data-theme=dark] .live-notice{background:#2a2612!important;color:var(--syun
 /* ---- phone ---- */
 @media(max-width:720px){
   body{overflow:hidden!important}
-  .app{height:100%!important;grid-template-rows:62px minmax(0,1fr)!important}
+  .app{height:100%!important}
   .layout{grid-template-rows:minmax(0,1fr)!important}
-  .identity h1{font-size:var(--text-24)}
-  .brand-icon{width:36px;height:36px;border-radius:var(--radius-10)}
   .line-btn{grid-template-columns:16px auto auto;min-height:34px;border:2px solid var(--rule);border-radius:var(--radius-pill);padding:3px 11px 3px var(--space-2)}
   .line-btn[aria-pressed=true]{border-color:var(--syung-deep)}
 }
@@ -395,7 +401,7 @@ html[data-theme=dark] .train-inspect .sec{color:var(--ink);border-bottom-color:v
 .ride-bar{position:absolute;z-index:21;left:50%;top:calc(var(--safe-top) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);max-width:calc(100% - 24px);padding:5px 5px 5px var(--space-3);border-radius:var(--radius-pill);background:rgba(20,20,20,.86);color:#fff;font-size:var(--text-13);font-weight:var(--weight-semibold);box-shadow:var(--shadow)}
 .ride-bar[hidden]{display:none}
 body.riding .map{background-image:none!important;background-color:var(--ride-ground,#D3D6CC)!important} /* 타는 동안: 타일이 끝난 먼 땅에 바탕 격자 대신 땅빛 */
-body.riding .route-cta{display:none} /* 타는 동안: 화면은 앞 풍경, 위에는 탄 자리 띠만 */
+body.riding .route-cta,body.riding .top-bar{display:none} /* 타는 동안: 화면은 앞 풍경, 위에는 탄 자리 띠만 */
 body.riding .event-kind-float,body.riding .maplibregl-ctrl-top-right .maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate),body.riding .maplibregl-ctrl-top-right .heading-ctrl{display:none} /* 상단 줄(행사 · 가게 종류)과 내 위치 단추도(2026-12-25 사용자) — 내리면 돌아온다. 방향 단추도(2026-12-26): 지도 돌리기를 켠 채 타면 혼자 남았고, 누르면 탄 동안 북쪽으로 돌리려 했다 */
 .ride-bar .dot{flex:none;width:9px;height:9px;border-radius:var(--radius-circle);background:var(--c)}
 .ride-bar .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -457,24 +463,27 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 .sheet .station-sheet .course-where{margin:-8px 0 4px;text-align:center;color:var(--secondary);font-size:var(--text-12-5)}
 .sheet .station-sheet .course:has(.course-where):before{top:107px}   /* 이름판 아래 한 줄만큼 노선을 내린다(첫 동그라미부터) */
 /* 상단 한 줄(components/kind_bar.tsx — 「행사」 + 가게 종류): 지도 위쪽 · 내 위치 단추 왼쪽에 떠 있다 — 길찾기 경로 종류 탭(.jkinds)과 같은 부품
-   자리: 위는 오른쪽 위 단추와 같은 높이(index.html .maplibregl-ctrl-top-right top 4 + 단추 바깥 10) · 왼쪽은 단추 오른쪽 여백과 같은 10px · 오른쪽 단추와는 var(--space-2)
-   줄 높이는 단추 한 칸(34 · 손가락 44)과 같아 위아래 끝이 단추와 맞는다 */
-.event-kind-float{--event-ctrl:34px;position:absolute;z-index:3;top:14px;left:10px;right:calc(10px + var(--event-ctrl) + var(--space-2));display:flex;pointer-events:none}
-@media(pointer:coarse){.event-kind-float{--event-ctrl:44px}}
+   자리: 위는 메뉴 단추(.top-bar)와 같은 높이 · 왼쪽은 단추 오른쪽 여백과 같은 10px · 오른쪽 단추와는 var(--space-2)
+   줄 높이는 단추 한 칸(44)과 같아 위아래 끝이 단추와 맞는다 */
+.event-kind-float{--event-ctrl:44px;position:absolute;z-index:3;top:calc(14px + var(--safe-top));left:10px;right:calc(10px + var(--event-ctrl) + var(--space-2));display:flex;pointer-events:none}
 .event-kind-float[hidden]{display:none}
-.event-kind-poster{width:15px;height:15px}
+.event-kind-poster{width:15px;height:15px;overflow:visible;filter:drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 1px var(--halo))}
+button[aria-pressed=true]>.event-kind-poster{filter:none}
 .fun-near{position:absolute;top:calc(100% + var(--space-2));left:0;min-height:var(--event-ctrl);padding:0 var(--space-4);border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);box-shadow:var(--shadow);font:var(--weight-bold) var(--text-14) var(--round);pointer-events:auto;cursor:pointer}
 .fun-failed{max-width:100%;padding-block:var(--space-2);background:var(--paper);color:var(--ink);text-align:left}
-.event-kind-float .event-kinds{box-sizing:border-box;height:var(--event-ctrl);align-items:stretch;background:var(--paper);box-shadow:var(--shadow);pointer-events:auto}
+.event-kind-float .event-kinds{box-sizing:border-box;height:var(--event-ctrl);align-items:stretch;background:none;pointer-events:auto}
 /* 칸 하나: 표 · 이름 · 개수를 가운데 줄에 나란히(사이 var(--space-1)) · 칸 안 좌우 var(--space-2) — 칸 사이도 그 두 배로 고르다 */
 .jkinds.event-kinds button{flex:none;display:inline-flex;align-items:center;gap:var(--space-1);min-height:0;padding:0 var(--space-2);font-size:var(--text-12);line-height:1}
+.jkinds.event-kinds button:not([aria-pressed=true]){color:var(--ink);text-shadow:var(--halo-text)}
+.jkinds.event-kinds button[aria-pressed=true]{background:var(--glass-on);text-shadow:var(--halo-text-on)}   /* 고른 칸도 지도가 비친다(2026-12-28 사용자) — 먹색 글자 둘레는 노랑 후광 */
+.jkinds.event-kinds button svg{text-shadow:none}   /* 편의점 동그라미 속 「24」 글자까지 테두리에 묻히지 않게 */
 .jkinds.event-kinds button b{margin-left:0}
 .event-kind-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:16px;height:16px;border-radius:50%}   /* 분류 표: 핀 머리와 같은 색 동그라미 + 흰 그림(칸 줄 바탕은 종이색이라 핀의 흰 테두리는 뺀다 — 다크에서 튄다) */
 .event-kind-mark{color:#fff}
 .event-kind-mark svg{display:block;width:10px;height:10px}
 .shop-kind-mark svg{width:16px;height:16px}   /* 가게 그림은 지도 아이콘과 같은 16칸 */
 /* 칸 줄이 넘치면 가로로 민다: 칸은 줄지 않고 넘친 쪽 끝을 흐리게(밀 수 있다는 표시) */
-.event-kinds-wrap{display:flex;min-width:0;max-width:100%}
+.event-kinds-wrap{display:flex;min-width:0;max-width:100%;border-radius:var(--radius-pill);background:var(--glass);box-shadow:var(--glass-edge)}   /* 반투명 판은 바깥 틀에 — 줄에 두면 끝 흐림(mask)에 판과 테두리까지 사라진다 */
 .event-kinds-wrap .event-kinds{max-width:100%;overscroll-behavior-x:contain}
 .event-kinds-wrap[data-more=right] .event-kinds{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .event-kinds-wrap[data-more=left] .event-kinds{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
@@ -514,16 +523,21 @@ html[data-theme=dark] .sheet{box-shadow:0 -10px 30px rgba(0,0,0,.5)}
 
 
 /* ---- 길찾기 (lib/journey-ui.mjs) ---- */
-/* the one call to action: bottom middle of the map, just above the credits */
+/* 지도 아래 검색 막대(2026-12-28 — 옛 단추 자리 · 문구는 그대로 「어디로 갈까요?」): 막대 전체가 역 · 장소 검색이고 오른쪽 끝에 길찾기 그림을 띄운다. 판은 불투명 슝 노랑 · 폭은 옛 단추와 같다(--bar-*).
+   돋보기 + 글자는 막대 한가운데(::before · ::after 가 남는 폭을 똑같이 나눈다). 글이 길어 길찾기 자리(::after 의 최소 폭)에 닿는 말에서만 왼쪽으로 밀린다 */
 .route-cta{position:absolute;z-index:8;left:50%;bottom:calc(30px + var(--safe-bottom));transform:translateX(-50%);
-  display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);width:min(360px,calc(100% - 132px));height:52px;padding:0 var(--space-5);
-  border:0;border-radius:var(--radius-pill);background:var(--syung);color:var(--syung-ink);font-family:var(--round);font-size:var(--text-18);white-space:nowrap;
-  box-shadow:0 3px 0 rgba(20,20,20,.18),0 10px 24px rgba(60,50,0,.22);cursor:pointer;transition:transform var(--duration-150)}
-.route-cta svg{position:static!important;width:22px;height:22px;flex:none}
-.route-cta:active{transform:translateX(-50%) scale(.97)}
-.route-cta:hover{filter:brightness(.97)}
+  display:flex;width:var(--bar-w);height:52px;border-radius:var(--radius-pill);background:var(--bar-bg);color:var(--bar-ink);white-space:nowrap}
+.route-cta button{border:0;cursor:pointer}
+.route-cta svg{position:static!important;flex:none;overflow:visible}
+.find-open{display:flex;flex:1;align-items:center;min-width:0;height:100%;padding:0;border-radius:var(--radius-pill);background:none;color:inherit;font-family:var(--round);font-size:var(--text-16)}
+.find-open::before,.find-open::after{content:"";flex:1 1 0;min-width:12px}
+.find-open::after{min-width:56px}
+.find-open svg{width:20px;height:20px;margin-right:var(--space-2)}
+.route-open{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:var(--radius-circle);background:none;color:inherit;transition:transform var(--duration-150)}
+.route-open svg{width:22px;height:22px}
+.route-open:active{transform:scale(.95)}
+@media(hover:hover){.find-open:hover{background:color-mix(in srgb,var(--syung-ink) 4%,transparent)}.route-open:hover{background:color-mix(in srgb,var(--syung-ink) 8%,transparent)}}
 .map-area:has(.sheet.open) .route-cta,body:has(.jbar:not([hidden])) .route-cta{display:none}   /* 행사 시트도 같다 — 행사가 켜진 동안은 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */
-html[data-theme=dark] .route-cta{box-shadow:0 3px 0 rgba(0,0,0,.4),0 10px 24px rgba(0,0,0,.45)}
 /* station sheet: start or end a trip here */
 .st-journey{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);margin:14px 0 var(--space-1)}
 .st-journey button{height:46px;border:0;border-radius:var(--radius-pill);background:var(--control);color:var(--ink);font-family:var(--round);font-size:var(--text-16);cursor:pointer}
@@ -539,10 +553,10 @@ html[data-theme=dark] .jdot.from{box-shadow:0 0 0 2px #000}
 
 /* 길찾기 sheet: taller, so the routes have room under the form */
 .sheet:has(.journey){max-height:72%}
-.sheet:has(.ps){height:min(45dvh,calc(100% - var(--kb,0px) - 8px))}   /* 장소 검색은 글자와 상관없이 높이가 그대로: 화면의 45%, 키보드가 있으면 그 위 자리 안에서. 손잡이로 늘리면 내용 높이 · 최대 80%(아래 .tall) */
+.sheet:has(.ps){height:min(45dvh,calc(100% - var(--safe-top) - var(--kb,0px) - 8px))}   /* 장소 검색은 글자와 상관없이 높이가 그대로: 화면의 45%, 키보드가 있으면 그 위 자리 안에서. 손잡이로 늘리면 내용 높이 · 최대 80%(아래 .tall) */
 /* 휴대폰: 경로 결과 시트는 지도의 길이 보이게 처음 높이를 50%로 둔다. 카드를 펼치거나 시각을 골라도 커지지 않고 몸통(.sheet-body)이 스크롤한다. */
 @media(max-width:720px){.sheet:not(.kb):has(.journey.done){height:50%;max-height:50%}}
-/* 손잡이로 늘린 높이(.tall — ui/sheet_grab.mts 공용 규칙 · 웹 · 앱 같다): 내용 다 보이는 높이 · 최대 화면(머리줄 아래 지도 칸)의 80%(빈칸 없이) · 끌어 중간에 놓았으면 그 높이(.mid). 장소 검색은 ui/sheet.mts 가 늘린 높이를 --tall-h 로 남겨 글자와 상관없이 그대로(키보드가 뜨면 .kb 규칙).
+/* 손잡이로 늘린 높이(.tall — ui/sheet_grab.mts 공용 규칙 · 웹 · 앱 같다): 내용 다 보이는 높이 · 최대 화면의 80%(빈칸 없이) · 끌어 중간에 놓았으면 그 높이(.mid). 장소 검색은 ui/sheet.mts 가 늘린 높이를 --tall-h 로 남겨 글자와 상관없이 그대로(키보드가 뜨면 .kb 규칙).
    놓은 높이로 움직이는 동안만 높이 전환(.resizing — 그 밖에 내용이 바뀌어 높이가 달라질 때는 바로) */
 .sheet.tall:not(.kb),.sheet.tall:not(.kb):has(.journey.done){height:auto;max-height:80%}   /* (휴대폰 경로 결과 50% 규칙보다 세게) */
 .sheet.tall:not(.kb):has(.ps){height:var(--tall-h,80%)}
@@ -550,12 +564,7 @@ html[data-theme=dark] .jdot.from{box-shadow:0 0 0 2px #000}
 .sheet.resizing{transition:transform .32s var(--ease-sheet),height .26s var(--ease-sheet),max-height .26s var(--ease-sheet)}
 @media(prefers-reduced-motion:reduce){.sheet.resizing{transition:none}}
 /* no double-tap page zoom on the controls; the map keeps its own gestures */
-.mast,.route-cta,.sheet,.jbar,.settings-panel{touch-action:manipulation}
-@media(max-width:720px){
-  .app{grid-template-rows:52px minmax(0,1fr)!important}
-  .brand-icon{width:32px;height:32px}
-  .identity h1{font-size:var(--text-22)}
-}
+.top-bar,.route-cta,.sheet,.jbar,.settings-panel{touch-action:manipulation}
 /* phones: pinch to zoom; the +/− buttons only take room */
 
 /* ==== 길찾기 results (lib/journey-ui.mjs) ==== */
@@ -733,17 +742,15 @@ html[data-theme=dark] .rg-pen{background-position:0 100%;background-size:100% .6
 .rg-sprout{position:absolute;right:-6px;bottom:-110px;width:92px;height:92px;padding:0;border:0;background:center/contain no-repeat;pointer-events:none}
 /* 타는 중 새싹이는 누르는 단추(말풍선 접기 ↔ 펼치기 · 물음 닫기 — 2026-12-03 사용자 · 앱 RideCard 와 같다). 도착 뒤 새싹이(<i>)는 그대로 그림 */
 button.rg-sprout{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
-/* 타고 가기 끝내기(2026-12-03 사용자 — 오른쪽 위 구석 · 글자 없는 아이콘 단추 · 판은 지도 내 위치 단추와 같다: 44px · 둥글기 16 · 같은 그림자 · 아이콘 20px): 정보 화면 = 풍경 그림 바로 아래 역 목록 오른쪽 위 · 걷는 동안 = 지도 오른쪽 위(지도 단추 자리 — 그동안 지도 단추는 숨긴다, 아래).
+/* 타고 가기 끝내기(2026-12-03 사용자 — 오른쪽 위 구석 · 글자 없는 아이콘 단추 · 판은 지도 내 위치 단추와 같다: 44px · 둥글기 16 · 같은 테두리 · 아이콘 20px): 정보 화면 = 풍경 그림 바로 아래 역 목록 오른쪽 위 · 걷는 동안 = 지도 오른쪽 위(지도 단추 자리 — 그동안 지도 단추는 숨긴다, 아래).
    지도 단추 바깥 테두리와 맞춘다: 오른쪽 10px · 위 지도 칸 + 14px(index.html top 4 + 단추 바깥 10 — ride_card.tsx 가 지도 칸 위 끝을 재서 적는다) */
-.rg-end{position:absolute;z-index:2;top:calc(min(75vw,30vh) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.rg-end:hover{background:var(--syung-soft)}
-.rg-end .rg-end-gap{stroke:var(--paper)}   /* 빗금 틈 = 판 색(다크 · 올림 때도 판 색을 따라간다) */
-.rg-end:hover .rg-end-gap{stroke:var(--syung-soft)}
+.rg-end{position:absolute;z-index:2;top:calc(min(75vw,30vh) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--glass);color:var(--ink);box-shadow:var(--glass-edge);cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* 판과 테두리는 첫 화면 단추와 같다(--glass 반투명 · --glass-edge 가는 테두리 — 781px 부터는 불투명 판 + 그림자, 2026-12-29 사용자). 올림 색은 마우스에서만 — 휴대폰은 누른 뒤에도 남아 불투명해진다 */
+@media(hover:hover){.rg-end:hover,.rg-share:hover{background:var(--syung-soft)}}
 .rg-end-map{position:fixed;z-index:15;right:10px}
-/* 위치 공유 단추(components/ride_share — 2026-12-05 사용자 자리 확정): 끝내기 단추(.rg-end)와 같은 44 · 판 · 그림자 · 공유 중이어도 모양 그대로
+/* 위치 공유 단추(components/ride_share — 2026-12-05 사용자 자리 확정): 끝내기 단추(.rg-end)와 같은 44 · 판 · 테두리 · 공유 중이어도 모양 그대로
    탄 동안 = 풍경 그림 오른쪽 위 구석 · 걷는 동안(.rg-share-map) = 끝내기 단추 바로 아래(top 은 그리는 쪽이 잰다) */
-.rg-share{position:absolute;z-index:3;top:calc(var(--safe-top) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--paper);color:var(--ink);box-shadow:var(--shadow);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.rg-share:hover{background:var(--syung-soft)}
+.rg-share{position:absolute;z-index:3;top:calc(var(--safe-top) + 12px);right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-16);background:var(--glass);color:var(--ink);box-shadow:var(--glass-edge);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rg-share.rg-share-map{position:fixed;z-index:15;right:10px}
 .rg-share-points{margin:0 0 var(--space-1);padding-left:1.2em;font-size:var(--text-14);line-height:1.5;color:var(--secondary);text-align:left;word-break:keep-all}
 .rg-share-points li+li{margin-top:var(--space-1)}
@@ -825,7 +832,7 @@ html[data-theme=dark] .se-b-marker{opacity:.45}
 /* 타고 가기 중(카드가 있는 동안)엔 오른쪽 위 지도 단추(내 위치 · 문화행사)를 숨기고 그 자리에 끝내기만(2026-12-03 사용자 「지도에서는 위치켜지랑 행사정보 버튼 노출할필요읍짜네」) — 끝내면 다시 보인다.
    내 위치는 숨겨도 타고 가기가 trigger 로 켜고 끈다. 표시는 ui/ride_along 의 body.riding-along — 앱 지도 모드는 웹 카드(.rg-stack)를 안 그려도 붙는다(앱이 그 자리에 끝내기를 둔다) */
 body.riding-along .maplibregl-ctrl-top-right>:not(.heading-ctrl){display:none}
-body.riding-along .maplibregl-ctrl-top-right .heading-ctrl{margin-top:calc(10px + 2*(44px + var(--space-2)))}   /* 걷는 동안: 끝내기 · 위치 공유 단추 아래 */
+body.riding-along .maplibregl-ctrl-top-right .heading-ctrl{margin-top:calc(10px + 44px + var(--space-2))}   /* 걷는 동안: 끝내기 · 위치 공유 단추 아래 */
 /* 접힌 말풍선(「…」 — 새싹이 머리 위 가운데(새싹이 오른쪽 -6 · 폭 92 → 가운데가 오른쪽 40) · 누르면 펼침). 크기 · 자리 · 꼬리는 앱 RideCard 의 mini · miniTail 과 같다 */
 .rg-mini{position:relative;align-self:flex-end;margin-right:12px;width:56px;height:36px;padding:0;border:0;border-radius:18px;background:var(--paper);color:var(--ink);font:400 22px/1 var(--round);box-shadow:var(--shadow-edge),0 8px 20px rgba(0,0,0,.22);cursor:pointer}
 .rg-mini::after{content:"";position:absolute;left:22px;bottom:-5px;width:12px;height:12px;border-radius:0 0 3px 0;background:var(--paper);box-shadow:2px 2px 0 rgba(0,0,0,.1);transform:rotate(45deg)}
@@ -987,7 +994,7 @@ button.rg-train.stacked{padding:1px 0}   /* 한 줄에 여럿이 쌓이면 누�
 .jp-go .rg-go{flex-grow:1.6}
 /* 승차권은 펼친 카드 바탕(--control)과 같으면 글자만 떠 보여(2026-11-08 사용자) 글자색을 조금 섞은 연한 회색으로 채운다 — 다크도 같은 식 */
 .jp .rg-go+.jp-ticket{background:color-mix(in srgb,var(--ink) 9%,var(--control));color:var(--ink)}
-/* 타고 가기 중엔 「어디로 갈까요?」 막대를 숨긴다 — 말풍선을 접어(.rg-talk 없음) 「…」 만 남아도(2026-12-03 접기 추가) */
+/* 타고 가기 중엔 검색 막대를 숨긴다 — 말풍선을 접어(.rg-talk 없음) 「…」 만 남아도(2026-12-03 접기 추가) */
 body:has(.rg-talk,.rg-stack,.ra) .route-cta{display:none}
 /* 타고 가기 도착 표시(components/ride_arrival.tsx): 상자 없이 지도 속 도착 자리에 붙는다 — .ram · .rag 는 크기 0 인 닻(도착 자리 화면 좌표로 transform · useAnchor), 안의 것은 그 점 기준.
    누르기는 모두 지도로 지나간다(지도를 누르면 닫힌다 — ✕ 없음) */
@@ -1012,24 +1019,35 @@ html[data-theme=dark] .rac .lm-train-body path{fill:var(--syung)}html[data-theme
 /* my location: under +/−, in the 슝 palette (the control's own icon is a blue sprite) */
 .maplibregl-ctrl-top-right .maplibregl-ctrl-group+.maplibregl-ctrl-group{margin-top:var(--space-2)}
 .maplibregl-ctrl-geolocate,.heading-up{color:var(--ink)}
+html .maplibregl-ctrl-top-right .maplibregl-ctrl-group{background:var(--glass)!important;box-shadow:var(--glass-edge)!important}
+html .maplibregl-ctrl-top-right .maplibregl-ctrl-group button{position:relative;width:44px!important;height:44px!important}
+@media(hover:none){html[data-theme] .maplibregl-ctrl-top-right .maplibregl-ctrl-group button:hover{background:none!important}}   /* 손가락으로 누른 뒤 hover 가 남아 불투명해지지 않게 */
+.heading-up svg{filter:drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 1px var(--halo))}
+.heading-up .heading-point{text-shadow:var(--halo-text)}
 .heading-ctrl[hidden]{display:none}
 .maplibregl-ctrl-group button.heading-up{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .heading-up .heading-point{font-family:var(--round);font-size:10px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}   /* 폰이 향한 8방위(2026-12-18 5단계) */
 .heading-up .heading-point:empty{display:none}
 .heading-up:has(.heading-point:not(:empty)) svg{width:16px;height:16px}
-html .maplibregl-ctrl-group button.heading-up[aria-pressed=true]{background:var(--syung)!important;color:var(--syung-ink)}
-@media(pointer:coarse){.maplibregl-ctrl-group button.heading-up{width:44px!important;height:44px!important}}
+/* 켜짐(2026-12-28 사용자 「다른 단추들도 다 동일하게」): 아래 내 위치 단추의 따라가는 중과 같다 — 노란 반투명 판 하나 + 노란 후광 */
+html .maplibregl-ctrl-top-right .maplibregl-ctrl-group:has(.heading-up[aria-pressed=true]){background:var(--glass-on)!important}
+html .maplibregl-ctrl-top-right .maplibregl-ctrl-group button.heading-up[aria-pressed=true]{--halo:var(--halo-on);background:none!important;color:var(--syung-ink)}
+.heading-up[aria-pressed=true] .heading-point{text-shadow:var(--halo-text-on)}
 .maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{background-image:none!important;background-color:currentColor;
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/20px 20px no-repeat;
-  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/20px 20px no-repeat}
-.maplibregl-ctrl-group button.maplibregl-ctrl-geolocate-active{background:var(--syung)!important;color:var(--syung-ink)}
-.maplibregl-ctrl-group button.maplibregl-ctrl-geolocate-background{color:var(--syung-deep)}
-html[data-theme=dark] .maplibregl-ctrl-group button.maplibregl-ctrl-geolocate-background{color:var(--syung)}
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/24px 24px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='2.6' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E") center/24px 24px no-repeat}
+/* 내 위치 단추(2026-12-29 사용자 「그냥 까만색으로」): 그림은 꺼짐 · 따라가는 중 · 지도를 밀어 풀린 상태에서 모두 같은 먹색이고, 따라가는 중은 노란 반투명 판으로만 가른다. 빨간 그림 = 위치를 못 읽음.
+   그림 뒤에 후광(::before)을 깐다. 그림 칸(24)보다 넓게 번져 28 로 두고 viewBox 도 같이 넓힌다 */
+.maplibregl-ctrl-geolocate{--mark-halo:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -2 28 28' fill='none' stroke='black' stroke-width='6' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Ccircle cx='12' cy='12' r='4.4' fill='black' stroke='none'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3'/%3E%3C/svg%3E")}
+.maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{position:relative;z-index:1}
+.maplibregl-ctrl-geolocate::before{content:"";position:absolute;inset:0;background:var(--halo);-webkit-mask:var(--mark-halo) center/28px 28px no-repeat;mask:var(--mark-halo) center/28px 28px no-repeat}
+/* 따라가는 중(2026-12-28 사용자 「배경 투명한걸 노란색으로」): 종이색 대신 노란 반투명 판 하나만 깐다(단추에 깔면 종이색 판과 겹쳐 지도가 덜 비친다) · 테두리는 메뉴 단추와 같다 · 후광은 노랑 — 먹색 그림이 다크에서도 읽힌다 */
+html .maplibregl-ctrl-top-right .maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate-active){background:var(--glass-on)!important}
+html .maplibregl-ctrl-top-right .maplibregl-ctrl-group button.maplibregl-ctrl-geolocate-active{--halo:var(--halo-on);background:none!important;color:var(--syung-ink)}
 html[data-theme=dark] .maplibregl-ctrl-group button.maplibregl-ctrl-geolocate .maplibregl-ctrl-icon{filter:none}   /* the runtime inverts the sprite icons in dark */
 .maplibregl-ctrl-geolocate-waiting .maplibregl-ctrl-icon{animation:me-wait var(--duration-1100) ease-in-out infinite}
 @keyframes me-wait{50%{opacity:.35}}
 .maplibregl-ctrl-group button.maplibregl-ctrl-geolocate-active-error,.maplibregl-ctrl-group button.maplibregl-ctrl-geolocate-background-error{color:#d8452f}
-@media(pointer:coarse){.maplibregl-ctrl-group button.maplibregl-ctrl-geolocate{width:44px!important;height:44px!important}}   /* 누르는 곳 44px(2026-11-28 사용성 조사 #5 — 그룹 단추 34px 규칙이 더 구체적이라 42px 가 안 먹던 것) */
 @media(prefers-reduced-motion:reduce){.maplibregl-ctrl-geolocate-waiting .maplibregl-ctrl-icon{animation:none}}
 
 /* the preview's title box and legend, hidden here (the runtime hid them only once it had loaded,
@@ -1037,18 +1055,13 @@ html[data-theme=dark] .maplibregl-ctrl-group button.maplibregl-ctrl-geolocate .m
 .map-status,.legend{display:none!important}
 /* dark ground under the map from the first paint (the light preview grid showed until the map loaded) */
 html[data-theme=dark] .map{background-color:#10181c!important;background-image:none!important}
-/* the dark theme's logo from the first paint too (the runtime swaps the <img> src once loaded) */
-html[data-theme=dark] .brand-icon{content:url(./brand/syung-light.svg)}
 
 /* phone keyboard up: the sheet sits on it (--kb from the runtime), the header and map stay put */
 .sheet{bottom:var(--kb,0px)}   /* no transition on bottom: the keyboard itself is the motion */
-.sheet.kb{max-height:calc(100% - var(--kb,0px) - 8px);border-radius:var(--radius-22) var(--radius-22) 0 0;--sheet-end:10px}
+.sheet.kb{max-height:calc(100% - var(--safe-top) - var(--kb,0px) - 8px);border-radius:var(--radius-22) var(--radius-22) 0 0;--sheet-end:10px}
 @media(prefers-reduced-motion:reduce){.sheet{transition:none}}
 
-/* 머리줄은 로고만 — 이름 「ㅅ슈슝~」은 화면에서 뺐고(2026-12-09 사용자 요청 · 화면 읽기 프로그램만 읽는다), 「어디쯤이슝?」도 넓은 · 좁은 화면 모두 뺐다(2026-12-10 사용자 「아직도 남아있는데 왜 안지움」) */
-.identity .brand-line{display:flex;align-items:center;gap:10px;min-width:0}
-.identity .brand-line h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.identity .brand-line p{display:none}
+
 
 /* 출발 시각: 카드의 셋째 줄; tapped, it opens in place — the time wheels */
 .jwhen{display:block}
@@ -1443,15 +1456,41 @@ html[data-theme=dark] .acct-toast{color:var(--ink);box-shadow:0 10px 24px rgba(0
 .profile-body{padding-top:30px}
 @media(min-width:721px){.profile-sheet .login-card{width:min(400px,100%)}}
 
+/* ---- 넓은 화면(781px 부터) 머리줄 ---- (2026-12-28 사용자 「pc는 h4」): 노란 머리줄(로고 · 메뉴)을 두고 지도는 그 아래에서 시작한다. 검색 막대 · 카테고리 줄은 좁은 화면과 같다.
+   앱 지도 모드는 아이패드 폭이어도 앱이 첫 줄을 그리니 뺀다. 상태 줄 자리(--safe-top)는 머리줄이 차지하므로 지도 칸 안에서는 0 */
+@media(min-width:781px){
+  /* 넓은 화면은 불투명(2026-12-28 사용자 「pc는 그냥 투명도 주지말고」): 카테고리 줄 · 고른 칸 · 내 위치 · 방향 단추가 꽉 찬 판 + 그림자. 바탕이 고르니 글자 후광은 뺀다 */
+  html:not([data-app=map]){--glass:var(--paper);--glass-edge:var(--shadow);--glass-on:var(--syung);--halo:transparent;--halo-on:transparent}
+  html:not([data-app=map]) .app{grid-template-rows:calc(68px + var(--safe-top)) minmax(0,1fr)}
+  html:not([data-app=map]) .top-fade{display:none}
+  html:not([data-app=map]) .top-bar{position:relative;z-index:10;top:auto;right:auto;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:var(--safe-top) max(24px,var(--safe-right)) 0 max(24px,var(--safe-left));background:var(--syung);color:var(--syung-ink);box-shadow:0 2px 0 rgba(20,20,20,.12)}
+  html[data-theme=dark]:not([data-app=map]) .top-bar{background:#1b1c1f;color:var(--syung);box-shadow:0 2px 0 rgba(227,197,79,.35)}
+  .brand-icon{display:block;width:42px;height:42px;border-radius:var(--radius-12);box-shadow:0 2px 0 rgba(20,20,20,.18)}
+  .settings-button{width:40px;height:40px;border-radius:var(--radius-10);background:transparent;color:inherit;box-shadow:none}
+  .settings-button .halo{display:none}
+  .settings-button:hover{background:rgba(20,20,20,.08)}
+  html[data-theme=dark] .settings-button:hover{background:rgba(227,197,79,.12)}
+  html:not([data-app=map]) :is(.layout,.rg-end-map,.rg-share-map){--safe-top:0px}
+  html:not([data-app=map]) .maplibregl-ctrl-top-right{top:4px}   /* 메뉴가 머리줄에 있어 내 위치가 첫 자리(단추 바깥 10 을 더해 14) */
+  html:not([data-app=map]) .mode-busy{top:calc(82px + var(--safe-top))}
+  html:not([data-app=map]) body.riding-along .maplibregl-ctrl-top-right .heading-ctrl{margin-top:calc(10px + 44px + var(--space-2) + 44px + var(--space-2))}   /* 걷는 동안: 끝내기 · 위치 공유 단추 아래 */
+}
+@media(min-width:781px) and (max-height:650px){html:not([data-app=map]) .app{grid-template-rows:calc(56px + var(--safe-top)) minmax(0,1fr)}html:not([data-app=map]) .top-bar{padding:var(--safe-top) max(16px,var(--safe-right)) 0 max(16px,var(--safe-left))}html:not([data-app=map]) .mode-busy{top:calc(70px + var(--safe-top))}}
 /* 앱 지도 모드(주소 #app — 슝 앱의 웹뷰, index.html 첫 스크립트가 html[data-app=map]): 머리줄 · 검색 · 길찾기 · 메뉴 서랍 · 로그인 · 아래 시트(역 · 열차 · 버스 · 길찾기 정보창 — 건물 가게 목록 .shops 만 웹이 그린다) · 롤코 탑승 막대는
    앱이 제 화면으로 그린다 — 웹 쪽은 숨기고 지도(+ − · 내 위치 단추 · 지도 출처 · 실시간 알림 줄 · 모드 바꾸는 중 게이지)만. 일반 웹에는 이 표시가 없다 */
 html[data-app=map] .app{grid-template-rows:minmax(0,1fr)!important}
-html[data-app=map] :is(.mast,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet:not(.shops),.ride-bar,.jbar,.bus-follow-ui){display:none!important}
+html[data-app=map] :is(.top-bar,.top-fade,.route-cta,.map-status,.legend,.settings-panel,.menu-scrim,.login-sheet,.acct-live,.sheet:not(.shops),.ride-bar,.jbar,.bus-follow-ui){display:none!important}
 html[data-app=map] .event-kind-float{display:none}   /* 상단 줄(행사 · 가게 종류)은 앱 네이티브(setPref events · setShopKind) — 본체도 앱 지도 모드면 안 그린다 */
 html[data-app=map] .rg-host:empty{display:none}   /* 타고 가기 카드는 앱 네이티브(rideCard · rideAct) — 본체도 앱 지도 모드면 웹 카드를 그리지 않는다 · 카메라 · 위치는 웹 그대로. 도착 연기(MapArrival · 못 틀면 「슝 도착!」 말풍선)만 웹이 그린다(2026-12-01 ㉯) */
 html[data-app=map] .bus-notice{bottom:max(124px,var(--app-notice-lift,0px))}   /* 124 = 앱 길찾기 단추(아래 16 + 높이 52) + 안전 영역(가장 큰 48 — 웹뷰 env() 는 앱 값과 같다고 믿을 수 없다) + 8. 시트 · 경로 막대는 본체 liftAppNotice */
-/* 위쪽 자리는 웹과 같다(2026-11-30 앱 검색칸 뺌 — 옛 덮어쓰기 top 54 · 62 뺌): 오른쪽 위 단추 14(index.html top 4 + 바깥 10) · 실시간 안내 줄 66(앱 행사 칩 줄 top 14 + 높이 44(칩 36 + 안쪽 4×2) + 8 — 웹 칩 줄과 같은 자리) */
-html[data-app=map] .mode-busy{top:calc(12px + var(--safe-top))}
+/* 앱의 첫 줄(카테고리 · 메뉴)과 아래 검색 막대는 웹보다 가장자리에 붙는다(2026-12-28 사용자 — 위아래 빈 띠를 줄인다). 앱 app/src/components/edges.ts 의 topRowOf · searchBarBottomOf 와 같은 식이라 함께 고친다:
+   첫 줄 = iOS max(24, 안전 영역 - 3) · Android 안전 영역 + 12(2026-12-29 사용자 「너무 위랑 딱 붙어 있어」 · --app-inset-* 는 Android 앱만 보낸다). 내 위치 단추 · 안내 줄은 그 아래 52(높이 44 + 8 — 단추는 바깥 여백 10 이 있어 42) · 모드 준비 표시는 첫 줄보다 2 위
+   지도 출처(높이 13 — 넓은 태블릿도)는 막대(iOS max(22, 안전 영역) · Android 안전 영역 + 22) 아래에 들어간다. 접힌 행사 시트 위 자리(.event-sheet.open.folded)는 그 규칙이 이긴다 */
+html[data-app=map]{--app-row:max(24px,calc(var(--safe-top) - 3px),calc(var(--app-inset-top,0px) + 12px))}
+html[data-app=map] .maplibregl-ctrl-top-right{top:calc(var(--app-row) + 42px)}
+html[data-app=map] .live-notice{top:calc(var(--app-row) + 52px)!important}
+html[data-app=map] .mode-busy{top:calc(var(--app-row) - 2px)}
+html[data-app=map] .maplibregl-ctrl.maplibregl-ctrl-attrib{margin-bottom:max(3px,calc(var(--safe-bottom) - 18px),calc(var(--app-inset-bottom,0px) + 3px))!important;padding:0 6px;font-size:9px;line-height:13px}
 /* 위치 공유 받는 화면(share.html 전용 페이지 — html[data-share] · ui/ride_watch): 친구의 타고 가기를 보기 전용으로 — 타고 가기 정보 화면(역 목록)만 · 지도 없음(2026-12-04 사용자 · 지도 앱과 떼어 냄 2026-12-08) */
 /* 넓은 창(컴퓨터 웹)에서도 휴대폰 폭으로(2026-12-06 사용자 「웹에서 봤을때도 모바일 사이즈로」): 카드 자리(.rg-host)를 가운데 430px 칸으로 두고 양옆은 판 색으로 덮는다.
    transform 이 있어 안의 position:fixed(.rg-info · 끝난 화면 .se)가 이 칸에 맞춰진다. 풍경 · 로고의 vw 는 칸 폭(430px = 100 × 4.3px)으로 바꿔 적는다 · 휴대폰(480px 이하)은 그대로 */

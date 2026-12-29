@@ -32,7 +32,7 @@ function RideShare({ sender, top }) {
 	return /* @__PURE__ */ a("button", {
 		type: "button",
 		class: top === void 0 ? "rg-share" : "rg-share rg-share-map",
-		style: top === void 0 ? void 0 : `top:${top}px`,
+		style: top === void 0 ? void 0 : `top:calc(${top}px + var(--safe-top))`,
 		title: label,
 		"aria-label": label,
 		onClick: () => sender.press(),

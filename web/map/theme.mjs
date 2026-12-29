@@ -105,9 +105,7 @@ function createMapTheme({ map, $, menu, seoulSun, cityPalette, applyCityStyle, a
 		live.crowdLayer?.setTheme(t);
 		document.documentElement.dataset.theme = t;
 		for (const l of document.querySelectorAll("link[data-theme-icon]")) l.href = `./brand/favicon-${t}.svg`;
-		document.querySelector("meta[name=theme-color]")?.setAttribute("content", t === "dark" ? "#1b1c1f" : "#ffd400");
-		const bi = document.querySelector(".brand-icon");
-		if (bi) bi.src = `./brand/syung-${t === "dark" ? "light" : "dark"}.svg`;
+		for (const m of document.querySelectorAll("meta[name=theme-color]")) m.content = m.media ? t === "dark" ? "#1b1c1f" : "#ffd400" : t === "dark" ? "#1a1c1f" : "#fffdf6";
 		menu.theme(cur.themeChoice);
 		if (cur.themeChoice === "auto") {
 			const now = /* @__PURE__ */ new Date(), { rise, set } = seoulSun(now), nextRise = now >= set ? seoulSun(new Date(now.getTime() + 864e5)).rise : rise;
