@@ -6,7 +6,7 @@ import {buildBusPath, busPointAt, busPathSlice, busPathPasses, snapBusToPath, ne
   validCoordinate, intersects, contains} from './motion.mts';
 import {BusRenderer, busMercator, projectBusPoint, busModelScale, busPostScale, busStopGrowFrom} from './mesh.mts';
 import {BusRoadNetwork,busLinePointAt,busMetresPerPixel} from './roads.mts';
-import {BUS_REGIONS,BusRegionFeed,busRegionOf,pickRegionRoutes,readRegionIndex,readRegionRoute,regionCandidates} from './regions.mts';
+import {BUS_REGIONS,BusRegionFeed,busRegionOf,pickRegionRoutes,readRegionIndex,readRegionRoute,regionCandidates,regionLead,regionLimit} from './regions.mts';
 import {createChangedTiles} from '../map/tile_stamp.mts';
 import {journeyCasingPaint,journeyRidePaint,journeyStopPaint} from '../lib/journey_map_style.mts';
 import {afterTurn} from '../ui/heading_up.mts';
@@ -14,7 +14,7 @@ import type {ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as
 import type {FeatureCollection} from 'geojson';
 import type {Box, BusMotion, BusPath, BusPoint, LngLatPt} from './motion.mts';
 import type {BusItem} from './mesh.mts';
-import type {RegionRoute} from './regions.mts';
+import type {BusRegion,RegionRoute} from './regions.mts';
 import type {SnappedLine, LineSample, RoadFeature, RoadAreaFeature} from './roads.mts';
 
 // 버스 자료 v1(/data/bus/routes.json · stops.json · /api/bus/live) 가운데 이 파일이 읽는 칸
@@ -52,6 +52,7 @@ interface FleetBus {
   snapped:number; history:{ t:number; d:number }[]; mock:boolean; status?:string;
   spot?:{ distance:number; coordinate:LngLatPt };   // 원래 선 위 자리(regionSpot — 서 있는 동안 다시 쓴다)
   part?:{ from:number; to:number; line:SnappedLine };   // 버스 앞뒤만 도로에 맞춘 선(regionPose)
+  since?:number | null;   // 서울 밖: snapped 정류소를 지난 때(regionMotion)
   passed?:Passed | null;   // 도착 정보로 안 '이 정류장은 지났다'(passedBy). 그 뒤의 새 위치를 받으면 버린다
 }
 interface Passed { t:number; d:number }
@@ -545,7 +546,7 @@ class BusLayer {
     };
     this.motionChanged = () => {
       // 움직임 줄이기는 motion.to 에 그린다 — 따라가던 버스를 track 끝(최대 2분 앞)이 아니라 지금 자리에 세운다
-      if (this.reduced.matches) for (const bus of this.fleet.values()) if (bus.motion.track) this.stand(bus);
+      if (this.reduced.matches) for (const bus of this.fleet.values()) if (bus.motion.track || busRegionOf(bus.route.id)) this.stand(bus);
       this.stopAnimation(); this.draw();
     };
     this.zoom = () => {
@@ -965,15 +966,14 @@ class BusLayer {
       // 상태로 얼리면 1분짜리 자리도 회색으로 길 위에 세웠다(2026-10-11 143번 첫 응답, 24대 15초)
       // 서울 밖 지역은 갱신이 한두 번 빠지는 일이 잦아 상태가 아니라 나이로만 본다(BusRegion.staleMs)
       const stale = observed == null || (feed ? age > feed.region.staleMs : ['error', 'deferred', 'unavailable'].includes(state.status!) || age > STALE_MS);
-      // precision 'stop': 받은 자리는 버스가 마지막으로 지난 정류소다. 그 사이 어디인지는 모르니 앞지르지 않고, 새 정류소를 받으면 선을 따라 거기까지만 간다
-      if (row.precision === 'stop') {
+      // precision 'stop': 받은 자리는 버스가 마지막으로 지난 정류소다. 거기서 다음 정류소 앞까지 보통 걸리는 시간만큼 가 있는 것으로 그린다(regionMotion)
+      if (feed && row.precision === 'stop') {
         const mark = Number.isInteger(row.stopSequence) ? route.marks?.[row.stopSequence as number - 1] : undefined;
         if (mark == null) continue;   // 순번이 노선 파일과 안 맞으면 어디인지 모른다
         seen.add(row.id);
-        const interval = (busRouteRefreshMs(state) ?? pollMs) + rtt + MOTION_SLACK_MS, still = previous && !stale && Math.abs(previous.snapped - mark) < 1;
-        const motion = still ? previous.observed === observed ? retimeBusMotion(previous.motion, now, interval) : previous.motion
-          : nextBusMotion(previous?.motion, mark, now, {interval, reduced: this.reduced.matches, stale, along: !previous?.stale});
-        const bus:FleetBus = {row, route, path, motion: this.reduced.matches ? motion : withBusFade(motion, previous?.motion, now), observed, fetched, received, stale, receivedWall: wall, snapped: mark, history: [],
+        const interval = (busRouteRefreshMs(state) ?? pollMs) + rtt + MOTION_SLACK_MS;
+        const {motion, since} = this.regionMotion(feed.region, previous, mark, route.marks![row.stopSequence as number], observed, stale, now, wall, interval);
+        const bus:FleetBus = {row, route, path, motion: this.reduced.matches ? motion : withBusFade(motion, previous?.motion, now), observed, fetched, received, stale, receivedWall: wall, snapped: mark, since, history: [],
           mock: payload.mode === 'mock' || row.mock === true, status: state.status};
         if (stale) this.freeze(bus);
         this.fleet.set(row.id, bus);
@@ -1016,6 +1016,23 @@ class BusLayer {
       else if (wall - bus.receivedWall > EXPIRE_MS) this.fleet.delete(id);
     }
     this.updateStatus(); this.refreshDetail(); this.draw();
+  }
+
+  // 지난 정류소만 아는 버스의 움직임. 처음 본 버스도 받은 때부터 바로 간다(전에는 다음 정류소 소식이 올 때까지 30~40초 서 있었다).
+  // since: 그 정류소를 지난 때 — 처음 보면 받은 때(그 전인 것만 안다), 보던 중에 넘어갔으면 두 소식의 가운데
+  regionMotion(region:BusRegion, previous:FleetBus | undefined, mark:number, next:number | undefined, observed:number | null, stale:boolean, now:number, wall:number, interval:number):{ motion:BusMotion; since:number | null } {
+    const same = !!previous && Math.abs(previous.snapped - mark) < 1, limit = regionLimit(mark, next), stand = (at:number):BusMotion => ({from: at, to: at, startedAt: now, duration: 0});
+    const since = same ? previous.since ?? observed : previous?.observed != null && observed != null && previous.snapped < mark ? (previous.observed + observed) / 2 : observed;
+    const shown = previous ? busMotionDistance(previous.motion, now) : mark;
+    if (this.reduced.matches || since == null || observed == null) return {motion: stand(mark), since};
+    if (stale) return {motion: stand(same ? Math.max(mark, Math.min(shown, limit)) : mark), since};
+    const lead = (at:number) => regionLead(region, mark, next, since, at), start = lead(wall);
+    // 같은 정류소면 가던 때보다 일찍 닿게 당기지 않는다(다음 새 응답 때가 바뀌어도 갑자기 빨라지지 않게)
+    const end = Math.max(interval, same && !previous.stale ? previous.motion.startedAt + previous.motion.duration - now : 0);
+    const target = Math.max(lead(Math.min(wall + Math.min(end, 90000), observed + region.staleMs)), Math.min(shown, limit));
+    const jump = !previous || shown > limit + 30 || (previous.stale && Math.abs(start - shown) > 350);   // 새 운행(뒤로) · 오래 못 받은 뒤 멀리: 옮겨 놓는다
+    const from = jump ? start : shown;
+    return {motion: Math.abs(target - from) < 1 ? stand(from) : nextBusMotion(stand(from), target, now, {interval: end, along: true}), since};
   }
 
   // 밤마다 배운 노선 구간 빠르기(/data/bus/pace/<노선>.json · 배운 노선 목록 index.json, pipeline/bus_pace.mjs).
@@ -1081,7 +1098,7 @@ class BusLayer {
   staleMs(bus:FleetBus) { return busRegionOf(bus.route.id)?.staleMs ?? STALE_MS; }
   freeze(bus:FleetBus) { bus.stale = true; this.stand(bus); }
   stand(bus:FleetBus) {
-    const to = bus.motion.track ? busMotionDistance(bus.motion, performance.now()) : bus.motion.to;   // 따라가던 버스는 지금 자리에 선다(끝 자리로 건너뛰지 않게)
+    const to = bus.motion.track || busRegionOf(bus.route.id) ? busMotionDistance(bus.motion, performance.now()) : bus.motion.to;   // 따라가던 버스는 지금 자리에 선다(끝 자리로 건너뛰지 않게)
     bus.motion = {from: to, to, startedAt: bus.motion.startedAt, duration: 0, ...(bus.motion.leave == null ? {} : {leave: bus.motion.leave})};
   }
   checkFreshness() {

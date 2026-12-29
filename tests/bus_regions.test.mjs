@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {BUS_REGIONS, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates, regionRouteRank} from '../web/bus/regions.mts';
+import {BUS_REGIONS, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates, regionLead, regionRouteRank} from '../web/bus/regions.mts';
 import {createBusLayer, journeyBusRouteIds, prepareBusData, regionBusRoute} from '../web/bus/layer.mts';
 import {busMotionDistance, nextBusMotion} from '../web/bus/motion.mts';
 import {busMercator} from '../web/bus/mesh.mts';
@@ -186,14 +186,45 @@ test('두 번 빠진 만큼(219초) 오래된 자리는 그대로, 240초를 넘
   assert.equal(layer.fleet.get('g1-1').stale, true);
 }));
 
-test('경기 버스는 받은 정류소에 서 있고, 새 정류소를 받으면 선을 따라 가되 넘지 않는다', () => withRegion({}, async ({layer, feed}) => {
+test('처음 본 경기 버스도 바로 가고, 다음 정류소는 소식이 올 때까지 넘지 않는다', () => withRegion({}, async ({layer, feed}) => {
   const {marks} = layer.data.routeById.get('g1'), at = later => layer.shownDistance(layer.fleet.get('g1-1'), performance.now() + later);
   layer.setLiveData(reply('g1', [bus('g1', 2, {nextStopMeters: 880})]), ['g1'], feed);
-  assert.equal(at(0), marks[1]); assert.equal(at(600000), marks[1], '다음 소식 전에는 앞지르지 않는다');
+  assert.ok(Math.abs(at(0) - marks[1]) < 5, '받은 정류소에서 떠난다');
+  assert.ok(at(1000) > marks[1] + 3, '1초 뒤에는 움직였다');
+  assert.ok(at(600000) < marks[2], '다음 정류소(지나는 지점)를 넘지 않는다');
+  const shown = at(0);
   layer.setLiveData(reply('g1', [bus('g1', 4)]), ['g1'], feed);   // 두 정류소(약 1,760 m) 앞 · 지나는 지점의 순번
-  assert.ok(Math.abs(at(0) - marks[1]) < 5, '옮겨 놓지 않는다');
-  assert.ok(at(15000) > marks[1] && at(15000) < marks[3]);
-  assert.equal(at(600000), marks[3]);
+  assert.ok(Math.abs(at(0) - shown) < 5, '옮겨 놓지 않는다');
+  assert.ok(at(15000) > marks[1] && at(15000) < marks[3] + 200);
+  assert.ok(at(600000) >= marks[3]); assert.ok(at(600000) < (marks[4] ?? Infinity));
+}));
+
+test('경기 버스: 같은 정류소 소식이 또 와도 뒤로 가거나 처음부터 다시 가지 않고, 늦게 받은 자리는 흐른 만큼 가 있다', () => withRegion({}, async ({layer, feed}) => {
+  const {marks} = layer.data.routeById.get('g1'), region = feed.region, [mark, next] = [marks[1], marks[2]];
+  const shown = (motion, now) => busMotionDistance(motion, now), T = 1e12;
+  const first = layer.regionMotion(region, undefined, mark, next, T, false, 0, T, 30000), seen = {snapped: mark, observed: T, stale: false, ...first};
+  const again = layer.regionMotion(region, seen, mark, next, T + 20000, false, 20000, T + 20000, 30000);
+  assert.equal(again.since, T); assert.ok(Math.abs(shown(again.motion, 20000) - shown(first.motion, 20000)) < .01);
+  assert.ok(shown(again.motion, 50000) > shown(first.motion, 30000));
+  const sooner = layer.regionMotion(region, seen, mark, next, T, false, 5000, T + 5000, 1000);   // 다음 때가 당겨져도 빨라지지 않는다
+  assert.ok(Math.abs(shown(sooner.motion, 6000) - shown(first.motion, 6000)) < 1);
+  assert.equal(shown(layer.regionMotion(region, undefined, mark, next, T - 60000, false, 0, T, 30000).motion, 0), regionLead(region, mark, next, T - 60000, T));
+  const moved = layer.regionMotion(region, seen, next, marks[3], T + 60000, false, 60000, T + 60000, 30000);
+  assert.equal(moved.since, T + 30000, '보던 중에 넘어간 정류소는 두 소식의 가운데에 지난 것으로 본다');
+  const back = layer.regionMotion(region, {...seen, snapped: marks[3], motion: {from: marks[3], to: marks[3], startedAt: 0, duration: 0}}, mark, next, T, false, 0, T, 30000);
+  assert.ok(Math.abs(shown(back.motion, 0) - mark) < 1, '새 운행은 옮겨 놓는다');
+}));
+
+test('경기 버스: 자료 시각이 없거나 오래됐거나 움직임 줄이기면 가지 않는다. 흐려질 때는 그리던 자리에 선다', () => withRegion({}, async ({layer, feed}) => {
+  const {marks} = layer.data.routeById.get('g1'), [mark, next] = [marks[1], marks[2]], T = 1e12, still = ({motion}, at) => { assert.equal(motion.from, at); assert.equal(motion.to, at); };
+  still(layer.regionMotion(feed.region, undefined, mark, next, null, false, 0, T, 30000), mark);
+  still(layer.regionMotion(feed.region, undefined, mark, next, T - 300000, true, 0, T, 30000), mark);
+  still(layer.regionMotion(feed.region, undefined, marks.at(-1), undefined, T, false, 0, T, 30000), marks.at(-1));   // 종점
+  layer.setLiveData(reply('g1', [bus('g1', 2)]), ['g1'], feed);
+  const live = layer.fleet.get('g1-1'); live.motion = {...live.motion, startedAt: live.motion.startedAt - 10000};
+  const shown = layer.shownDistance(live, performance.now()); layer.freeze(live);
+  assert.ok(Math.abs(layer.shownDistance(live, performance.now()) - shown) < 2 && shown > mark, '갈 자리로 건너뛰지 않는다');
+  layer.reduced.matches = true; still(layer.regionMotion(feed.region, undefined, mark, next, T, false, 0, T, 30000), mark);
 }));
 
 test('순번이 노선 자료와 안 맞는 경기 버스는 짐작한 자리에 그리지 않는다', () => withRegion({}, async ({layer, feed}) => {

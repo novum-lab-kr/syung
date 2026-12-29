@@ -4,12 +4,23 @@
 import type { Box, LngLatPt } from './motion.mts';
 
 // staleMs: 자리가 이보다 오래되면 흐리게 세운다. 경기는 노선 8개를 도는 데 약 73초라, 갱신이 두 번 빠져도(약 219초) 그대로 두는 길이
-export interface BusRegion { id:string; prefix:string; base:string; staleMs:number }
+// stopMs · meterMs: 정류소 사이를 가는 시간 = stopMs(서고 떠나는 몫) + 거리(m) × meterMs. 경기는 2026-12-29 05~10시 운행 기록
+//   (/var/lib/subway-live/bus-gyeonggi · 버스 440대)에 맞춘 값이다 — 나머지 버스로 재면 그린 자리와의 차이 중앙 571 → 168 m
+export interface BusRegion { id:string; prefix:string; base:string; staleMs:number; stopMs:number; meterMs:number }
 // 지역을 더할 때는 여기에 한 줄(노선 id 앞글자 · 자료 폴더)
 export const BUS_REGIONS:readonly BusRegion[] = [
-  {id: 'gyeonggi', prefix: 'g', base: '/data/bus/gyeonggi', staleMs: 240000},
+  {id: 'gyeonggi', prefix: 'g', base: '/data/bus/gyeonggi', staleMs: 240000, stopMs: 51000, meterMs: 67},
 ];
 export const busRegionOf = (routeId:string):BusRegion | null => BUS_REGIONS.find(region => routeId.startsWith(region.prefix)) ?? null;
+
+// 정류소(mark)를 since(ms)에 지난 버스가 at(ms)에 있을 자리. 다음 정류소(next)를 지났는지는 소식이 와야 아니 그 앞에서 멈춘다
+// (바로 앞까지 붙이면 버스 시트가 그 정류소를 지난 것으로 적는다). next 가 없으면(종점) 그대로 선다
+const REGION_SHORT_M = 20;
+export const regionLimit = (mark:number, next:number | undefined) => Math.max(mark, (next ?? mark) - REGION_SHORT_M);
+export function regionLead({stopMs, meterMs}:Pick<BusRegion, 'stopMs' | 'meterMs'>, mark:number, next:number | undefined, since:number, at:number) {
+  const length = Math.max(0, (next ?? mark) - mark);
+  return Math.min(regionLimit(mark, next), mark + length * Math.max(0, at - since) / (stopMs + length * meterMs));
+}
 
 interface RegionRouteRow { id:string; name:string; type:string; region?:string; start?:string; end?:string }
 export interface RegionIndex { routes:RegionRouteRow[]; cell:readonly [number, number]; cells:Record<string, number[]> }
