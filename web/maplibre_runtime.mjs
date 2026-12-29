@@ -159,6 +159,7 @@ import { KindBar } from "./components/kind_bar.mjs";
 import { clearFunPlaceModal, drawFunPlaceModal } from "./components/fun_place_modal.mjs";
 import { createBuildingShops } from "./ui/building_shops.mjs";
 import { clearBuildingShops, drawBuildingShops } from "./ui/building_shops_sheet.mjs";
+import "./bus/regions.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "./lib/journey_map_style.mjs";
 import { busStopClearM, createBusLayer } from "./bus/layer.mjs";
 import { AvatarRenderer, avatarScale, createMyMotion, registerAvatar } from "./map/avatar.mjs";

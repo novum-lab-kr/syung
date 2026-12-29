@@ -5,6 +5,7 @@ import { createChangedTiles } from "../map/tile_stamp.mjs";
 import { BusRenderer, busMercator, busModelScale, busPostScale, busStopGrowFrom, projectBusPoint } from "./mesh.mjs";
 import { buildBusPath, busFade, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, followBusPace, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate, withBusFade } from "./motion.mjs";
 import { BusRoadNetwork, busLinePointAt, busMetresPerPixel } from "./roads.mjs";
+import { BUS_REGIONS, BusRegionFeed, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates } from "./regions.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "../lib/journey_map_style.mjs";
 // web/bus/layer.mts
 var BUS_LOOKS = {
@@ -117,12 +118,16 @@ var LAYERS = [
 ];
 var STALE_MS = 12e4;
 var EXPIRE_MS = 6e5;
+var REGION_NEAR_M = 80;
+var REGION_PART_M = 300;
+var REGION_EDGE_M = 100;
 var MOTION_SLACK_MS = 2e3;
 var NEARBY_KEEP = {
 	move: .25,
 	zoom: .5
 };
 var NEARBY_GAP_MS = 2e3;
+var REGION_RETRY_MS = 3e4;
 var VIEW_MAX_WAIT_MS = 1e3;
 var SOURCE_CHECK = "bus-check";
 var CHECK_LAYERS = ["bus-check-line", "bus-check-label"];
@@ -308,6 +313,30 @@ function prepareBusData(routes, stops) {
 		source: routes.source
 	};
 }
+function regionBusRoute(raw) {
+	const path = buildBusPath(raw.path);
+	if (!path) return null;
+	if (path.points.length !== raw.path.length) return null;
+	const marks = raw.points.map((point) => path.distances[point]);
+	path.stops = raw.stops.flatMap((stop, at) => raw.passing[at] ? [] : [{
+		stop,
+		distance: marks[at]
+	}]);
+	return {
+		id: raw.id,
+		name: raw.name,
+		type: BUS_TYPES[raw.type] ? raw.type : "other",
+		path: raw.path,
+		stopIds: path.stops.map((item) => item.stop.id),
+		stopSequences: [],
+		bbox: path.bbox,
+		approximate: false,
+		geometry: path,
+		start: raw.start,
+		end: raw.end,
+		marks
+	};
+}
 function visibleBusRoutes(data, box, selected = null) {
 	const found = [], cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
 	for (const route of data.routeById.values()) {
@@ -408,7 +437,7 @@ function journeyBusRouteIds(data, legs) {
 			ids.push(String(leg.routeId));
 			continue;
 		}
-		const matches = [...data.routeById.values()].filter((r) => r.name === String(leg.route));
+		const matches = [...data.routeById.values()].filter((r) => r.name === String(leg.route) && !busRegionOf(r.id));
 		if (matches.length !== 1 || !leg.path?.length) continue;
 		const path = buildBusPath(matches[0].path);
 		if (path && [leg.path[0], leg.path.at(-1)].every((p) => snapBusToPath(path, p, { maxError: 350 }))) ids.push(matches[0].id);
@@ -612,6 +641,7 @@ function createBusLayer(options) {
 	return new BusLayer(options);
 }
 var BusLayer = class {
+	feeds = BUS_REGIONS.map((region) => new BusRegionFeed(region));
 	size = "screen";
 	constructor({ map, phone = false, beforeId = "routes", onSelect = () => {}, onClear = () => {}, onRelease = () => {}, fetcher = fetch, requestRender = () => map.triggerRepaint?.(), getExitCoordinates = () => [], standAt = null, standKey = () => 0, standFree = null, onRouteSelect = () => {}, onFollow = () => {}, followedBus = () => null, sheetPad = () => 0, onFollowView = () => {}, frameMs = () => 0, vehiclesOff = () => false }) {
 		this.map = map;
@@ -993,37 +1023,195 @@ var BusLayer = class {
 			height: canvas.clientHeight
 		} : null;
 		const nearby = this.nearbyOn();
-		this.requested = nearby ? this.nearbyRoutes(this.data, screen) : this.liveIds().length ? busRoutesNearStops(this.data, boundsArray(this.map.getBounds()), this.liveIds(), screen) : [];
+		this.requested = nearby ? this.nearbyRoutes(this.data, screen) : this.liveIds().length ? busRoutesNearStops(this.data, boundsArray(this.map.getBounds()), this.liveIds(), screen).filter((id) => !busRegionOf(id)) : [];
 		this.renderStatic();
 		this.renderCheck();
 		this.draw();
 		this.updateStatus();
-		const ids = this.requested, key = `${ids.join(",")}|${this.selectedRoute || this.journeyIds[0] || ""}|${this.pressedBusRoute() || ""}`;
-		if (!this.active() || !ids.length) {
+		if (!this.active()) {
 			this.stopLive();
 			return;
 		}
+		for (const feed of this.feeds) this.refreshRegion(feed);
+		const ids = this.requested, key = `${ids.join(",")}|${this.selectedRoute || this.journeyIds[0] || ""}|${this.pressedBusRoute() || ""}`;
+		if (!this.freshnessTimer) this.freshnessTimer = setInterval(() => this.checkFreshness(), 3e4);
+		if (!ids.length) {
+			this.stopSeoul();
+			return;
+		}
 		if (key !== this.requestKey) {
-			this.stopLive();
+			this.stopSeoul();
 			this.requestKey = key;
 			const wait = nearby ? this.nearbyAt + NEARBY_GAP_MS - performance.now() : 0;
 			if (wait > 0) this.pollTimer = setTimeout(() => this.pollLive(), wait);
 			else this.pollLive();
 		} else if (!this.liveController && !this.pollTimer) this.pollLive();
-		if (!this.freshnessTimer) this.freshnessTimer = setInterval(() => this.checkFreshness(), 3e4);
+	}
+	refreshRegion(feed) {
+		if (!this.nearbyOn()) {
+			feed.picking = null;
+			this.requestRegion(feed, this.liveIds().filter((id) => busRegionOf(id) === feed.region && this.data.routeById.has(id)));
+			return;
+		}
+		if (!feed.index) {
+			this.loadRegionIndex(feed);
+			return;
+		}
+		const near = this.nearbyView();
+		if (!(feed.picked && performance.now() < feed.picked.until && this.nearbyKept(feed.picked, near)) && !(feed.picking && this.nearbyKept(feed.picking, near))) this.pickRegion(feed, near);
+		else if (feed.picked && feed.picked.until < Infinity && !feed.retry) this.retryRegion(feed);
+		this.requestRegion(feed, feed.picked?.ids ?? []);
+	}
+	async loadRegionIndex(feed) {
+		if (feed.indexLoading || feed.retry) return;
+		feed.indexLoading = true;
+		try {
+			const r = await this.fetcher(`${feed.region.base}/index.json`);
+			if (!r.ok) throw new Error("Bus region index unavailable");
+			feed.index = readRegionIndex(await r.json());
+		} catch {
+			this.retryRegion(feed);
+		}
+		feed.indexLoading = false;
+		if (feed.index && !this.disposed) this.refreshView();
+	}
+	retryRegion(feed) {
+		if (this.disposed || !this.active()) return;
+		clearTimeout(feed.retry);
+		feed.retry = setTimeout(() => {
+			feed.retry = 0;
+			this.refreshView();
+		}, REGION_RETRY_MS);
+	}
+	async pickRegion(feed, near) {
+		const picking = feed.picking = {
+			at: near.at,
+			zoom: near.zoom
+		}, canvas = this.map.getCanvas(), width = canvas.clientWidth, height = canvas.clientHeight, box = boundsArray(this.map.getBounds());
+		const measure = (point) => {
+			if (!contains(box, point)) return null;
+			const at = this.map.project?.(point);
+			if (!at) return ((point[0] - near.centre[0]) * .8) ** 2 + (point[1] - near.centre[1]) ** 2;
+			return at.x < 0 || at.y < 0 || at.x > width || at.y > height ? null : (at.x - width / 2) ** 2 + (at.y - height / 2) ** 2;
+		};
+		let missed = false;
+		const load = async (id) => {
+			let route = feed.files.get(id) ?? null;
+			if (!route && feed.picking !== picking) return null;
+			try {
+				if (!route) {
+					const r = await this.fetcher(`${feed.region.base}/${encodeURIComponent(id)}.json`);
+					if (!r.ok) throw new Error("Bus region route unavailable");
+					route = readRegionRoute(await r.json());
+				}
+				feed.remember(route);
+			} catch {
+				missed = true;
+			}
+			return route;
+		};
+		const routes = await pickRegionRoutes(regionCandidates(feed.index, box, near.centre), measure, load);
+		if (this.disposed || feed.picking !== picking) return;
+		feed.picking = null;
+		const ids = [];
+		for (const raw of routes) {
+			const route = this.data.routeById.get(raw.id) ?? regionBusRoute(raw);
+			if (!route) continue;
+			this.data.routeById.set(route.id, route);
+			ids.push(route.id);
+		}
+		this.forgetRegionRoutes(feed, ids);
+		feed.picked = {
+			...picking,
+			ids,
+			until: missed ? performance.now() + REGION_RETRY_MS : Infinity
+		};
+		if (missed) this.retryRegion(feed);
+		if (!this.nearbyOn() || document.hidden) return;
+		this.requestRegion(feed, ids);
+		this.draw();
+	}
+	forgetRegionRoutes(feed, ids) {
+		const keep = /* @__PURE__ */ new Set([
+			...ids,
+			...this.liveIds(),
+			...[...this.fleet.values()].map((bus) => bus.route.id)
+		]);
+		if (this.selectedRoute) keep.add(this.selectedRoute);
+		for (const id of this.data.routeById.keys()) if (busRegionOf(id) === feed.region && !keep.has(id)) this.data.routeById.delete(id);
+	}
+	requestRegion(feed, ids) {
+		feed.requested = ids;
+		if (!ids.length) {
+			if (feed.key != null) feed.halt();
+			return;
+		}
+		const key = `${ids.join(",")}|${this.selectedRoute || ""}|${this.pressedBusRoute() || ""}`;
+		if (key === feed.key) {
+			if (!feed.controller && !feed.timer) this.pollRegion(feed);
+			return;
+		}
+		feed.halt();
+		feed.key = key;
+		const wait = this.nearbyOn() ? feed.nearbyAt + NEARBY_GAP_MS - performance.now() : 0;
+		if (wait > 0) feed.timer = setTimeout(() => this.pollRegion(feed), wait);
+		else this.pollRegion(feed);
+	}
+	async pollRegion(feed) {
+		clearTimeout(feed.timer);
+		feed.timer = 0;
+		if (feed.controller || !this.active() || !feed.requested.length) return;
+		const ids = feed.requested, controller = feed.controller = new AbortController();
+		if (this.nearbyOn()) feed.nearbyAt = performance.now();
+		const timeout = setTimeout(() => controller.abort(), 12e3), started = performance.now();
+		try {
+			const r = await this.fetcher(busRequestURL(ids, this.selectedRoute, this.pressedBusRoute()), {
+				cache: "no-store",
+				signal: controller.signal
+			});
+			if (!r.ok) throw new Error("Bus live unavailable");
+			const payload = await r.json();
+			feed.rtt = feed.rtt * .7 + Math.min(5e3, performance.now() - started) * .3;
+			if (!controller.signal.aborted && this.active()) this.setLiveData(payload, ids, feed);
+		} catch {
+			if (feed.controller === controller && this.active()) {
+				feed.mode = "error";
+				feed.pollMs = 15e3;
+				this.updateStatus();
+				this.refreshDetail();
+				this.draw();
+			}
+		} finally {
+			clearTimeout(timeout);
+			if (feed.controller === controller) {
+				feed.controller = null;
+				if (this.active()) feed.timer = setTimeout(() => this.pollRegion(feed), feed.pollMs);
+			}
+		}
 	}
 	nearbyOn() {
 		return this.enabled && !this.liveIds().length && !this.journeyLegs.length && !this.routeOnly && this.map.getZoom() >= BUS_ZOOM.nearby && !this.vehiclesOff();
 	}
+	nearbyView() {
+		const box = boundsArray(this.map.getBounds()), middle = this.map.getCenter?.(), centre = middle ? [middle.lng, middle.lat] : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+		return {
+			at: busMercator(centre),
+			zoom: this.map.getZoom(),
+			centre
+		};
+	}
+	nearbyKept(last, { at, zoom }) {
+		const canvas = this.map.getCanvas();
+		return Math.abs(zoom - last.zoom) < NEARBY_KEEP.zoom && Math.hypot(at[0] - last.at[0], at[1] - last.at[1]) * 512 * 2 ** zoom < Math.min(canvas.clientWidth, canvas.clientHeight) * NEARBY_KEEP.move;
+	}
 	nearbyRoutes(data, screen) {
-		const box = boundsArray(this.map.getBounds()), zoom = this.map.getZoom(), centre = this.map.getCenter?.(), canvas = this.map.getCanvas();
-		const at = busMercator(centre ? [centre.lng, centre.lat] : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]), last = this.nearbySet;
-		if (last?.data === data && last.ids.length && Math.abs(zoom - last.zoom) < NEARBY_KEEP.zoom && Math.hypot(at[0] - last.at[0], at[1] - last.at[1]) * 512 * 2 ** zoom < Math.min(canvas.clientWidth, canvas.clientHeight) * NEARBY_KEEP.move) return last.ids;
-		const ids = busRoutesNearStops(data, box, [], screen);
+		const near = this.nearbyView(), last = this.nearbySet;
+		if (last?.data === data && last.ids.length && this.nearbyKept(last, near)) return last.ids;
+		const ids = busRoutesNearStops(data, boundsArray(this.map.getBounds()), [], screen);
 		this.nearbySet = {
 			data,
-			at,
-			zoom,
+			at: near.at,
+			zoom: near.zoom,
 			ids
 		};
 		return ids;
@@ -1166,7 +1354,7 @@ var BusLayer = class {
 			if (this.liveController === controller && this.active()) {
 				this.mode = "error";
 				this.pollMs = 15e3;
-				for (const bus of this.fleet.values()) this.freeze(bus);
+				for (const bus of this.fleet.values()) if (!busRegionOf(bus.route.id)) this.freeze(bus);
 				this.updateStatus();
 				this.refreshDetail();
 				this.draw();
@@ -1189,6 +1377,27 @@ var BusLayer = class {
 	snappedLine(route, line) {
 		if (route.snapped?.version !== this.roads.version) route.snapped = this.roads.snapLine(line);
 		return route.snapped;
+	}
+	regionSpot(bus, distance) {
+		if (bus.spot?.distance !== distance) bus.spot = {
+			distance,
+			coordinate: busPointAt(bus.path, distance).coordinate
+		};
+		return bus.spot.coordinate;
+	}
+	regionPose(bus, distance) {
+		if (this.selectedRoute === bus.route.id) return busLinePointAt(this.snappedLine(bus.route, bus.path), distance);
+		const { total } = bus.path, old = bus.part;
+		if (!(old && old.line.version === this.roads.version && (old.from === 0 || distance >= old.from + REGION_EDGE_M) && (old.to === total || distance <= old.to - REGION_EDGE_M))) {
+			const from = Math.max(0, Math.floor((distance - REGION_PART_M) / 6) * 6), to = Math.min(total, distance + REGION_PART_M);
+			bus.part = {
+				from,
+				to,
+				line: this.roads.snapLine(buildBusPath(busPathSlice(bus.path, from, to)) || bus.path)
+			};
+		}
+		const { from, line } = bus.part;
+		return busLinePointAt(line, distance - from);
 	}
 	lineGeometry(route) {
 		return this.geometry(route);
@@ -1213,17 +1422,24 @@ var BusLayer = class {
 		route.geometry = path;
 		return path;
 	}
-	setLiveData(payload, requested = this.requested) {
+	setLiveData(payload, requested = this.requested, feed = null) {
 		if (!this.data || this.disposed) return;
 		if (payload?.schemaVersion !== 1 || !Array.isArray(payload.buses)) throw new Error("Unsupported bus live data");
 		const now = performance.now(), wall = Date.now(), seen = /* @__PURE__ */ new Set(), allowed = new Set(requested);
-		this.mode = [
+		const mode = [
 			"live",
 			"mock",
 			"unavailable"
-		].includes(payload.mode) ? payload.mode : "unavailable";
-		this.routeStates = payload.routes || {};
-		this.pollMs = busPollDelay(payload, requested);
+		].includes(payload.mode) ? payload.mode : "unavailable", pollMs = busPollDelay(payload, requested), rtt = feed?.rtt ?? this.rtt;
+		if (feed) {
+			feed.mode = mode;
+			feed.states = payload.routes || {};
+			feed.pollMs = pollMs;
+		} else {
+			this.mode = mode;
+			this.routeStates = payload.routes || {};
+			this.pollMs = pollMs;
+		}
 		for (const row of payload.buses) {
 			const route = this.data.routeById.get(row.routeId);
 			if (!route || !allowed.has(row.routeId) || typeof row.id !== "string" || !validCoordinate([row.lng, row.lat])) continue;
@@ -1238,11 +1454,41 @@ var BusLayer = class {
 			}
 			const age = Math.max(0, observed == null ? 0 : wall - observed, Number(state.ageSeconds || 0) * 1e3);
 			if (age > EXPIRE_MS) continue;
-			const stale = [
+			const stale = observed == null || (feed ? age > feed.region.staleMs : [
 				"error",
 				"deferred",
 				"unavailable"
-			].includes(state.status) || age > STALE_MS || observed == null;
+			].includes(state.status) || age > STALE_MS);
+			if (row.precision === "stop") {
+				const mark = Number.isInteger(row.stopSequence) ? route.marks?.[row.stopSequence - 1] : void 0;
+				if (mark == null) continue;
+				seen.add(row.id);
+				const interval = (busRouteRefreshMs(state) ?? pollMs) + rtt + MOTION_SLACK_MS;
+				const motion = previous && !stale && Math.abs(previous.snapped - mark) < 1 ? previous.observed === observed ? retimeBusMotion(previous.motion, now, interval) : previous.motion : nextBusMotion(previous?.motion, mark, now, {
+					interval,
+					reduced: this.reduced.matches,
+					stale,
+					along: !previous?.stale
+				});
+				const bus = {
+					row,
+					route,
+					path,
+					motion: this.reduced.matches ? motion : withBusFade(motion, previous?.motion, now),
+					observed,
+					fetched,
+					received,
+					stale,
+					receivedWall: wall,
+					snapped: mark,
+					history: [],
+					mock: payload.mode === "mock" || row.mock === true,
+					status: state.status
+				};
+				if (stale) this.freeze(bus);
+				this.fleet.set(row.id, bus);
+				continue;
+			}
 			let min = 0, max = path.total;
 			const seq = Number.isInteger(row.stopSequence) ? route.stopSequences.indexOf(row.stopSequence) : -1;
 			if (seq >= 0 && path.stops[seq] && path.stops[seq + 1]) {
@@ -1260,7 +1506,7 @@ var BusLayer = class {
 			if (!snap) continue;
 			seen.add(row.id);
 			const same = previous && previous.observed === observed && Math.abs((previous.snapped ?? previous.motion.to) - snap.distance) < 1;
-			const interval = (busRouteRefreshMs(state) ?? this.pollMs) + this.rtt + MOTION_SLACK_MS;
+			const interval = (busRouteRefreshMs(state) ?? pollMs) + rtt + MOTION_SLACK_MS;
 			const history = same ? previous.history : previous?.snapped == null || observed == null || previous.observed == null ? [] : [...previous.history, {
 				t: previous.observed,
 				d: previous.snapped
@@ -1294,8 +1540,12 @@ var BusLayer = class {
 			if (stale) this.freeze(bus);
 			this.fleet.set(row.id, bus);
 		}
-		for (const [id, bus] of this.fleet) if (!seen.has(id) && (allowed.has(bus.route.id) || this.nearbyOn())) this.fleet.delete(id);
-		else if (wall - bus.receivedWall > EXPIRE_MS) this.fleet.delete(id);
+		for (const [id, bus] of this.fleet) {
+			if (busRegionOf(bus.route.id) !== (feed?.region ?? null)) continue;
+			const held = !!feed && allowed.has(bus.route.id) && !["fresh", "cached"].includes(payload.routes?.[bus.route.id]?.status);
+			if (!seen.has(id) && !held && (allowed.has(bus.route.id) || this.nearbyOn())) this.fleet.delete(id);
+			else if (wall - bus.receivedWall > EXPIRE_MS) this.fleet.delete(id);
+		}
 		this.updateStatus();
 		this.refreshDetail();
 		this.draw();
@@ -1367,6 +1617,9 @@ var BusLayer = class {
 		}
 		this.draw();
 	}
+	staleMs(bus) {
+		return busRegionOf(bus.route.id)?.staleMs ?? STALE_MS;
+	}
 	freeze(bus) {
 		bus.stale = true;
 		this.stand(bus);
@@ -1386,7 +1639,7 @@ var BusLayer = class {
 		for (const [id, bus] of this.fleet) {
 			const age = now - (bus.observed ?? bus.receivedWall);
 			if (age > EXPIRE_MS) this.fleet.delete(id);
-			else if (age > STALE_MS) this.freeze(bus);
+			else if (age > this.staleMs(bus)) this.freeze(bus);
 		}
 		this.updateStatus();
 		this.refreshDetail();
@@ -1577,11 +1830,15 @@ var BusLayer = class {
 		this.frame = 0;
 	}
 	stopLive() {
-		clearTimeout(this.pollTimer);
-		this.pollTimer = 0;
+		this.stopSeoul();
+		for (const feed of this.feeds) feed.stop();
 		this.stopAnimation();
 		clearInterval(this.freshnessTimer);
 		this.freshnessTimer = 0;
+	}
+	stopSeoul() {
+		clearTimeout(this.pollTimer);
+		this.pollTimer = 0;
 		this.liveController?.abort();
 		this.liveController = null;
 		this.requestKey = null;
@@ -1639,7 +1896,12 @@ var BusLayer = class {
 		}
 		const now = performance.now(), wall = Date.now(), zoom = this.map.getZoom(), canvas = this.map.getCanvas();
 		const width = canvas.clientWidth, height = canvas.clientHeight, unit = 1 / (512 * 2 ** zoom), box = boundsArray(this.map.getBounds());
-		const origin = busMercator([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]), vehicles = [], posts = [], view = padded(box);
+		const origin = busMercator([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]), vehicles = [], posts = [], view = padded(box), near = [
+			view[0] - REGION_NEAR_M / 88e3,
+			view[1] - REGION_NEAR_M / 111e3,
+			view[2] + REGION_NEAR_M / 88e3,
+			view[3] + REGION_NEAR_M / 111e3
+		];
 		const project = (world, z) => projectBusPoint(matrix, world[0], world[1], z, width, height);
 		const bounds = (points) => [
 			Math.min(...points.map((p) => p.x)),
@@ -1657,13 +1919,18 @@ var BusLayer = class {
 			];
 		};
 		let moving = false;
-		const allowed = new Set(this.chosenIds().length ? this.chosenIds() : this.requested), ends = this.journeyEnds();
+		const allowed = new Set(this.chosenIds().length ? this.chosenIds() : [...this.requested, ...this.feeds.flatMap((feed) => feed.requested)]), ends = this.journeyEnds();
 		if (this.active() && !this.vehiclesOff()) for (const bus of [...this.fleet.values()].sort((a, b) => Number(b.row.id === this.selection?.id) - Number(a.row.id === this.selection?.id))) {
 			if (!(allowed.has(bus.route.id) || bus.row.id === this.ridden?.id) || wall - bus.receivedWall > EXPIRE_MS) continue;
-			if (bus.observed != null && wall - bus.observed > STALE_MS) this.freeze(bus);
+			if (bus.observed != null && wall - bus.observed > this.staleMs(bus)) this.freeze(bus);
 			const fade = this.ridden?.id === bus.row.id || this.reduced.matches ? null : busFade(bus.motion, now), distance = fade?.fading ? fade.distance : this.shownDistance(bus, now);
 			if (ends && !(ends.get(bus.route.id) || [[-Infinity, Infinity]]).some(([a, b]) => distance >= a && distance <= b + 30)) continue;
-			const overview = zoom < BUS_ZOOM.buses || !this.map.querySourceFeatures, pose = overview ? busPointAt(bus.path, distance) : busLinePointAt(this.snappedLine(bus.route, bus.path), distance);
+			const overview = zoom < BUS_ZOOM.buses || !this.map.querySourceFeatures;
+			const regional = !overview && !!busRegionOf(bus.route.id);
+			if (regional && !contains(near, this.regionSpot(bus, distance))) continue;
+			let pose;
+			if (overview) pose = busPointAt(bus.path, distance);
+			else pose = regional ? this.regionPose(bus, distance) : busLinePointAt(this.snappedLine(bus.route, bus.path), distance);
 			if (!pose || !contains(view, pose.coordinate)) continue;
 			const L = BUS_LOOKS[this.look] || BUS_LOOKS.bus;
 			const routeView = overview && this.selectedRoute === bus.route.id;
@@ -2413,11 +2680,13 @@ var BusLayer = class {
 	updateStatus() {
 		if (this.disposed) return;
 		const zoom = this.map.getZoom();
-		const delayed = this.liveIds().length > 0 && (this.mode === "error" || Object.values(this.routeStates || {}).some((s) => [
+		const region = this.selectedRoute ? busRegionOf(this.selectedRoute) : null, feed = region && this.feeds.find((item) => item.region === region);
+		const late = (mode, states) => mode === "error" || Object.values(states).some((s) => [
 			"stale",
 			"deferred",
 			"error"
-		].includes(s.status)));
+		].includes(s.status));
+		const delayed = this.liveIds().length > 0 && (feed ? late(feed.mode, feed.states) && ![...this.fleet.values()].some((bus) => bus.route.id === this.selectedRoute && !bus.stale) : late(this.mode, this.routeStates || {}));
 		if (this.nearby) {
 			this.nearby.hidden = false;
 			this.nearby.disabled = !this.stopFeatures?.length || zoom < BUS_ZOOM.stops;
@@ -2449,4 +2718,4 @@ var BusLayer = class {
 		this.fleet.clear();
 	}
 };
-export { BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRoadScale, busRouteRefreshMs, busRoutesNearStops, busRowByName, busStopClearM, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, shownWhen, stopType, visibleBusRoutes };
+export { BUS_ROAD_LINE, BUS_TYPES, BUS_ZOOM, arrivalParts, busJoinLines, busPollDelay, busRequestURL, busRoadScale, busRouteRefreshMs, busRoutesNearStops, busRowByName, busStopClearM, countdownText, createBusLayer, journeyBusRange, journeyBusRouteIds, placeStopPosts, prepareBusData, regionBusRoute, shownWhen, stopType, visibleBusRoutes };

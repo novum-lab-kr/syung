@@ -140,7 +140,7 @@ function busMotionDistance(motion, now) {
 	const t = motion.duration > 0 ? clamp((now - motion.startedAt) / motion.duration, 0, 1) : 1;
 	return motion.from + (motion.to - motion.from) * t;
 }
-function nextBusMotion(previous, distance, now, { interval = 15e3, reduced = false, stale = false, hold = false } = {}) {
+function nextBusMotion(previous, distance, now, { interval = 15e3, reduced = false, stale = false, hold = false, along = false } = {}) {
 	const from = previous ? busMotionDistance(previous, now) : distance;
 	const duration = clamp(interval, 1e3, 9e4), delta = distance - from;
 	if (hold && previous && !reduced && !stale && delta < 0 && delta >= -350) return {
@@ -149,7 +149,7 @@ function nextBusMotion(previous, distance, now, { interval = 15e3, reduced = fal
 		startedAt: now,
 		duration: 0
 	};
-	const reset = !previous || reduced || stale || delta < -30 || Math.abs(delta) > Math.max(350, duration / 1e3 * 28);
+	const reset = !previous || reduced || stale || delta < -30 || !along && Math.abs(delta) > Math.max(350, duration / 1e3 * 28);
 	return {
 		from: reset ? distance : from,
 		to: distance,
