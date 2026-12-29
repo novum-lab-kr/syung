@@ -850,20 +850,13 @@ var GPS = {
 	enableHighAccuracy: true,
 	maximumAge: 2e3
 };
-var LOCATE_ZOOM = 16;
-var AUTO_LOCATE_ZOOM = 15;
+var LOCATE_ZOOM = 16.5;
 var geolocate = new maplibregl.GeolocateControl({
 	positionOptions: GPS,
 	trackUserLocation: true,
 	showAccuracyCircle: false,
 	fitBoundsOptions: { maxZoom: LOCATE_ZOOM }
 });
-var locateZoom = (zoom) => {
-	geolocate.options.fitBoundsOptions = {
-		...geolocate.options.fitBoundsOptions,
-		maxZoom: zoom
-	};
-};
 map.addControl(geolocate, "top-right");
 var autoLocating = false;
 var lastFix = null;
@@ -878,7 +871,6 @@ var ridingOn = false;
 {
 	const trigger = geolocate.trigger.bind(geolocate);
 	geolocate.trigger = () => {
-		if (!autoLocating) locateZoom(LOCATE_ZOOM);
 		if (locationConsent.agreed()) {
 			compass?.ask();
 			return trigger();
@@ -928,7 +920,6 @@ geolocateButton?.addEventListener("click", (ev) => {
 	const cls = geolocateButton.classList;
 	if (!cls.contains("maplibregl-ctrl-geolocate-active") || cls.contains("maplibregl-ctrl-geolocate-active-error")) return;
 	ev.stopImmediatePropagation();
-	locateZoom(LOCATE_ZOOM);
 	if (cls.contains("maplibregl-ctrl-geolocate-waiting") || !lastFix) return;
 	map.fitBounds(maplibregl.LngLatBounds.fromLngLat(new maplibregl.LngLat(lastFix.longitude, lastFix.latitude), lastFix.accuracy), {
 		maxZoom: LOCATE_ZOOM,
@@ -1308,7 +1299,6 @@ geolocate.on("error", (e) => {
 	}
 	if (autoLocating) {
 		autoLocating = false;
-		locateZoom(LOCATE_ZOOM);
 		return;
 	}
 	if (myLocation && e.code !== 1) return;
@@ -1329,7 +1319,6 @@ map.once("load", () => {
 			if (x < w || x > e || y < s || y > n) return;
 			if (geolocate._watchState !== "OFF") return;
 			autoLocating = true;
-			locateZoom(AUTO_LOCATE_ZOOM);
 			geolocate.trigger();
 			if (viewRestored) locateDotOnly();
 		}, () => {}, {
