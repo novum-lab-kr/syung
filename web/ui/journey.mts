@@ -143,10 +143,11 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
   let routeBounds:LngLatBounds|null=null,busRouteFocus=false;   // bus: route-number focus is released with its detail sheet
   // MapLibre 는 fitBounds 의 padding 에 지도에 남은 padding(따라가기 카메라가 jumpTo 로 둔 시트 높이)을 더한다 — 그대로 주면 시트 높이가
   // 두 번 빠져 높은 시트에서 '들어갈 자리 없음'으로 아무것도 안 했다(2026-10-12 덕배: 곧 올 버스 따라가기 뒤 노선 전체로 안 돌아옴). 남은 만큼 빼서 준다
+  // 남은 여백이 더 크면 음수로 준다(라이브러리는 더해서만 쓴다 — 줌 · 가운데 둘 다 맞다). 0 에서 멈추면 역을 고를 때 비운 62%(journey-ui STATION_SHEET)가 그대로 남아 경로가 작게 잡혔다(2026-12-29)
   // right: 오른쪽 여백(데스크톱 서랍 옆 승차권 경로 고르기 — 서랍 너비만큼, 기본 40)
   // 내 위치 따라가기(GeolocateControl ACTIVE_LOCK)는 손으로 움직일 때만 풀리고 fitBounds 는 줌이 바뀌어(isZooming) 안 풀린다 — 그대로 두면 다음 위치에
   //  카메라가 내 위치로 돌아갔다(2026-12-02 사용자 「경로 선택하면 전체 경로 보여줬다가 바로 내 위치로」 · 가짜 GPS 는 1초마다라 곧바로). 경로를 보일 땐 먼저 푼다
-  function fitRoute(bottom:number,right=40):void{if(!routeBounds)return;unlockLocation?.();const p:Partial<PaddingOptions>=map.getPadding?.()||{},less=(v:number,k:keyof PaddingOptions)=>Math.max(0,v-(p[k]||0));
+  function fitRoute(bottom:number,right=40):void{if(!routeBounds)return;unlockLocation?.();const p:Partial<PaddingOptions>=map.getPadding?.()||{},less=(v:number,k:keyof PaddingOptions)=>v-(p[k]||0);
     // 위 여백: 경로 끝이 첫 줄에 가리지 않게 그 아래 끝 + 32(상태 줄이 없으면 58 + 32 = 90). 높은 시트로 자리가 모자라면 들어갈 자리가 없어 아무것도 안 하지 않게 90 까지 줄인다
     const top=rowEnd?Math.max(90,Math.min(rowEnd()+32,map.getContainer().clientHeight-bottom-FIT_ROOM)):90;
     map.fitBounds(routeBounds,{padding:{top:less(top,'top'),bottom:less(bottom,'bottom'),left:less(40,'left'),right:less(right,'right')},maxZoom:16,pitch:0,duration:800})}

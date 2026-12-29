@@ -90,6 +90,24 @@ test('the coaster track shader declares its journey uniforms once and tints befo
   for (const n of ['u_route', 'u_dim', 'u_veil']) assert.ok(src.includes(`'${n}'`), `track.mjs looks ${n} up`);
 });
 
+test('경로 맞추기: 지도에 남은 여백이 얼마든(역 고르기 62% · 따라가기 시트) 더한 값은 바라는 여백과 같다', () => {
+  globalThis.document ??= {documentElement: {dataset: {}}, querySelector: () => null};
+  class Bounds {extend() {return this}}
+  const summed = left => {
+    let sum = null;
+    const map = {getSource: () => undefined, addSource() {}, addLayer() {}, getLayer: () => undefined, triggerRepaint() {}, setLayoutProperty() {}, getZoom: () => 14, getPadding: () => left,
+      fitBounds(_bounds, {padding}) {sum = Object.fromEntries(Object.entries(padding).map(([side, value]) => [side, value + left[side]]))}};   // MapLibre 는 둘을 더해 쓴다
+    const j = createJourneyMap({map, maplibregl: {LngLatBounds: Bounds}, colors: {}, byId: new Map(), cityCoords: () => [[127, 37.5], [127.01, 37.5]], stopPos: () => [127, 37.5],
+      cityViaduct: null, sheetPad: () => 0, journeyCasingPaint: () => ({}), journeyRidePaint: () => ({}), journeyStopPaint: () => ({}),
+      live: {busLayer: null, settings: {track: {kind: 'ground'}}, stationAlpha: 1}});
+    j.showRoute({legs: [walk]}, false, false);
+    j.fitRoute(452);
+    return sum;
+  };
+  const wanted = {top: 90, bottom: 452, left: 40, right: 40};
+  for (const bottom of [0, 200, 422, 523]) assert.deepEqual(summed({top: 0, bottom, left: 0, right: 0}), wanted, `남은 아래 여백 ${bottom}`);
+});
+
 test('경로 맞추기 위 여백: 첫 줄 아래 끝 + 32 · 상태 줄이 낮으면 90 그대로 · 높은 시트로 자리가 모자라면 줄인다', () => {
   const fits = (rowEnd, bottom, height = 874) => {
     globalThis.document ??= {documentElement: {dataset: {}}, querySelector: () => null};
