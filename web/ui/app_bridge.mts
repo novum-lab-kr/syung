@@ -20,7 +20,7 @@
 // 타고 가기 도착 맞추기(2026-12-04 더하기만 · version 2 그대로 · 계획서 plans/task/20261204-syung-app-타고-가기-도착-맞추기-잠금-화면이-도착으로-끝났으면-앱으로-돌아올-때-.md "공통 스펙"): rideArrived(앱 → 지도 · 다른 칸 없음) —
 //   잠금 화면 Live Activity 가 서버에서 「슝 도착!」으로 끝났다. 타고 가는 중이면 단계 · 위치 · 시각과 상관없이 평소 도착과 같은 길로 넘기고, 타고 가기가 없거나 이미 도착이면 조용히 무시한다(같은 도착에 두 번 올 수 있다)
 // 위치 동의 철회(2026-12-17 더하기만 · version 2 그대로 · 계획서 plans/task/20261217-syung-app-앱에서-위치-동의를-철회하면-개발자-기록-좌표도-비우기.md "공통 스펙"): forgetHere(앱 → 지도 · 다른 칸 없음) —
-//   앱 메뉴에서 철회했다. 웹 설정의 철회 줄처럼 아직 보내지 않은 개발자 타고 가기 기록의 좌표를 비운다(좌표 없는 기록 · 타고 가는 중인 안내는 그대로)
+//   앱 메뉴에서 철회했다. 웹 설정의 철회처럼 쌓인 내 위치 좌표(개발자 타고 가기 기록 포함)를 비우고 지도의 내 위치 캐릭터 · 단추 켜짐을 지운다 — 그새 다시 동의해 위치가 켜져 있으면 좌표만(2026-12-29) (좌표 없는 기록 · 타고 가는 중인 안내는 그대로)
 // 화면 가장자리 여백(2026-12-09 더하기만 · version 2 그대로 · 계획서 plans/task/20261209-syung-app-Android-하단-백버튼-줄과-겹치는-화면-전체-점검-햄버거-메뉴와-지.md): setInsets(앱 → 지도) —
 //   top · bottom · left · right(화면 px · 0 이상). Android 웹뷰(Chrome 133 실측)는 env(safe-area-inset-*) 가 늘 0 이라 지도 출처 등이 내비 줄 밑에 깔린다 —
 //   앱이 아는 안전 영역을 받아 html 의 --app-inset-* 에 넣고, syung.css 의 --safe-* 가 env() 와 이 값 중 큰 쪽을 쓴다(안 보내면 env() 그대로)
@@ -88,7 +88,8 @@ export interface ThemeState { choice:string; theme:'light' | 'dark'; note:string
 // crowd: 혼잡도 층 켬(2026-12-01 더하기만 — 웹 메뉴 「혼잡도」와 같은 값 · 기기 저장 subway-crowd · 없으면 켜짐)
 // shadows: 해 그림자 켬(2026-12-13 더하기만 — 웹 메뉴 「그림자」와 같은 값 · 기기 저장 subway-shadows · 없으면 꺼짐 — 2026-12-13 기본 꺼짐으로)
 // funPlaces: 즐길 곳 층 켬(2026-12-22 더하기만 — 「문화 · 명소」 하나로 events 와 같이 켜진다 · 기기에 저장하지 않는다)
-export interface PrefsState { prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; funPlaces:boolean; crowd:boolean; shadows:boolean }
+// devTools: 개발자 회원의 값인가(2026-12-29 더하기만) — rideLogDeveloper on 을 받아 저장된 절전 · 미리 짓기를 적용한 뒤 true. false 면 일반 값이고 setPref prebuild · saver 는 듣지 않는다(앱은 true 일 때만 두 스위치를 그린다)
+export interface PrefsState { devTools:boolean; prebuild:boolean; saver:boolean; speed:number; speedNote:string; events:boolean; funPlaces:boolean; crowd:boolean; shadows:boolean }
 export interface LiveStatus { state:string; text:string }   // state: idle · loading · ok · error(trains/live_feed.mts)
 export interface MapStatus { zoom:number; live:LiveStatus }
 export interface SkyMotion { clouds:string|null; fall:string|null; trainSpeed:number }   // 이름 = brand/sky-<이름>.json · 지하철(sky-train)은 늘
@@ -445,7 +446,7 @@ export interface BridgeActions {
   rideLogSent?(id:string, status:number):void;
   // 서버가 끝낸 도착(rideArrived): 타고 가는 중이 아니거나 이미 도착이면 아무것도 안 한다
   rideArrived?():void;
-  // 위치 동의 철회(forgetHere): 아직 보내지 않은 개발자 타고 가기 기록의 좌표를 비운다
+  // 위치 동의 철회(forgetHere): 쌓인 내 위치 좌표를 비우고, 다시 동의해 켠 위치가 아니면 지도의 내 위치도 지운다
   forgetHere?():void;
 }
 // 받는 곳: iOS 는 window, Android 는 document 에 message 이벤트(react-native-webview). 한 메시지가 두 번 오지 않게 각자 제 대상에서 생긴 것만

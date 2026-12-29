@@ -118,7 +118,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       const xs=meShape.map(([x])=>x),ys=meShape.map(([,y])=>y),avoid={left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
       for(let i=0;i<items.length;i++){const moved=dodgeSign(items[i]!,signBounds(sctx,items[i]!),avoid);if(lit.delete(items[i]!))lit.add(moved);items[i]=moved}}
     drawnSigns=items;showSigns(items.length>0);
-    const still=REDUCED.matches||live.saver;   // 절전을 켜면 이름표 둥둥도 멈춘다(기본은 흔든다 · 2026-11-29 사용자)
+    const still=REDUCED.matches||live.saver;   // 절전을 켜면 이름표 둥둥도 멈춘다(2026-11-29 사용자) — 절전은 늘 켬이라 끈 개발자 기기만 흔든다(2026-12-29 사용자)
     const signOptions={dpr:SW/Math.max(1,W),dark:effectiveTheme()==='dark',now,still};
     drawStationSigns(sctx,lit.size?items.filter(item=>!lit.has(item)):items,{...signOptions,alpha:live.stationAlpha});
     if(lit.size)drawStationSigns(sctx,items.filter(item=>lit.has(item)),{...signOptions,alpha:1});

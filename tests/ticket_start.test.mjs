@@ -247,8 +247,19 @@ test('본체: 동의를 철회하면 길찾기가 쥔 내 위치도 비우고, �
   const main = fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8');
   const withdraw = main.slice(main.indexOf('withdrawLocation:()=>{'), main.indexOf('// 개발자 모드(앱 map/devMode.ts'));
   assert.match(withdraw, /journey\.forgetHere\(\)/);
+  assert.match(withdraw, /me\.clear\(\);trainFrameSoon\(0\)/, '지도에 그린 내 위치 캐릭터도 바로 지운다');
+  assert.match(withdraw, /geolocateButton\?\.classList\.remove\('maplibregl-ctrl-geolocate-active'/, '철회하면 내 위치 단추의 켜진 모양도 뗀다(남으면 다시 눌러도 동의 시트가 안 뜬다)');
+  assert.match(withdraw, /locationConsent\.withdraw\(\);stopHere\(\);forgetSavedHere\(\)/);
   const quiet = main.slice(main.indexOf('async function quietLocation'), main.indexOf('// 전에 고른 장소를 적는 이 기기 저장소'));
   assert.match(quiet, /pos=>done\(!locationConsent\.agreed\(\)\|\|/);
+});
+
+test('본체: 앱에서 철회하면 좌표는 늘 비우고, 지도 위치는 그새 다시 켠 것이 아닐 때만 끈다', () => {
+  const main = fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8');
+  const body = stripTypeScriptTypes(main).match(/^  forgetHere:(\(\)=>\{.*\}),$/m)[1];
+  const run = state => { const calls = [];new Function('geolocate', 'forgetSavedHere', 'stopHere', `(${body})()`)({_watchState: state}, () => calls.push('saved'), () => calls.push('stop'));return calls };
+  for (const state of ['ACTIVE_ERROR', 'BACKGROUND_ERROR', 'OFF']) assert.deepEqual(run(state), ['saved', 'stop'], state);
+  for (const state of ['WAITING_ACTIVE', 'ACTIVE_LOCK', 'BACKGROUND']) assert.deepEqual(run(state), ['saved'], state);
 });
 
 // user/account.mts 의 loadTickets 만 잘라 돌린다(파일 전체는 불러오면 화면을 찾는다)
@@ -292,9 +303,10 @@ function memoryStore() {
 function withdrawInBody(journey, rideStore, devRideLog = null) {
   const main = stripTypeScriptTypes(fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
   const head = 'withdrawLocation:()=>{', from = main.indexOf(head) + head.length, code = main.slice(from, main.indexOf('}})}', from));
-  const forget = main.slice(main.indexOf('function forgetRideLog('), main.indexOf('\n', main.indexOf('function forgetRideLog(')));
+  const helpers = main.slice(main.indexOf('function stopHere('), main.indexOf('// 개발자 모드(앱 map/devMode.ts'));   // 웹 · 앱 철회가 같이 부르는 두 함수
+  const forget = main.slice(main.indexOf('function forgetRideLog('), main.indexOf('\n', main.indexOf('function forgetRideLog('))) + '\n' + helpers;
   assert.ok(from > head.length && code.length < 1500 && forget);
-  const deps = {compass: null, phoneHeading() {}, devRideLog, locationConsent: {withdraw() {}}, geolocate: {_watchState: 'OFF'}, journey, rideStore, map: {getSource: () => undefined},
+  const deps = {compass: null, phoneHeading() {}, me: {clear() {}}, trainFrameSoon() {}, devRideLog, locationConsent: {withdraw() {}}, geolocate: {_watchState: 'OFF'}, journey, rideStore, map: {getSource: () => undefined},
     forgetRideHere: rideResume.forgetRideHere, forgetDraftHere: journeyUi.forgetDraftHere};
   new Function(...Object.keys(deps), `let myLocation, lastFix; ${forget}\n${code}`)(...Object.values(deps));
 }

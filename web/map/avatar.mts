@@ -114,6 +114,8 @@ export function createMyMotion({ now = () => performance.now() }:{ now?:()=>numb
     // 폰이 향한 쪽(캐릭터 각 — lib/heading headingYaw · null = 모름). 걷거나 서 있는 동안 이쪽을 본다 · 탈것으로 빨리 옮기는 동안은 이동 방향 그대로.
     // 모르게 되면 보던 쪽에 남고, 걸으면 다시 걸어간 쪽
     face(next:number | null, faint = false) { face = next === null ? null : { yaw: next, faint }; },
+    // 위치 동의를 철회했다: 처음 상태로(다음 위치가 올 때까지 그리지 않는다)
+    clear() { fixes = []; shown = target = yaw = at = null; walking = riding = false; lastMove = -Infinity; walk = phase = 0; gap = 1000 },
     has: () => !!shown,
     shown: () => shown && shown.slice(),   // 지금 그린 자리(파장 · 열차 캔버스가 같이 쓴다), 아직 없으면 null
     // 이 프레임의 모습. 움직이는 중이면 animating true(부르는 쪽이 다음 프레임을 부탁한다)

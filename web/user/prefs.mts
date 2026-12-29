@@ -4,13 +4,23 @@
 // 다른 화면 파일을 import 하지 않는다(본체가 만들어 테마에 넘긴다).
 import { USER_PREFERENCES } from '../modes/index.mts';
 
-export const PREF_KEYS = Object.freeze({ themeChoice: 'subway-theme', mapColor: 'subway-map-color', prebuild: 'subway-prebuild', saver: 'subway-saver', crowd: 'subway-crowd', shadows: 'subway-shadows', lang: 'subway-lang' });
-// 이 기기에만 두는 항목(모드 설정과 섞지 않는다): 도시 건물 미리 짓기 켬 · 끔(덕배 2026-10-12: 휴대폰 발열 비교 버튼, 없으면 휴대폰 끔 · 컴퓨터 켬)
-// 절전: 켜면 움직임(열차 층 · 이름표 · 따라가기 · 버스)을 1초 20번으로 그린다(덕배 2026-10-23: 발열 · 배터리 — 기본은 꺼짐, 30번 그대로)
+export const PREF_KEYS = Object.freeze({ themeChoice: 'subway-theme', mapColor: 'subway-map-color', prebuild: 'subway-prebuild', saver: 'subway-saver', fps: 'subway-fps', crowd: 'subway-crowd', shadows: 'subway-shadows', lang: 'subway-lang' });
+// 이 기기에만 두는 항목(모드 설정과 섞지 않는다). 미리 짓기 · 절전 · 성능 숫자는 개발자 회원만 고르고 따른다(메뉴 「개발 도구」 · 2026-12-29 사용자) — 일반 사용자 기기에 남은 옛 값은 지우지 않고 따르지만 않는다
+// 도시 건물 미리 짓기 켬 · 끔(덕배 2026-10-12: 휴대폰 발열 비교 버튼, 없으면 휴대폰 끔 · 컴퓨터 켬)
+// 절전: 켜면 움직임(열차 층 · 이름표 · 따라가기 · 버스)을 1초 15번으로 그린다(덕배 2026-10-23: 발열 · 배터리 · 늘 켬 — 2026-12-29 사용자, 끔으로 고른 개발자 기기만 30번)
+// 성능 숫자: 지도 구석의 프레임 · 방향 숫자(주소 #fps 와 같은 상자 · 기본 꺼짐 · 웹만 — 앱은 제 측정 표시)
 // 혼잡도 층: 끄면 지도의 혼잡 색 · 이름표 · 누르면 안내를 숨긴다(2026-12-01 사용자 · 기본 켬 — map/crowd.mts)
 // 해 그림자: 끄면 건물 해 그림자를 셈하지도 그리지도 않는다(2026-12-13 사용자 「그림자는 좀 연하게 하고 아예 빼진 말고 지도에 보기에 설정을 두자」 · 기본 꺼짐 — 2026-12-13 사용자 결정 「그림자 기본 꺼짐」 · 저장된 켬 · 끔은 그대로)
 // 화면 언어: auto(기기 · 브라우저 언어 — 기본) 또는 언어 코드(2026-12-09 사용자 「설정에 언어 변경」 · i18n/index.mts LANG_CHOICES 와 같다 — index.html · share.html 첫 스크립트가 이 이름을 직접 읽는다)
-export const DEVICE_PREFERENCES = Object.freeze({ prebuild: Object.freeze(['on', 'off']), saver: Object.freeze(['on', 'off']), crowd: Object.freeze(['on', 'off']), shadows: Object.freeze(['on', 'off']), lang: Object.freeze(['auto', 'ko', 'en', 'ja', 'zh-Hans', 'zh-Hant']) });
+export const DEVICE_PREFERENCES = Object.freeze({ prebuild: Object.freeze(['on', 'off']), saver: Object.freeze(['on', 'off']), fps: Object.freeze(['on', 'off']), crowd: Object.freeze(['on', 'off']), shadows: Object.freeze(['on', 'off']), lang: Object.freeze(['auto', 'ko', 'en', 'ja', 'zh-Hans', 'zh-Hant']) });
+
+// 시작할 때(그리고 개발자 회원인지가 바뀔 때) 절전 · 미리 짓기를 정한다. 주소 #saver · #prebuild · #noprebuild 는 누구에게나 먼저(측정용)
+export const saverStart = ({ developer, saved, hash }: { developer: boolean; saved: string | null; hash: string }) => !(developer && saved === 'off') || hash.includes('saver');
+export function prebuildStart({ developer, saved, hash, phone }: { developer: boolean; saved: string | null; hash: string; phone: boolean }) {
+  if (/(^|[^o])prebuild/.test(hash)) return true;
+  if (hash.includes('noprebuild')) return false;
+  return developer && saved ? saved === 'on' : !phone;
+}
 
 type PrefKey = keyof typeof PREF_KEYS;
 // 항목마다 고를 수 있는 값

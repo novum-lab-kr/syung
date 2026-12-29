@@ -1,8 +1,9 @@
-// 메뉴 · 설정 스토리: 메뉴 첫 쪽(테마 · 목록) · 테마 고르기 · 지도 모드 · 배터리 · 성능 · 정보 출처. 눌러서 바꿔 볼 수 있다. 라이트 · 다크는 위 막대 '테마'
+// 메뉴 · 설정 스토리: 메뉴 첫 쪽(테마 · 목록) · 라이트/다크 고르기 · 테마(지도 모드) · 개발 도구 · 버그 신고 · 정보 출처. 눌러서 바꿔 볼 수 있다. 라이트 · 다크는 위 막대 '테마'
 import type { Meta, StoryObj } from '@storybook/preact-vite';
 import { useState } from 'preact/hooks';
-import { AccountRows, CityModes, DeviceSettings, MapLayerSettings, MenuNav, SourceList, ThemePicker } from './settings.tsx';
+import { AccountRows, CityModes, DevTools, MapLayerSettings, MenuNav, ReportForm, SourceList, ThemePicker, WithdrawLocation } from './settings.tsx';
 import type { CityModesProps, ModeSwitchId, ThemePickerProps } from './settings.tsx';
+import type { ReportState } from '../user/bug_report.mts';
 import { DrawerStage } from './story_drawer.tsx';
 import { focusFirst } from './story_state.mts';
 import { freeze } from './story_states.mts';
@@ -38,37 +39,50 @@ function Modes({ first, speedNote = '실시간' }:{ first?:ModeSwitchId; speedNo
   const [on, setOn] = useState(first), [race, setRace] = useState('terran'), [nation, setNation] = useState('greece'), [speed, setSpeed] = useState(1);
   const hidden = { ...HIDDEN }, row = on && ROW_OF[on];
   if (row) hidden[row] = false;
-  return <DrawerStage title="지도 모드" back><section class="menu-page setting-modes"><CityModes pressed={on ? { ...OFF, [on]: true } : OFF} hidden={hidden} race={race} nation={nation} speed={speed} speedNote={speedNote} icons={ICONS}
+  return <DrawerStage title="테마" back><section class="menu-page setting-modes"><CityModes pressed={on ? { ...OFF, [on]: true } : OFF} hidden={hidden} race={race} nation={nation} speed={speed} speedNote={speedNote} icons={ICONS}
     onSwitch={id => setOn(on === id ? undefined : id)} onRace={setRace} onNation={setNation} onSpeed={setSpeed} /></section></DrawerStage>;
 }
-export const 모드_모두끔:StoryObj = { name: '지도 모드 · 모두 끔', render: () => <Modes /> };
-export const 모드_심시티:StoryObj = { name: '지도 모드 · 심시티', render: () => <Modes first="toggleSimcity" /> };
-export const 모드_종족:StoryObj = { name: '지도 모드 · 스타크래프트(종족)', render: () => <Modes first="toggleStarcraft" /> };
-export const 모드_속도:StoryObj = { name: '지도 모드 · 롤러코스터(속도)', render: () => <Modes first="toggleCoaster" speedNote="5배속" /> };
-export const 모드_누름:StoryObj = { name: '지도 모드 · 고르기 누름', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-pressed') };
-export const 모드_포커스:StoryObj = { name: '지도 모드 · 고르기 포커스', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-focus') };
+export const 모드_모두끔:StoryObj = { name: '테마 쪽 · 모두 끔', render: () => <Modes /> };
+export const 모드_심시티:StoryObj = { name: '테마 쪽 · 심시티', render: () => <Modes first="toggleSimcity" /> };
+export const 모드_종족:StoryObj = { name: '테마 쪽 · 스타크래프트(종족)', render: () => <Modes first="toggleStarcraft" /> };
+export const 모드_속도:StoryObj = { name: '테마 쪽 · 롤러코스터(속도)', render: () => <Modes first="toggleCoaster" speedNote="5배속" /> };
+export const 모드_누름:StoryObj = { name: '테마 쪽 · 고르기 누름', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-pressed') };
+export const 모드_포커스:StoryObj = { name: '테마 쪽 · 고르기 포커스', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-focus') };
 
-function Device({ prebuild: first = false, saver: second = false }) {
-  const [prebuild, setPrebuild] = useState(first), [saver, setSaver] = useState(second);
-  return <DrawerStage title="배터리 · 성능" back><section class="menu-page"><DeviceSettings prebuild={prebuild} saver={saver} onPrebuild={() => setPrebuild(!prebuild)} onSaver={() => setSaver(!saver)} /></section></DrawerStage>;
+function Tools({ prebuild: first = false, saver: second = true, fps: third = false, devMode: fourth = false }) {
+  const [prebuild, setPrebuild] = useState(first), [saver, setSaver] = useState(second), [fps, setFps] = useState(third), [devMode, setDevMode] = useState(fourth);
+  return <DrawerStage title="개발 도구" back><section class="menu-page"><DevTools prebuild={prebuild} saver={saver} fps={fps} devMode={devMode} speedIcon={ICONS.speed} onPrebuild={() => setPrebuild(!prebuild)} onSaver={() => setSaver(!saver)} onFps={() => setFps(!fps)} onDevMode={() => setDevMode(!devMode)} /></section></DrawerStage>;
 }
-// 지도 위 정보: 문화행사 층(기본 꺼짐) · 혼잡도 층 · 해 그림자(기본 꺼짐) 켜고 끄기
-function MapShow({ events: first = false, crowd: firstCrowd = true, shadows: firstShadows = false }) {
-  const [events, setEvents] = useState(first), [crowd, setCrowd] = useState(firstCrowd), [shadows, setShadows] = useState(firstShadows);
-  return <DrawerStage title="지도 위 정보" back><section class="menu-page"><MapLayerSettings events={events} crowd={crowd} shadows={shadows} onEvents={() => setEvents(!events)} onCrowd={() => setCrowd(!crowd)} onShadows={() => setShadows(!shadows)} /></section></DrawerStage>;
+// 표시 정보: 혼잡도 층 · 해 그림자(기본 꺼짐) 켜고 끄기
+function MapShow({ crowd: firstCrowd = true, shadows: firstShadows = false }) {
+  const [crowd, setCrowd] = useState(firstCrowd), [shadows, setShadows] = useState(firstShadows);
+  return <DrawerStage title="표시 정보" back><section class="menu-page"><MapLayerSettings crowd={crowd} shadows={shadows} onCrowd={() => setCrowd(!crowd)} onShadows={() => setShadows(!shadows)} /></section></DrawerStage>;
 }
-export const 지도에보기_끔:StoryObj = { name: '지도 위 정보 · 문화 · 명소 끔 · 혼잡도 켬 · 그림자 끔(기본)', render: () => <MapShow /> };
-export const 지도에보기_켬:StoryObj = { name: '지도 위 정보 · 문화 · 명소 켬', render: () => <MapShow events /> };
-export const 지도에보기_혼잡도끔:StoryObj = { name: '지도 위 정보 · 혼잡도 끔', render: () => <MapShow crowd={false} /> };
-export const 지도에보기_그림자켬:StoryObj = { name: '지도 위 정보 · 그림자 켬', render: () => <MapShow shadows /> };
-export const 성능_끔:StoryObj = { name: '배터리 · 성능 · 끔', render: () => <Device /> };
-export const 성능_켬:StoryObj = { name: '배터리 · 성능 · 켬', render: () => <Device prebuild saver /> };
+export const 지도에보기_끔:StoryObj = { name: '표시 정보 · 혼잡도 켬 · 그림자 끔(기본)', render: () => <MapShow /> };
+export const 지도에보기_혼잡도끔:StoryObj = { name: '표시 정보 · 혼잡도 끔', render: () => <MapShow crowd={false} /> };
+export const 지도에보기_그림자켬:StoryObj = { name: '표시 정보 · 그림자 켬', render: () => <MapShow shadows /> };
+export const 성능_끔:StoryObj = { name: '개발 도구 · 끔', render: () => <Tools /> };
+export const 성능_켬:StoryObj = { name: '개발 도구 · 켬', render: () => <Tools prebuild saver /> };
 
+// 버그 신고: 스토리는 보내지 않는다 — 상태마다 한 장
+const REPORT_SAMPLE = '강남역에서 열차를 누르면 정보창이 안 열려요';
+function Report({ text: first = '', sent = { step: 'idle' } }:Partial<ReportState>) {
+  const [text, setText] = useState(first);
+  return <DrawerStage title="버그 신고" back><section class="menu-page"><ReportForm text={text} sent={sent} onText={setText} /></section></DrawerStage>;
+}
+export const 신고_처음:StoryObj = { name: '버그 신고 · 처음', render: () => <Report /> };
+export const 신고_씀:StoryObj = { name: '버그 신고 · 글 씀', render: () => <Report text={REPORT_SAMPLE} /> };
+export const 신고_보내는중:StoryObj = { name: '버그 신고 · 보내는 중', render: () => <Report text={REPORT_SAMPLE} sent={{ step: 'sending' }} /> };
+export const 신고_접수:StoryObj = { name: '버그 신고 · 접수', render: () => <Report sent={{ step: 'done', id: '20261229-ab' }} /> };
+export const 신고_실패:StoryObj = { name: '버그 신고 · 실패(글 남음)', render: () => <Report text={REPORT_SAMPLE} sent={{ step: 'failed', message: '보내지 못했어요. 연결을 확인해 주세요.' }} /> };
+
+export const 위치동의철회:StoryObj = { name: '위치 동의 철회', render: () => <DrawerStage title="위치 동의 철회" back><section class="menu-page"><WithdrawLocation /></section></DrawerStage> };
 export const 출처:StoryObj = { name: '정보 출처', render: () => <DrawerStage title="정보 출처" back><section class="menu-page"><SourceList /></section></DrawerStage> };
 
 // 메뉴 첫 쪽: 내 정보 · 승차권 줄은 화면이 로그인 뒤 hidden 을 풀어 보여 준다
-const RootPage = ({ loggedIn = false }) => <DrawerStage><div class="menu-list"><div class="theme-pick"><ThemePicker theme="auto" sky={{ html: SKY, night: false }} /></div>
+const RootPage = ({ loggedIn = false, agreed = true }) => <DrawerStage><div class="menu-list"><div class="theme-pick"><ThemePicker theme="auto" sky={{ html: SKY, night: false }} /></div>
   <div class="menu-account" ref={box => { if (!box) return; const shown = (id:string, on:boolean) => { const row = box.querySelector<HTMLElement>(id); if (row) row.hidden = !on }; shown('#accountRow', loggedIn); shown('#ticketsRow', loggedIn); shown('#accountLogin', !loggedIn); const name = box.querySelector('#accountItemName'); if (name) name.textContent = '슝이' }}><AccountRows /></div>
-  <nav class="menu-nav" aria-label="메뉴"><MenuNav /></nav></div></DrawerStage>;
+  <nav class="menu-nav" aria-label="메뉴"><MenuNav location={agreed} /></nav></div></DrawerStage>;
 export const 첫쪽_로그아웃:StoryObj = { name: '메뉴 첫 쪽 · 로그아웃', render: () => <RootPage /> };
+export const 첫쪽_동의전:StoryObj = { name: '메뉴 첫 쪽 · 위치 동의 전(철회 줄 없음)', render: () => <RootPage agreed={false} /> };
 export const 첫쪽_로그인:StoryObj = { name: '메뉴 첫 쪽 · 로그인', render: () => <RootPage loggedIn /> };

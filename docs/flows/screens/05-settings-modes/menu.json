@@ -20,17 +20,25 @@
     {
       "n": 3,
       "at": "[data-menu-page=menuModes]",
-      "what": "지도 모드",
+      "what": "테마(지도 모드)",
       "tap": "모드 쪽"
     },
     {
       "n": 4,
-      "at": "[data-menu-page=menuDevice]",
-      "what": "배터리 · 성능",
-      "tap": "기기 설정 쪽"
+      "at": "[data-menu-page=menuDevTools]",
+      "what": "개발 도구",
+      "tap": "개발 도구 쪽",
+      "edge": "개발자 회원에게만 보인다"
     },
     {
       "n": 5,
+      "at": "[data-menu-page=menuReport]",
+      "what": "버그 신고",
+      "tap": "글을 써서 보내는 쪽",
+      "edge": "누구나 · 로그인 없이"
+    },
+    {
+      "n": 6,
       "at": "[data-menu-page=menuSources]",
       "what": "정보 출처",
       "tap": "출처 목록(글만 있는 쪽)"

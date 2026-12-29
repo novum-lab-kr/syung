@@ -1,4 +1,4 @@
-// 메뉴 · 설정 부품: 테마 고르기 · 지도 모드 쪽 · 배터리 · 성능 쪽 · 정보 출처 쪽 · 메뉴 첫 쪽의 목록 · 개발자 모드. props 만 받아 그린다(전역 상태 없음).
+// 메뉴 · 설정 부품: 라이트/다크 고르기 · 테마(지도 모드) 쪽 · 개발 도구 쪽 · 표시 정보 쪽 · 정보 출처 쪽 · 메뉴 첫 쪽의 목록. props 만 받아 그린다(전역 상태 없음).
 // 상태와 누름 전달은 화면(ui/settings_menu.tsx). DOM · class · id · 문구 · aria 는 옛 index.html 그대로 — 스타일은 syung.css.
 // 첫 화면 코드라 한 파일에 모았다(파일이 늘면 요청이 는다) — 본체가 preact 와 같은 단계에서 요청한다.
 import { tr } from '../i18n/index.mts';
@@ -6,8 +6,12 @@ import type { ComponentChildren } from 'preact';
 import { MenuItem, SettingSwitch } from './drawer.tsx';
 import { EVENT_PIN, TICKET } from './icons.tsx';
 import { LoginButton } from './login_button.tsx';
+import { canSendReport, REPORT_TEXT_MAX } from '../user/bug_report.mts';
+import type { ReportState } from '../user/bug_report.mts';
+import { LOCATION_WITHDRAW_TEXT } from '../user/location_consent.mts';
 
 export const ICON = {
+  report: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M12 7.5v4M12 14v.01"/></svg>,
   auto: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18z" fill="#f5a524"/><path d="M12 3a9 9 0 0 1 0 18z" fill="#4a5b78"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".6"/></svg>,
   light: <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="#f5a524" stroke="#d98a0b" stroke-width="1.6"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="#e39a17" stroke-width="2"/></svg>,
   dark: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="#b8c9da" stroke="#7f97b0" stroke-width="1"/></svg>,
@@ -51,7 +55,7 @@ export const ThemePicker = ({ theme, sky, onPick }:ThemePickerProps) => <>
     <button type="button" data-theme-choice={choice} aria-pressed={pressedBy(theme, choice)} onClick={() => onPick?.(choice)}>{icon}<span>{label}</span></button>)}</div>
 </>;
 
-// ---- 지도 모드 쪽 ----
+// ---- 테마(지도 모드) 쪽 ----
 export type ModeSwitchId = 'toggleFlat' | 'toggleSimcity' | 'toggleJoseon' | 'toggleStarcraft' | 'toggleRetro' | 'toggleWatercolor' | 'toggleColorpen' | 'toggleNation' | 'toggleCoaster';
 export type ModeRowId = 'starcraftRace' | 'nationRow' | 'coasterSpeed';
 export interface CityModesProps {
@@ -74,7 +78,7 @@ function ModeSwitch({ id, name, desc, icon, controls, pressed, onSwitch }:{ id:M
 
 export function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onSwitch, onRace, onNation, onSpeed }:CityModesProps) {
   return <>
-    <h3 id="cityModeTitle" class="sr">{tr('지도 모드')}</h3>
+    <h3 id="cityModeTitle" class="sr">{tr('테마')}</h3>
     <ModeSwitch id="toggleFlat" name={tr('평면')} desc={tr('위에서 내려다보는 가벼운 2D 지도예요')} icon={<Icon>{ICON.flat}</Icon>} pressed={pressed.toggleFlat} onSwitch={onSwitch} />
     <ModeSwitch id="toggleSimcity" name={tr('심시티')} desc={tr('작은 서울을 거닐어요')} icon={<Icon>{ICON.simcity}</Icon>} pressed={pressed.toggleSimcity} onSwitch={onSwitch} />
     <ModeSwitch id="toggleJoseon" name={tr('조선')} desc={tr('한양 기와집 사이를 거닐어요')} icon={<Icon>{ICON.joseon}</Icon>} pressed={pressed.toggleJoseon} onSwitch={onSwitch} />
@@ -97,22 +101,19 @@ export function CityModes({ pressed, hidden, race, nation, speed, speedNote, ico
   </>;
 }
 
-// ---- 배터리 · 성능 쪽 ----
-// location: 위치 동의 철회 줄(앱 지도 모드에서는 없음 — 앱이 같은 줄을 자기 메뉴에 둔다). agreed 가 아니면 흐리게(누를 수 없다)
-export interface DeviceSettingsProps { prebuild:boolean; saver:boolean; onPrebuild?:() => void; onSaver?:() => void; location?:{ agreed:boolean; name:string; note:string; noteOff:string; onWithdraw?:() => void } | undefined }
-export const DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }:DeviceSettingsProps) => <>
+// ---- 개발 도구 쪽(개발자 회원만 · 2026-12-29 사용자): 절전 · 미리 짓기 · 성능 숫자(이 기기에 저장) · 개발자 모드(켜면 지도가 ?fakegps=1 로 다시 뜬다 — 본체) ----
+// speedIcon: 성능 숫자 줄 그림(본체 ICONS 의 속도 SVG 글자 — 롤코 열차 속도 줄과 같은 그림)
+export interface DevToolsProps { prebuild:boolean; saver:boolean; fps:boolean; devMode:boolean; speedIcon:string; onPrebuild?:() => void; onSaver?:() => void; onFps?:() => void; onDevMode?:() => void }
+export const DevTools = ({ prebuild, saver, fps, devMode, speedIcon, onPrebuild, onSaver, onFps, onDevMode }:DevToolsProps) => <>
   <SettingSwitch id="togglePrebuild" name={tr('건물 미리 짓기')} note={tr('모드 전환이 빨라져요 · 발열 주의')} icon={<Icon>{ICON.prebuild}</Icon>} pressed={prebuild} onClick={onPrebuild} />
   <SettingSwitch id="toggleSaver" name={tr('절전')} note={tr('움직임을 조금 덜 부드럽게 · 배터리 아낌')} icon={<Icon>{ICON.saver}</Icon>} pressed={saver} onClick={onSaver} />
-  {location && <button id="withdrawLocation" class="setting-switch setting-action" type="button" disabled={!location.agreed} title={location.agreed ? location.note : location.noteOff} onClick={() => location.onWithdraw?.()}>
-    <Icon>{ICON.locationOff}</Icon>
-    <span class="setting-name">{location.name}<small>{location.agreed ? location.note : location.noteOff}</small></span>
-  </button>}
+  <SettingSwitch id="toggleFps" name={tr('성능 숫자')} note={tr('지도 구석에 화면 · 방향 숫자를 보여요')} icon={<RawIcon svg={speedIcon} />} pressed={fps} onClick={onFps} />
+  <SettingSwitch id="toggleDevMode" name={tr('개발자 모드')} note={tr('가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요')} icon={<Icon>{ICON.device}</Icon>} pressed={devMode} onClick={onDevMode} />
 </>;
 
-// ---- 지도 위 정보 쪽(켜고 끄는 지도 층 · 문화 · 명소 기본 꺼짐 · 혼잡도 기본 켬 · 그림자 기본 꺼짐) ----
-export interface MapLayerSettingsProps { events:boolean; crowd:boolean; shadows:boolean; onEvents?:() => void; onCrowd?:() => void; onShadows?:() => void }
-export const MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, onShadows }:MapLayerSettingsProps) => <>
-  <SettingSwitch id="toggleEvents" name={tr('지도에 문화 · 명소 보기')} note={tr('오늘 하는 공연 · 전시와 가 볼 만한 곳을 지도에')} icon={<Icon>{ICON.events}</Icon>} pressed={events} onClick={onEvents} />
+// ---- 표시 정보 쪽(켜고 끄는 지도 층 — 문화 · 명소는 지도 상단 버튼만(2026-12-29 사용자) · 혼잡도 기본 켬 · 그림자 기본 꺼짐) ----
+export interface MapLayerSettingsProps { crowd:boolean; shadows:boolean; onCrowd?:() => void; onShadows?:() => void }
+export const MapLayerSettings = ({ crowd, shadows, onCrowd, onShadows }:MapLayerSettingsProps) => <>
   <SettingSwitch id="toggleCrowd" name={tr('혼잡도')} note={tr('붐비는 서울 장소를 지도에 색으로')} icon={<Icon>{ICON.crowd}</Icon>} pressed={crowd} onClick={onCrowd} />
   <SettingSwitch id="toggleShadows" name={tr('그림자')} note={tr('건물의 해 그림자를 지도에')} icon={<Icon>{ICON.shadow}</Icon>} pressed={shadows} onClick={onShadows} />
 </>;
@@ -146,27 +147,54 @@ export const AccountRows = () => <>
   <button id="ticketOpen" type="button" data-menu-page="menuTicket" aria-controls="menuTicket" hidden tabIndex={-1}></button>
   <button id="routeOpen" type="button" data-menu-page="menuRoute" aria-controls="menuRoute" hidden tabIndex={-1}></button>
 </>;
-// ---- 개발자 모드(메뉴 첫 쪽 목록 아래 · 개발자 회원만): 앱 app/src/components/menu/DevMode.tsx 와 같은 이름 · 설명 · 기기 아이콘 ----
-// 켜면 지도가 ?fakegps=1 로 다시 뜬다(본체)
-export const DevModeSwitch = ({ on, onClick }:{ on:boolean; onClick?:() => void }) =>
-  <SettingSwitch id="toggleDevMode" name={tr('개발자 모드')} note={tr('가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요')} icon={<Icon>{ICON.device}</Icon>} pressed={on} onClick={onClick} />;
-// 세 묶음(지도 · 설정 · 도움말): 작은 회색 머리 글씨 + 묶음 사이 가는 선. 앱 메뉴(app/src/components/menu/Menu.tsx)와 같은 이름 · 순서(하차 알림 · 버그 신고 줄은 앱에만)
-const MenuGroup = ({ id, name, children }:{ id:string; name:string; children:ComponentChildren }) =>
-  <div class="menu-group" role="group" aria-labelledby={id}><h3 id={id}>{name}</h3>{children}</div>;
+// 세 묶음(지도 · 설정 · 도움말): 작은 회색 머리 글씨 + 묶음 사이 가는 선. 도움말(plain)은 머리 글씨 없이 줄만 — 이름은 읽어 주기에만(2026-12-29 사용자). 앱 메뉴(app/src/components/menu/Menu.tsx)와 같은 이름 · 순서(하차 알림 줄은 앱에만)
+const MenuGroup = ({ id, name, plain = false, children }:{ id:string; name:string; plain?:boolean; children:ComponentChildren }) =>
+  <div class="menu-group" role="group" aria-label={plain ? name : undefined} aria-labelledby={plain ? undefined : id}>{!plain && <h3 id={id}>{name}</h3>}{children}</div>;
 // language: 언어 줄을 보일지(앱 지도 모드는 앱이 언어를 정해 ?lang 로 넘기니 숨김)
-export const MenuNav = ({ language = true }:{ language?:boolean }) => <>
+// location: 위치 동의 철회 줄(언어 바로 아래 · 2026-12-29 사용자 — 위치에 동의한 기기에만 보인다 · 앱 지도 모드는 앱 메뉴에 있어 숨김). 누르면 WithdrawLocation 쪽
+// report: 버그 신고 줄(누구나 · 앱 지도 모드는 앱 메뉴에 있어 숨김)
+// developer: 개발 도구 줄(개발자 회원만)
+export interface MenuNavProps { language?:boolean; report?:boolean; developer?:boolean; location?:boolean }
+export const MenuNav = ({ language = true, report = true, developer = false, location = false }:MenuNavProps) => <>
   <MenuGroup id="menuGroupMap" name={tr('지도')}>
-    <MenuItem page="menuModes" name={tr('지도 모드')} icon={<Icon>{ICON.simcity}</Icon>} />
-    <MenuItem page="menuMapShow" name={tr('지도 위 정보')} icon={<Icon>{ICON.events}</Icon>} />
+    <MenuItem page="menuModes" name={tr('테마')} icon={<Icon>{ICON.simcity}</Icon>} />
+    <MenuItem page="menuMapShow" name={tr('표시 정보')} icon={<Icon>{ICON.events}</Icon>} />
   </MenuGroup>
   <MenuGroup id="menuGroupSettings" name={tr('설정')}>
-    <MenuItem page="menuDevice" name={tr('배터리 · 성능')} icon={<Icon>{ICON.device}</Icon>} />
     <MenuItem page="menuLanguage" name={tr('언어')} icon={<Icon>{ICON.nation}</Icon>} hidden={!language} />
+    <MenuItem page="menuLocation" name={LOCATION_WITHDRAW_TEXT.name} icon={<Icon>{ICON.locationOff}</Icon>} hidden={!location} />
+    <MenuItem page="menuDevTools" name={tr('개발 도구')} icon={<Icon>{ICON.device}</Icon>} hidden={!developer} />
   </MenuGroup>
-  <MenuGroup id="menuGroupHelp" name={tr('도움말')}>
+  <MenuGroup id="menuGroupHelp" name={tr('도움말')} plain>
+    <MenuItem page="menuReport" name={tr('버그 신고')} icon={<Icon>{ICON.report}</Icon>} hidden={!report} />
     <MenuItem page="menuSources" name={tr('정보 출처')} icon={<Icon>{ICON.sources}</Icon>} />
   </MenuGroup>
 </>;
+
+// ---- 위치 동의 철회 쪽(2026-12-29): 설명 한 줄 · 철회 단추. 칸 모양은 버그 신고 쪽과 같이 쓴다. 철회 뒤 목록으로 돌아가기는 본체 ----
+export const WithdrawLocation = ({ onWithdraw }:{ onWithdraw?:() => void }) => <div class="report-form">
+  <p id="withdrawNote" class="setting-help">{LOCATION_WITHDRAW_TEXT.note}</p>
+  <button id="withdrawLocation" class="tf-save" type="button" aria-describedby="withdrawNote" onClick={() => onWithdraw?.()}>{LOCATION_WITHDRAW_TEXT.action}</button>
+</div>;
+
+// ---- 버그 신고 쪽(2026-12-29): 글 칸 · 안내 · 보내기 · 결과 한 줄. 상태와 보내기는 user/bug_report.mts. 안내는 웹이 실제로 보내는 것만 적는다(앱은 사용 기록도 보내 글이 다르다) ----
+export const ReportForm = ({ text, sent, onText, onSend }:ReportState & { onText?:(text:string) => void; onSend?:() => void }) => {
+  const sending = sent.step === 'sending';
+  let result = '';
+  if (sent.step === 'done') result = tr('접수됐어요 · 번호 {id}', { id: sent.id });
+  if (sent.step === 'failed') result = sent.message;
+  return <form class="report-form" onSubmit={event => { event.preventDefault(); onSend?.(); }}>
+    <label class="tf-in report-text"><textarea rows={6} maxlength={REPORT_TEXT_MAX} placeholder={tr('불편했던 점을 적어 주세요')} aria-label={tr('버그 신고')} aria-describedby="reportNotes" readOnly={sending} value={text}
+      onInput={event => onText?.(event.currentTarget.value)} /><small>{`${text.length}/${REPORT_TEXT_MAX}`}</small></label>
+    <div id="reportNotes">
+      <p class="setting-help"><b>{tr('글에 이름 · 전화번호 같은 개인정보는 쓰지 마세요.')}</b></p>
+      <p class="setting-help">{tr('문제를 고치는 데만 써요. 쓰신 글과 웹 화면 판이 함께 가요. 로그인했으면 내 계정과 연결돼요.')}</p>
+      <p class="setting-help">{tr('90일 보관하고 탈퇴하면 바로 지워요. 보내지 않으면 아무것도 서버로 가지 않아요.')}</p>
+    </div>
+    <button id="reportSend" class="tf-save" type="submit" disabled={!canSendReport({ text, sent })}>{sending ? tr('보내는 중…') : tr('보내기')}</button>
+    <p class="report-result" role="status">{result}</p>
+  </form>;
+};
 
 // ---- 언어 쪽(2026-12-09 사용자 「설정에 언어 변경」): 자동(기기 · 브라우저 언어 — 기본) 또는 다섯 언어. 이름은 그 언어 글자로(어느 화면에서도 자기 언어를 찾게) ----
 // choice: 지금 고른 값(auto · 코드) · 누르면 onPick — 저장 · 다시 열기는 본체

@@ -31,11 +31,11 @@ export const LOCATION_CONSENT_TEXT = Object.freeze({
   cancel: tr('취소'),
 });
 
-// 설정의 「위치 동의 철회」 줄 글(앱 app/src/components/menu/Device.tsx 와 같은 글 — 2026-12-01 결정 R3)
+// 설정의 「위치 동의 철회」 줄 · 쪽 글(name 은 줄과 쪽 제목 · note 와 action 은 쪽의 설명과 단추 — 앱 app/src/components/menu/Device.tsx 와 같은 글 — 2026-12-01 결정 R3)
 export const LOCATION_WITHDRAW_TEXT = Object.freeze({
   name: tr('위치 동의 철회'),
   note: tr('이 기기에서 위치 받기를 멈추고 동의를 거둬요'),
-  noteOff: tr('동의한 적이 없어요 · 위치를 처음 쓸 때 물어요'),
+  action: tr('동의 철회'),
 });
 
 export interface LocationConsentDeps {

@@ -136,3 +136,12 @@ test('폰 방향: 빨리 옮기는 동안(탈것)은 이동 방향 · 부채꼴 
   for (let i = 0; i < 60; i++) m.at(t += 50);
   assert.equal(m.at(t).yaw, 2); assert.deepEqual(m.at(t).beam, { faint: true });
 });
+test('위치 동의 철회(clear): 그린 자리를 지워 다시 그리지 않고 · 다음 위치는 처음처럼 그 자리에서 시작한다', () => {
+  let t = 0; const m = createMyMotion({ now: () => t });
+  for (let i = 0; i < 6; i++) { t = i * 1000; m.fix(at(i * 1.4, 0), t); m.at(t); }
+  assert.equal(m.walking, true);
+  m.clear();
+  assert.equal(m.has(), false); assert.equal(m.shown(), null); assert.equal(m.at(t += 16), null); assert.equal(m.walking, false);
+  const next = at(50, 0); m.fix(next, t += 1000);
+  const pose = m.at(t); assert.deepEqual(pose.lngLat, [next.coords.longitude, next.coords.latitude]); assert.equal(pose.yaw, null); assert.equal(pose.animating, false);
+});

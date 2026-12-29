@@ -6,6 +6,7 @@
 // - HTML · CSS · 그림 · 자료 · vendor/ 는 손대지 않고 그대로 복사(index.html 의 역 데이터 · 첫 그리기 전 스크립트 · modulepreload 그대로)
 // - vendor/(maplibre · three · lottie)는 묶지 않는다: maplibre 는 제 옆의 maplibre-gl-worker.mjs 를 import.meta.url 로 찾는다
 // - 줄이기(minify) 안 함 — 주석만 빠진다(첫 화면 JS gzip 이 줄어든다). 줄이기는 속도를 재고 따로
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { build, defineConfig } from 'vite'
@@ -128,10 +129,20 @@ function modeKitAgain(): Plugin {
   }
 }
 
+// 웹 판: 버그 신고에 같이 보내는 값(web/user/bug_report.mts) — 빌드한 소스 커밋 앞 12자. git 밖에서 빌드하면 빈칸(신고에서 빠진다)
+function webVersion(): string {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return ''
+  }
+}
+
 export default defineConfig({
   root,
   base: './',
   publicDir: false,
+  define: { __SYUNG_WEB_VERSION__: JSON.stringify(webVersion()) },
   plugins: [copyStatic(), modeKitAgain()],
   // 화면 조각(.tsx — Preact): JSX 는 preact/jsx-runtime 으로(tsconfig 의 jsxImportSource 와 같다)
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },

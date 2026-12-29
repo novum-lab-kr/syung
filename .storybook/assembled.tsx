@@ -4,7 +4,7 @@
 import { render, type ComponentChildren } from 'preact';
 import indexHtml from '../web/index.html?raw';
 import { DayPicker } from '../web/components/day_picker.tsx';
-import { AccountRows, CityModes, DeviceSettings, MenuNav, ThemePicker } from '../web/components/settings.tsx';
+import { AccountRows, CityModes, DevTools, MenuNav, ThemePicker } from '../web/components/settings.tsx';
 import { SheetFrame } from '../web/components/sheet_frame.tsx';
 import { StationSheet, type ArrivalCard } from '../web/components/station_sheet.tsx';
 import { TRAIN_SHEET_CSS } from '../web/components/train_sheet.tsx';
@@ -250,10 +250,10 @@ const SETTINGS:Record<string, AssembledScreen> = {
   menu: { draw: () => <Drawer title="메뉴" back={false}><div id="menuRoot" class="menu-list">
     <div class="theme-pick"><ThemePicker theme="auto" sky={{ html: SKY, night: false }} /></div>
     <div id="accountItem" class="menu-account"><AccountRows /></div>
-    <nav class="menu-nav" aria-label="메뉴"><MenuNav /></nav>
+    <nav class="menu-nav" aria-label="메뉴"><MenuNav developer location /></nav>
   </div></Drawer>, prepare: fillAccountRows },
-  modes: { draw: () => <Drawer title="지도 모드"><section id="menuModes" class="menu-page setting-modes" role="group" aria-labelledby="cityModeTitle" aria-describedby="cityModeHelp"><CityModes pressed={MODES_OFF} hidden={ROWS_HIDDEN} speedNote="실시간" icons={MODE_ICONS} /></section></Drawer> },
-  device: { draw: () => <Drawer title="배터리 · 성능"><section id="menuDevice" class="menu-page" aria-label="배터리 · 성능"><DeviceSettings prebuild={false} saver={false} /></section></Drawer> },
+  modes: { draw: () => <Drawer title="테마"><section id="menuModes" class="menu-page setting-modes" role="group" aria-labelledby="cityModeTitle" aria-describedby="cityModeHelp"><CityModes pressed={MODES_OFF} hidden={ROWS_HIDDEN} speedNote="실시간" icons={MODE_ICONS} /></section></Drawer> },
+  device: { draw: () => <Drawer title="개발 도구"><section id="menuDevTools" class="menu-page" aria-label="개발 도구"><DevTools prebuild={false} saver fps={false} devMode={false} speedIcon={MODE_ICONS.speed} /></section></Drawer> },
 };
 
 // ---- 01 지도 · 역 검색 ----

@@ -676,7 +676,7 @@ const SPOT_EVENTS = [
 const NO_SPOT_EVENTS = [SPOT_EVENTS[0], {kind: 'judge', mode: 'subway', ride: 'map-1', t: 3, state: 'wait@0'}];
 function forgetInBody(rideStore, devRideLog) {
   const head = 'function forgetRideLog(', from = runtimeSource.indexOf(head);
-  if (from < 0 || !/forgetHere:\(\)=>forgetRideLog\(\)/.test(runtimeSource)) return {};   // 본체가 이 일을 안 넘긴다(옛 지도)
+  if (from < 0 || !/forgetHere:\(\)=>\{forgetSavedHere\(\)/.test(runtimeSource) || !/function forgetSavedHere\(\)\{[^\n]*forgetRideLog\(\)\}/.test(runtimeSource)) return {};   // 본체가 이 일을 안 넘긴다(옛 지도)
   const code = runtimeSource.slice(from, runtimeSource.indexOf('\n', from)).replace("import('./user/dev_ride_log.mts')", 'load()');
   return {forgetHere: new Function('devRideLog', 'rideStore', 'load', `${code}\nreturn () => forgetRideLog()`)(devRideLog, rideStore, async () => rideLogModule)};
 }
@@ -704,7 +704,7 @@ test('다리 위치 동의 철회: forgetHere 는 칸이 없다 · 일을 안 �
 });
 
 test('본체: 앱 지도 모드의 타고 가기 기록기 — 앱이 개발자라고 알리면 만들고 보내기는 다리로(가짜 GPS 페이지도 만들고 패널이 켜진 동안만 fakeGps 표시)', () => {
-  assert.match(runtimeSource, /rideLogDeveloper:\(on\s*\)=>appRideLogDeveloper\(on\)/);
+  assert.match(runtimeSource, /rideLogDeveloper:\(on\s*\)=>\{appRideLogDeveloper\(on\);devToolsFor\(on\)\}/);
   assert.match(runtimeSource, /rideLogSent:\(id\s*,status\s*\)=>\{appRideLogAnswered\?\.\(id,status\)\}/);
   assert.match(runtimeSource, /function appRideLogDeveloper\(on\s*\)\{rideDeveloper=on;rideDeveloperKnown=true;devRideLog\?\.setDeveloper\(on\);rideAlong\.logReady\(\);const bridge=appBridge;if\(!on\|\|appRideLogAsked\|\|!bridge\)return;/);
   assert.match(runtimeSource, /m\.bridgeSender\(\(id,events\)=>bridge\.rideLogSend\(id,events\)\);const log=m\.browserRideLog\(.*?,sender\.send,fakeGpsSending\)/);

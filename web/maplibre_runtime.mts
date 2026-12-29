@@ -11,7 +11,7 @@ import {createCoasterRide} from './modes/coaster/ride.mts';   // 롤코 1인칭 
 import {createBottomSheet} from './ui/sheet.mts';import './ui/sheet_grab.mts';   // 아래 시트 · 따라가기 · 손잡이 공용 규칙(같은 단계에서 요청)
 import {createPopups} from './ui/popups.mts';   // 열차 · 역 정보창
 import './ui/station_sheet.tsx';import './bus/sheet_view.tsx';import './ui/journey_sheet.tsx';import './ui/train_sheet.tsx';import 'preact';import 'preact/jsx-runtime';import './components/route_card.tsx';import './components/step_list.tsx';import './components/turn_line.tsx';import './lib/walk_turns.mts';import './components/segmented.tsx';import './components/place_search.tsx';import './components/ticket_picks.tsx';import './components/time_field.tsx';import './lib/place-search.mts';import {BAD_FIX_M} from './lib/ride-along.mts';import {createPlaceHistory,PLACE_HISTORY_KEY} from './lib/place-history.mts';import './lib/where_motion.mts';import './lib/time-wheel.mts';import './components/journey_when.tsx';import './components/journey_summary.tsx';import './components/chip.tsx';import './components/icons.tsx';import './components/sheet_frame.tsx';import './components/drawer.tsx';import './components/login_button.tsx';import './components/station_sheet.tsx';import './components/train_sheet.tsx';import './components/live_notice.tsx';   // (역 도착 · 버스 · 길찾기 · 열차 시트 화면 조각 · Preact · 길찾기 시트 · 아래 시트 · 검색 · 서랍이 쓰는 기초 컴포넌트: 같은 단계에서 요청)
-import './components/settings.tsx';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
+import './components/settings.tsx';import './user/bug_report.mts';   // (메뉴 · 설정 부품: 서랍 몸통과 같은 단계에서 요청)
 import {settingsMenu as menu} from './ui/settings_menu.tsx';   // 설정 서랍의 몸통 칸(테마 · 도시 모드 · 성능) — 눌림 · 숨김은 이 창구로
 import {createJourneyMap} from './ui/journey.mts';   // 여정 지도 표시
 import {createCompass} from './ui/compass.mts';import {createHeadingUp} from './ui/heading_up.mts';import {COMPASS_POINTS,headingYaw,isFaint,steadyCompassPoint,turnDeg,type CompassPoint,type Heading} from './lib/heading.mts';   // 폰 방향(나침반)
@@ -31,7 +31,7 @@ import {capTileCache} from './map/tile_cache.mts';import {LABEL_GRAPHEMES_URL} f
 import './lib/place-name.mts';import './lib/romanize.mts';import './lib/katakana.mts';import './lib/label-lines.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
 import {ownGpsWatch,type GpsWatchControl} from './map/gps_watch.mts';   // 내 위치 단추의 GPS 옵션(켤 때마다 · 타고 가기 낮춤)
 import {createMapTheme} from './map/theme.mts';   // 테마 · 지도 색 · 해 위치 아이콘
-import {createUserPrefs} from './user/prefs.mts';   // 내 설정 창구(테마 · 지도 색 — 지금은 이 기기)
+import {createUserPrefs,prebuildStart,saverStart} from './user/prefs.mts';   // 내 설정 창구(테마 · 지도 색 — 지금은 이 기기)
 import {createModeRegistry} from './modes/index.mts';   // 모드 목록 · 설정 상속(기본 → 모드 → 내 설정)
 import {createModeController,STARCRAFT,NATIONS,CITY_FAMILY} from './modes/transition.mts';   // 모드 전환: 지금 · 원하는 모드, 마지막 요청, 롤코 배속
 import {zoomOutSettings} from './modes/zoom_out.mts';   // 축소하면 기본 지하철(city.zoomOutBasic): 멀리선 노선 · 역 · 열차 굵기를 기본 모드 것으로
@@ -776,10 +776,11 @@ function xrayTrains(X:XrayPack,out:XrayBox[],inV:(x:number,y:number)=>boolean,m:
   for(const plan of planner.plans){const pose=trainPose(plan);if(!nearBox(plan,pose.dist,spacedBox)||!routeTrainShown(plan,pose.dist))continue;const q=trainMid(plan,pose.dist);if(!inV(q.x,q.y))continue;   // 길찾기에 숨긴 열차는 건물 뒤 비침도 없다
     const half=(trainIcon()?bodyPx*TRAIN_ICON_RATIO*unit:Math.max(plan.cars*plan.carMetres*m,TRAIN_MIN_PX*unit))/2,a=trackPoint(plan,pose.dist-half),e=trackPoint(plan,pose.dist+half);
     out.push({id:'t'+plan.id,ax:a.x,ay:a.y,bx:e.x,by:e.y,z0:q.h-X.trainBelowM*m,z1:q.h+X.trainAboveM*m,w:X.trainHalfWidthM*m+(Math.abs(q.off||0)+lane+bodyPx)*unit,m})}}
-// 켬 · 끔: 설정 창 버튼(이 기기에 저장) — 처음 읽을 때 주소 #prebuild · #noprebuild 가 먼저, 아무것도 없으면 휴대폰 끔 · 컴퓨터 켬
+// 켬 · 끔: 휴대폰 끔 · 컴퓨터 켬. 주소 #prebuild · #noprebuild 가 먼저, 이 기기에 고른 값은 개발자 회원만 따른다(메뉴 「개발 도구」 — 2026-12-29 사용자)
 // (덕배 2026-10-12: 몇 분 쓰니 손가락이 뜨거울 만큼 발열 — 원인 확정 전, 버튼으로 껐다 켰다 비교)
-let prebuildOn=null;
-const prebuildWant=()=>prebuildOn??=/(^|[^o])prebuild/.test(location.hash)?true:location.hash.includes('noprebuild')?false:(v=>v?v==='on':!PHONE)(prefs.get('prebuild'));
+// devTools: 개발자 회원으로 확인됐나(아래 devToolsFor) — 회원 답이 오기 전 · 로그아웃 뒤에는 일반 사용자와 같다
+let devTools=false,prebuildOn:boolean|null=null;
+const prebuildWant=()=>prebuildOn??=prebuildStart({developer:devTools,saved:prefs.get('prebuild'),hash:location.hash,phone:PHONE});
 function prebuildCity(){if(prebuildWant()&&cityBuildings&&!cityOn()&&modeCtl.settings().map.buildings3d&&!document.hidden&&cityBuildings.basePack===modes.settings('simcity').city.pack)cityBuildings.prebuild(map)}   // (기본 모드 팩 = 심시티 팩: 다르면 짓지 않는다)
 let heritageFilterOn:boolean|undefined;
 function syncCity(){if(ready)setBuildingKind(map,modeCtl.settings().map.buildings);   // 지도 건물 자료: 모드 설정 map.buildings(국토부 · OpenFreeMap) — 바뀌면 source 를 갈아 끼운다(도시 건물은 타일 관리자가 바뀐 걸 보고 다시 짓는다)
@@ -1256,7 +1257,8 @@ function appActions(){return {
   startRide:(id:string,seat:{car:number;row:number;side:number})=>{if(!canRide())throw Error('롤코 모드에서만 탈 수 있다');if(rider.ride)throw Error('이미 타는 중');if(!hasTrain(id))throw Error('지금 지도에 없는 열차');
     rider.seat=seat;startRide(id)},
   stopRide:()=>stopRide(false),   // 내려도 웹 열차 시트는 열지 않는다(앱이 연다)
-  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild')setPrebuild(!!value);else if(key==='saver')setSaver(!!value);else if(key==='events')setEvents(!!value);else if(key==='funPlaces')setFunPlaces(!!value);else if(key==='crowd')setCrowd(!!value);else if(key==='shadows')setShadows(!!value);
+  setPref:(key:string,value:boolean|number)=>{if(key==='prebuild'||key==='saver'){if(devTools)(key==='saver'?setSaver:setPrebuild)(!!value)}   // 개발자 회원만 바꾼다(그 밖에는 그대로 — 앱 스위치는 prefs 를 따른다)
+    else if(key==='events')setEvents(!!value);else if(key==='funPlaces')setFunPlaces(!!value);else if(key==='crowd')setCrowd(!!value);else if(key==='shadows')setShadows(!!value);
     else{if(modeCtl.current!=='coaster')throw Error('롤코 모드에서만 속도를 바꾼다');void setCoaster(true,value as number)}},   // 웹도 속도 단추는 롤코 모드에서만 보인다
   skyOpen:(open:boolean)=>{if(open)void theme.openSky(false);else theme.closeSky()},   // 날씨를 받아 sky 를 다시 보낸다(움직임은 앱이 그린다)
   closeBus:()=>needBus().clearSelection(),
@@ -1278,8 +1280,10 @@ function appActions(){return {
   rideBegin:(to:string,from:string|null)=>{const shown=journeyMap.displayedRoute;if(!shown||shown.busSelection)throw Error('보여 준 경로가 없다(showRoute 먼저)');rideAlong.startChecked(shown.plan as JourneyPlan&{arrives:string},to,from)},   // 칸이 빠진 경로는 엔진이 시작 전에 거절(타던 길 그대로 · failed)
   rideActions:()=>appRideActs,
   rideArrived:()=>{rideAlong.arrive()},   // 잠금 화면이 서버에서 도착으로 끝났다 — 타고 가는 중이면 바로 도착(없거나 이미 도착이면 조용히 · ui/ride_along arrive)
-  forgetHere:()=>forgetRideLog(),   // 앱 메뉴에서 위치 동의를 철회했다
-  rideLogDeveloper:(on:boolean)=>appRideLogDeveloper(on),
+  // 앱 메뉴에서 위치 동의를 철회했다. 이 알림은 늦게 올 수 있다(지도 준비 전에 철회하면 준비 뒤) — 그새 다시 동의해 켠 위치는 끄지 않는다.
+  // 철회하면 앱이 먼저 위치 오류(2)를 보내 …_ERROR 상태라, 오류 없이 켜져 있으면 다시 동의한 것이다(app/src/map/webGeolocation.ts)
+  forgetHere:()=>{forgetSavedHere();if(!['WAITING_ACTIVE','ACTIVE_LOCK','BACKGROUND'].includes((geolocate as unknown as {_watchState:string})._watchState))stopHere()},
+  rideLogDeveloper:(on:boolean)=>{appRideLogDeveloper(on);devToolsFor(on)},   // 개발 도구 값도 — prefs.devTools 로 답한다
   rideLogSent:(id:string,status:number)=>{appRideLogAnswered?.(id,status)},   // 기록기를 뗀 뒤 온 답은 버린다
   view:()=>{const center=map.getCenter();return {lat:center.lat,lng:center.lng,zoom:map.getZoom()}},   // askView 의 대답 — 앱 행사 목록의 기준점
 }}
@@ -1312,7 +1316,7 @@ let wallsNow=()=>{};   // the train canvas's building walls, again (set up with 
 const prefs=createUserPrefs();   // 내 설정: 이 기기에 고른 테마 · 지도 색(허용 값만)
 // 해 그림자(설정 「지도에 보기 · 그림자」 · 기본 꺼짐(2026-12-13 사용자 결정 — 켬으로 고른 때만 켬) — 끄면 updateSun 이 건물 그림자를 셈하지 않는다). updateSun 보다 먼저 정한다
 let shadowsOn=prefs.get('shadows')==='on';
-saverOn=prefs.get('saver')==='on'||location.hash.includes('saver');   // 절전: 이 기기에 고른 값(주소 #saver 로도 — 폰 비교용)
+saverOn=saverStart({developer:devTools,saved:prefs.get('saver'),hash:location.hash});   // 절전: 늘 켬 — 개발자 회원이 이 기기에서 끔으로 고른 때만 끔(2026-12-29 사용자 · 회원 답이 오면 devToolsFor 가 다시 셈)
 const theme=createMapTheme({map,$,menu,seoulSun,cityPalette:cityPalette as ThemeDeps['cityPalette'],applyCityStyle:(m,o)=>applyCityStyle(m as unknown as CityStyleMap,{...o,groundLight:nightNow().ground}),applyGroundTexture:applyGroundTexture as unknown as ThemeDeps['applyGroundTexture'],syncCity,updateSun,focusRoute,journeyMap,rider,prefs,followSky:inIntroSite(window),onTheme:state=>appBridge?.themeChanged(state),onSky:sky=>appBridge?.sky(sky),afterApply:()=>syncWatercolor(),live:{get settings(){return modeCtl.settings()},get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get ready(){return ready},get myLocation(){return myLocation}}});
 // 앞에서 만든 층 · 1인칭이 값으로 받아 간 이름이라 끌어올려지는 함수로 남긴다(부르는 건 테마를 만든 뒤)
 function effectiveTheme(){return theme.effectiveTheme()}
@@ -1505,7 +1509,7 @@ function setSaver(on:boolean){saverOn=on;prefs.set('saver',on?'on':'off');menu.p
 let eventsOn=false;let crowdOn=prefs.get('crowd')!=='off';   // 혼잡도 층은 기본 켬(끔으로 고른 때만 끔)
 // 켜면 안내판 · 명소 점 + 행사 시트(머리만 · 열려 있던 다른 시트는 치운다 — 길찾기는 정한 길을 잃지 않게 둔다), 끄면 둘 다 치운다. 상단 줄 · 메뉴 · 앱 setPref 모두 이 길
 // 한 번에 하나만: 행사를 켜면 고른 가게 종류를 푼다(끌 때는 안 건드린다 — setShopKind 가 행사를 끌 때 서로 부르지 않게)
-function setEvents(on:boolean){eventsOn=on;eventsFailed=false;menu.press('toggleEvents',on);if(on){pickShopKind(null);closeShops()}else{eventLayer?.setKind('all');funLayer?.setGroup('all');listTab='events'}
+function setEvents(on:boolean){eventsOn=on;eventsFailed=false;if(on){pickShopKind(null);closeShops()}else{eventLayer?.setKind('all');funLayer?.setGroup('all');listTab='events'}
   funOn=on;funLayer?.setEnabled(on);if(!on)closeFunPlace();   // 웹 · 앱 모두 단추 하나로 행사 · 즐길 곳을 같이(2026-12-23 사용자 「문화 · 명소」 · ui/app_bridge.mts 계약)
   eventLayer?.setEnabled(on);
   if(eventSheet){if(on){if(!sheetBody.querySelector('.journey'))closeSheet();eventSheet.show('head')}else eventSheet.hide()}
@@ -1574,32 +1578,45 @@ function closeFunPlace(){funShown=null;clearFunPlaceModal(eventModalBox)}
 function showFunPlace(place:FunPlace,others:FunPlace[]){clearFunPlaceModal(eventModalBox);funShown=place;
   const draw=(detail:FunPlaceDetail|null|'failed')=>drawFunPlaceModal(eventModalBox,{view:funPlaceView(place,detail,funLayer?.attribution??[]),others:others.map(other=>({id:other.id,kind:other.kind,name:funPlaceView(other,null,[]).name})),onOther:id=>{const next=others.find(other=>other.id===id);if(next)showFunPlace(next,[place,...others.filter(other=>other!==next)])},onRoute:()=>{closeFunPlace();routeToEvent({name:funPlaceRouteName(place),lat:place.lat,lng:place.lng})},onClose:closeFunPlace});
   draw(null);void funLayer?.detail(place.id).then(detail=>{if(funShown===place)draw(detail)})}
-function prefsState(){return {prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,funPlaces:funOn,crowd:crowdOn,shadows:shadowsOn}}
-menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleEvents',eventsOn);menu.press('toggleCrowd',crowdOn);menu.press('toggleShadows',shadowsOn);
-// 설정의 「위치 동의 철회」 줄(앱 지도 모드는 앱 메뉴에 있다): 동의 기록을 지우고 위치 받기를 멈춘다(내 위치 점 · 단추 끔) — 다음에 위치를 쓰면 다시 동의 시트
-if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscribe(on=>menu.location(on));menu.on({withdrawLocation:()=>{
-  locationConsent.withdraw();
-  const control=geolocate as unknown as {_watchState:string;_clearWatch():void};
-  if(control._watchState!=='OFF'){control._clearWatch();control._watchState='OFF'}
-  myLocation=null;lastFix=null;compass?.sync();phoneHeading(null);journey.forgetHere();forgetRideHere(rideStore);forgetDraftHere();
-  forgetRideLog();
-  (map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
+function prefsState(){return {devTools,prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,funPlaces:funOn,crowd:crowdOn,shadows:shadowsOn}}
+menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleCrowd',crowdOn);menu.press('toggleShadows',shadowsOn);
+// 설정의 「위치 동의 철회」 쪽(앱 지도 모드는 앱 메뉴에 있다): 동의 기록을 지우고 위치 받기를 멈춘다(내 위치 점 · 단추 끔) — 다음에 위치를 쓰면 다시 동의 시트
+if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscribe(on=>{menu.location(on);if(!on)leavePage('menuLocation')});menu.on({withdrawLocation:()=>{
+  locationConsent.withdraw();stopHere();forgetSavedHere();
 }})}
-// 개발자 모드(앱 map/devMode.ts 와 같다): 개발자 회원(/api/me developer)에게만 메뉴 칸이 보이고, 켠 값은 기기에 적는다(같은 이름 syung.dev-mode · on/off).
+// 위치 받기를 멈추고 지도에서 내 위치를 지운다(웹 철회 · 앱 다리 forgetHere). 타고 가는 중인 안내는 그대로 둔다
+function stopHere(){
+  const control=geolocate as unknown as {_watchState:string;_clearWatch():void};
+  if(control._watchState!=='OFF'){control._clearWatch();control._watchState='OFF';
+    geolocateButton?.classList.remove('maplibregl-ctrl-geolocate-active','maplibregl-ctrl-geolocate-active-error','maplibregl-ctrl-geolocate-background','maplibregl-ctrl-geolocate-background-error','maplibregl-ctrl-geolocate-waiting')}   // 켜진 모양이 남으면 위 누름 처리가 「이미 켜짐」으로 보고 막아 동의 시트가 다시 안 떴다(2026-12-29)
+  myLocation=null;lastFix=null;compass?.sync();phoneHeading(null);me.clear();trainFrameSoon(0);
+  (map.getSource('me') as maplibregl.GeoJSONSource|undefined)?.setData({type:'FeatureCollection',features:[]});
+}
+// 길찾기 · 이어 갈 타고 가기 · 승차권 초안 · 개발자 기록이 쥔 내 위치 좌표를 비운다
+function forgetSavedHere(){journey.forgetHere();forgetRideHere(rideStore);forgetDraftHere();forgetRideLog()}
+// 개발자 모드(앱 map/devMode.ts 와 같다): 개발자 회원(/api/me developer)에게만 메뉴 「개발 도구」 쪽에 보이고, 켠 값은 기기에 적는다(같은 이름 syung.dev-mode · on/off).
 // 켜짐 = 지금 주소의 ?fakegps=1 — 누르면 적고 붙이거나 빼서 지도를 다시 연다(# 는 그대로). 켜 둔 개발자 회원이면 회원을 받자마자 ?fakegps=1 로 다시 연다(앱처럼 지도는 그 전에 한 번 뜬다).
 // 앱 지도 모드(#app)는 앱 메뉴에 같은 칸이 있어 웹 칸은 늘 숨김(회원을 받지 않는다 — 아래 !appBridge)
 const DEV_MODE_STORE='syung.dev-mode';
 const devModeStored=()=>{try{return localStorage.getItem(DEV_MODE_STORE)==='on'}catch{return false}};
 const reopenFakeGps=(on:boolean)=>{const url=new URL(location.href);if(on)url.searchParams.set('fakegps','1');else url.searchParams.delete('fakegps');location.assign(url.href)};
-const devModeAllowed=(developer:boolean)=>{document.getElementById('menuDevMode')!.hidden=!developer;if(developer&&devModeStored()&&!fakeGpsPage)reopenFakeGps(true)};
+const devModeAllowed=(developer:boolean)=>{devToolsFor(developer);if(developer&&devModeStored()&&!fakeGpsPage)reopenFakeGps(true)};
 menu.press('toggleDevMode',fakeGpsPage);menu.on({switches:{toggleDevMode:()=>{try{localStorage.setItem(DEV_MODE_STORE,fakeGpsPage?'off':'on')}catch{/* 못 적으면 다음에 꺼진 채로 시작할 뿐 */}reopenFakeGps(!fakeGpsPage)}}});
-menu.on({switches:{togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleEvents:()=>setEvents(!eventsOn),toggleCrowd:()=>setCrowd(!crowdOn),toggleShadows:()=>setShadows(!shadowsOn)}});
+// 개발 도구(2026-12-29 사용자 「메뉴 빼긴한데 개발자들한테만 노출되게」): 개발자 회원인지가 바뀌면 절전 · 미리 짓기 · 성능 숫자를 다시 정하고 메뉴 줄을 보이거나 숨긴다.
+// 고른 값은 이 기기에 남아 있다 — 개발자일 때만 따른다. 웹은 회원 답(devRides), 앱 지도 모드는 다리 rideLogDeveloper 가 부른다. 앱의 성능 숫자는 앱이 정한다(다리 measure)
+function devToolsFor(on:boolean){if(on===devTools)return;devTools=on;prebuildOn=null;saverOn=saverStart({developer:on,saved:prefs.get('saver'),hash:location.hash});
+  menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);if(!saverOn)namesRest(false);trainFrameSoon(0);prebuildCity();
+  if(!appMapMode()){showFps(location.hash.includes('fps')||on&&prefs.get('fps')==='on');menu.press('toggleFps',measuring)}
+  menu.developer(on);if(!on)leavePage('menuDevTools');appBridge?.prefsChanged(prefsState())}
+function setFps(on:boolean){prefs.set('fps',on?'on':'off');showFps(on);menu.press('toggleFps',on)}
+menu.on({switches:{toggleFps:()=>setFps(!measuring),togglePrebuild:()=>setPrebuild(!prebuildWant()),toggleSaver:()=>setSaver(!saverOn),toggleCrowd:()=>setCrowd(!crowdOn),toggleShadows:()=>setShadows(!shadowsOn)}});
 // 언어(2026-12-09 사용자 「설정에 언어 변경」): 고른 값은 이 기기에(prefs lang · auto 가 기본 = 기기 · 브라우저 언어). 언어는 첫 스크립트가 사전을 끼워 넣을 때 정해지니 바꾸면 지도를 다시 연다
 // 주소의 ?lang 은 고른 값보다 먼저라 다시 열 때 뺀다. 앱 지도 모드는 메뉴 줄이 숨어 부르지 않는다(앱이 ?lang 로 정함)
 menu.language(prefs.get('lang')??'auto');
 // 고른 언어를 적고 화면을 다시 연다(설정의 언어 쪽 · 위치 동의 시트가 같이 쓴다)
 menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.set('lang',choice);const url=new URL(location.href);url.searchParams.delete('lang');location.assign(url.href)}});
 // ---- settings (header hamburger → right drawer): on/off switches ----
+let leavePage=(_id:string)=>{};
 {
   map.on('zoom',syncZoomOut);syncZoomOut();   // 축소하면 기본 지하철
   map.on('zoom',appStatus);appStatus();   // 앱 다리에 줌이 바뀔 때마다 알린다(머리줄 줌 표시는 뺐다)
@@ -1623,6 +1640,7 @@ menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.
   };
   for(const item of root.querySelectorAll<HTMLElement>('[data-menu-page]'))item.onclick=()=>{pageFrom=item;showPage(item.dataset.menuPage);if(item.dataset.menuPage==='menuModes')coasterEnter.warm()};   // 모드 메뉴를 연 사람만 롤코 자료를 미리 받는다
   back.onclick=()=>showPage(null);
+  leavePage=id=>{if($(id).hidden)return;showPage(null,false);if(isOpen())$('settingsClose').focus({preventScroll:true})};   // 연 쪽의 줄이 사라지면(개발자가 아니게 됨 · 위치 동의 철회) 목록으로
   const slideMs=matchMedia('(prefers-reduced-motion: reduce)').matches?0:260;let closeTimer=0;
   const setOpen=(o:boolean)=>{
     clearTimeout(closeTimer);btn.setAttribute('aria-expanded',String(o));
