@@ -1219,6 +1219,27 @@ if (headingButton) {
 		onRemove: () => group.remove()
 	}, "top-right");
 }
+var devZoom = document.createElement("div");
+devZoom.className = "maplibregl-ctrl maplibregl-ctrl-group dev-zoom";
+var devZoomControl = {
+	onAdd: () => devZoom,
+	onRemove: () => devZoom.remove()
+};
+function drawDevZoom() {
+	const text = map.getZoom().toFixed(1);
+	if (devZoom.textContent !== text) devZoom.textContent = text;
+}
+function showDevZoom(on) {
+	if (on === map.hasControl(devZoomControl)) return;
+	if (on) {
+		drawDevZoom();
+		map.addControl(devZoomControl, "top-right");
+		map.on("zoom", drawDevZoom);
+	} else {
+		map.off("zoom", drawDevZoom);
+		map.removeControl(devZoomControl);
+	}
+}
 function drawHeadingButton() {
 	if (!headingButton) return;
 	headingButton.parentElement.hidden = !headingKnown && !headingUp.on;
@@ -4817,6 +4838,7 @@ if (!appBridge) {
 		},
 		devRides: (on) => {
 			devModeAllowed(on);
+			showDevZoom(on);
 			rideDeveloper = on;
 			rideDeveloperKnown = true;
 			devRideLog?.setDeveloper(on);
