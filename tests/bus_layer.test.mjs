@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareBusData, visibleBusRoutes, busRequestURL, busPollDelay, createBusLayer, busRoutesNearStops, journeyBusRouteIds, journeyBusRange, arrivalParts, countdownText, placeStopPosts, busRowByName, busRoadScale} from '../web/bus/layer.mts';
+import {prepareBusData, visibleBusRoutes, busRequestURL, busPollDelay, createBusLayer, busRoutesNearStops, journeyBusRouteIds, journeyBusRange, arrivalParts, countdownText, placeStopPosts, busRowByName, BUS_LOOKS, busRoadScale} from '../web/bus/layer.mts';
 import {busFade, buildBusPath, busMotionDistance} from '../web/bus/motion.mts';
 import {busMercator} from '../web/bus/mesh.mts';
 import {createJourneyMap} from '../web/ui/journey.mts';
@@ -975,6 +975,26 @@ test('busRoadScale: screen 은 줌 15~18 화면 크기 그대로 · ground 는 �
   assert.ok(Math.abs(at15 - at18 * carGrow) < 1e-6 && at15 < 45, `줌 15 몸 길이 ${at15.toFixed(1)} m`);
   assert.ok(groundM(15, busRoadScale(15, 37.5, 3.1, BUS)) > 100, 'screen 은 줌 15 에서 100 m 넘게(기본 모드 그대로)');
 });
+
+test('기본 지도 버스만 20% 작다 — 심시티(ground)와 스타크래프트 유닛은 그대로, 누르는 범위는 줄이기 전 크기', () => withLayerFixture(layer => {
+  for (const zoom of [15, 16, 17, 18, 18.5, 20]) {
+    assert.ok(Math.abs(busRoadScale(zoom, 37.5, 3.1, BUS_LOOKS.bus) / busRoadScale(zoom, 37.5, 3.1, BUS) - .8) < 1e-9, `줌 ${zoom}: 기본 0.8배`);
+    assert.equal(busRoadScale(zoom, 37.5, 3.1, BUS_LOOKS.bus, 'ground'), busRoadScale(zoom, 37.5, 3.1, BUS, 'ground'), `줌 ${zoom}: 심시티 그대로`);
+  }
+  const r = layer.data.routeById.get(route.id), path = layer.geometry(r), at = [127.005, 37.505], zoom = 20;
+  layer.selectedRoute = route.id; layer.map.getZoom = () => zoom;
+  layer.map.getBounds = () => ({getWest: () => at[0] - .001, getSouth: () => at[1] - .001, getEast: () => at[0] + .001, getNorth: () => at[1] + .001});
+  layer.fleet.set('b', {row: {id: 'b'}, route: r, path, stale: false, receivedWall: Date.now(), observed: null, motion: {from: path.total / 4, to: path.total / 4, startedAt: 0, duration: 0}});
+  layer.map.querySourceFeatures = () => [];
+  const K = 512 * 2 ** zoom, ox = at[0] / 360 + .5, oy = .5 - Math.log(Math.tan(Math.PI / 4 + at[1] * Math.PI / 360)) / (2 * Math.PI), sx = K * 2 / 400, sy = K * 2 / 300;
+  const matrix = [sx, 0, 0, 0, 0, -sy, 0, 0, 0, 0, 0, 0, -ox * sx, oy * sy, 0, 1];
+  let drawn = null; layer.renderer.render = (gl, m, scene) => { drawn = scene.vehicles; };
+  const draw = (look, size) => { layer.look = look; layer.size = size; layer.render({}, matrix); assert.equal(drawn.length, 1, `${look} ${size}`); return {scale: drawn[0].scale, bounds: layer.hits[0].bounds}; };
+  const bus = draw('bus', 'screen'), unit = draw('siegeTank', 'screen');   // 유닛 = 줄이기 전 버스 크기
+  assert.ok(Math.abs(bus.scale / unit.scale - .8) < 1e-9, '그림은 0.8배');
+  assert.ok(unit.bounds[2] - unit.bounds[0] > 44, '최소 누르는 크기보다 큰 줌에서 본다');
+  assert.deepEqual(bus.bounds, unit.bounds, '누르는 범위는 줄이기 전 그대로');
+}, false));
 
 test('정류장을 열어 둔 동안 도착정보를 30초마다 계속 받고, 안 볼 때는 쉬었다가 다시 보면 바로 받는다', t => withLayerFixture(async (layer, requested) => {
   const asks = () => requested.filter(url => url.includes('stop=')).length, settle = () => new Promise(resolve => setImmediate(resolve)), before = arrivalBody;

@@ -110,8 +110,11 @@ export interface BusLayerOptions {
 // sizeK: 줌 15 부터 크기 배수 — 버스는 따라가기(줌 17)에서 화면 약 37 × 12 px 라 '쥐똥만' 했다(2026-10-20 덕배), 가마는 따로 맞춰 둔 크기 그대로
 // growFrom: 이 줌 위로는 화면 크기 고정을 풀고 지도와 같이 커진다 — 버스 18(행님 2026-10-22: 18 이상에서 축소되지 않게, 스타크래프트 버스 유닛도 이 칸) · 가마 17
 // dotPx: 평면 모드 점 — 차로 · 땅 위 크기를 따르지 않고 늘 화면 지름 이만큼(줌 13 기준, 줌 하나 오를 때마다 2^(1/8)배 — 열차 점과 같은 비율, 조금 작게)
-type BusLook = { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number; dotPx?:number };
-const BUS_LOOKS:Record<string, BusLook>={bus:{widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1},dot:{widthK:1.2,halfWidth:.6,dotPx:16}};
+// screenK: 화면 크기 방식(size 'screen')일 때만 더 곱하는 배수 — 기본 지도 버스만 20% 작게(2026-12-29 사용자 「버스 크기좀 좀 줄이고싶은데」). 심시티(ground)는 그대로,
+//   누르는 범위는 줄이기 전 크기로 잰다
+type BusLook = { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number; screenK?:number; dotPx?:number };
+const UNIT_LOOK:BusLook={widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6};   // 아래 표에 없는 모양(스타크래프트 유닛)
+export const BUS_LOOKS:Record<string, BusLook>={bus:{...UNIT_LOOK,screenK:.8},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1},dot:{widthK:1.2,halfWidth:.6,dotPx:16}};
 // 도시 차가 멀리서 안 사라지게 키우는 규칙(city/life.mts grow — 도시 팩 carSizeM[0] 4.3 m 차가 5 px 밑으로 안 줄게): 땅 위 크기 버스도 같은 배수로 키운다
 const CITY_CAR_M = 4.3, CITY_CAR_MIN_PX = 5;
 // 땅 위 크기 버스를 모두 이만큼 키운다 — 줌 18 크기(약 14 m)를 그대로 두면 따라가기(줌 17)에서 약 30 × 11 px 로 '쥐똥만' 하던 37 × 12 px 보다 작았다
@@ -130,7 +133,7 @@ export function busRoadScale(zoom:number, lat:number, laneWidth:number, look:Bus
   // 조선 모드의 가마: 줌 17 위로는 지도와 같이 커진다 — 줌 17 에서 보이는 크기(땅 위 약 18 m)를 그대로 (2026-10-10 덕배: 확대할수록
   // 작아 보여 안 보인다. 화면 크기를 12~16.5 px 로 묶어 줌 20 에서는 땅 위 3 m 로 줄었다)
   const grow=2**(zoom-(look.growFrom??17));
-  return (look.growFrom&&zoom>look.growFrom?near(look.growFrom,fit/grow)*grow:near(zoom,fit))*(look.sizeK||1);
+  return (look.growFrom&&zoom>look.growFrom?near(look.growFrom,fit/grow)*grow:near(zoom,fit))*(look.sizeK||1)*(look.screenK||1);
 }
 
 // 정류장은 줌 16 부터(2026-12-10 사용자 「버스정류장은 너무 많으니 확대했을 때만」 — 정류장 이름도 정류장과 같이) — 버스는 15 그대로
@@ -1301,7 +1304,7 @@ class BusLayer {
       else pose=regional?this.regionPose(bus,distance):busLinePointAt(this.snappedLine(bus.route,bus.path),distance);
       if(!pose||!contains(view,pose.coordinate))continue;   // 지금 화면으로(this.box 는 멈춘 뒤에야 새로 잡혀 따라가는 동안 낡는다)
       // 차로가 충분히 넓은 줌(18쯤)에서는 바퀴까지 차로 안에. 그보다 멀면 최소 크기를 지킨다(busRoadScale)
-      const L=BUS_LOOKS[this.look]||BUS_LOOKS.bus!;   // 모양(모드 설정 buses.look): 버스 · 가마
+      const L=BUS_LOOKS[this.look]||UNIT_LOOK;   // 모양(모드 설정 buses.look): 버스 · 가마 · 유닛
       // 고른 노선을 멀리서 볼 때(노선 전체): 노선 선과 같은 색 · 작은 크기라 버스가 선에 묻혔다(2026-10-20 덕배) — 1.5배. 버스는 모두 같은 크기,
       // 고른 · 곧 올 버스는 키우지 않고 바닥 파장으로(덕배: 일부러 키우지 말자).
       // 색은 노선과 같은 계열을 조금 진하게(밝은 화면 × .88 · 다크 × .65) 하고 아래에 밝은 타원 바탕(mesh 의 그림자 원반, selected 2 · 3)으로 선과 떼어 놓는다
@@ -1311,18 +1314,23 @@ class BusLayer {
         :routeView?busModelScale(zoom)*1.5:overview?busModelScale(zoom)
         :busRoadScale(zoom,pose.coordinate[1],pose.laneWidth!,L,this.size);   // 크기 방식(모드 설정 buses.size): 화면 · 땅 위
       const world=busMercator(pose.coordinate),yaw=(pose.heading-90)*Math.PI/180;
-      const c=Math.cos(yaw),s=Math.sin(yaw),corners:ScreenPt[]=[];
-      for(const x of [-1.55,1.55])for(const y of [-L.halfWidth,L.halfWidth])for(const z of [0,1.35]){
-        const q=project([world[0]+(c*x-s*y)*scale*unit,world[1]+(s*x+c*y)*scale*unit],z*scale*unit);if(q)corners.push(q);
-      }
-      if(corners.length!==8)continue;const rectangle=bounds(corners);
-      if(!intersects(rectangle,[0,0,width,height]))continue;
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      const boxAt=(size:number):Rect|null=>{   // 이 크기로 그렸을 때 화면 네모
+        const corners:ScreenPt[]=[];
+        for(const x of [-1.55,1.55])for(const y of [-L.halfWidth,L.halfWidth])for(const z of [0,1.35]){
+          const q=project([world[0]+(c*x-s*y)*size*unit,world[1]+(s*x+c*y)*size*unit],z*size*unit);if(q)corners.push(q);
+        }
+        return corners.length===8?bounds(corners):null;
+      };
+      const rectangle=boxAt(scale);
+      if(!rectangle||!intersects(rectangle,[0,0,width,height]))continue;
+      const shrink=!overview&&this.size!=='ground'?L.screenK||1:1,touch=shrink===1?rectangle:boxAt(scale/shrink)||rectangle;   // 누르는 범위는 줄이기 전 크기
       const p=project(world,.7*scale*unit),selected=this.selection?.kind==='bus'&&this.selection.id===bus.row.id||this.stopFollow===bus.row.id;
       const run=!this.reduced.matches&&!bus.stale&&now<bus.motion.startedAt+bus.motion.duration;
       const moves=run&&busMotionDistance(bus.motion,now+250)-busMotionDistance(bus.motion,now)>.01;   // 조선 모드의 가마꾼은 실제로 나아가는 동안만 달린다(앞질러 서서 기다리는 동안은 선다)
       const body=routeView?rgb(color(bus.route,this.theme)).map(v=>v*(this.theme==='dark'?.65:.88)):rgb(bus.route.type==='circular'?'#EAB308':color(bus.route,this.theme));
       vehicles.push({world,yaw,scale,rgb:body,alpha:(bus.stale?.55:1)*(fade?.alpha??1),label:vehicleLabel(bus.route.name),selected:routeView?(this.stopFollow===bus.row.id?3:2):selected,moving:moves,phase:stepPhase(bus.row.id)});
-      this.hits.push({x:p!.x,y:p!.y,bounds:hitBox(rectangle,this.phone?44:24),bus,coordinate:pose.coordinate,heading:pose.heading,laneWidth:pose.laneWidth,scale});
+      this.hits.push({x:p!.x,y:p!.y,bounds:hitBox(touch,this.phone?44:24),bus,coordinate:pose.coordinate,heading:pose.heading,laneWidth:pose.laneWidth,scale});
       if(run||selected||fade?.fading)moving=true;   // 고른 버스의 바닥 파장도 움직이는 동안처럼 다시 그린다
       if(vehicles.length>=(this.phone?160:320))break;
     }
