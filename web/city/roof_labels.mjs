@@ -5,6 +5,7 @@ import { schoolSignName } from "../map/building_use.mjs";
 import { pickTag, splitPicked } from "../map/shops.mjs";
 import { placeLookFor } from "../lib/station_signs.mjs";
 import { cityFarFade, cityGrow, smoothstep } from "./zoom_gate.mjs";
+import { RoofLabelGL } from "./roof_label_gl.mjs";
 // web/city/roof_labels.mts
 var EARTH_M = 40075016.686;
 var mercX = (lng) => (180 + lng) / 360;
@@ -225,6 +226,9 @@ var FADE_MS = 200;
 var PLACE_MS = 120;
 var TURN_PLACE_MS = 400;
 var FONT = "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif";
+var APART = /^[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}가-힣ㄱ-ㆎ\p{N}\p{P}\p{Sc}\p{Sm}\p{Zs}]*$/u;
+var PHASES = 2;
+var SOON_READ = 12;
 var COLLECT_WAIT_MS = 400;
 function nearby(lists, { west, east, north, south, mpu }) {
 	const candidates = [], seen = /* @__PURE__ */ new Set();
@@ -258,6 +262,13 @@ var RoofLabels = class {
 		this.pixel = null;
 		this.pr = 1;
 		this.sweep = false;
+		this.glass = null;
+		this.texts = /* @__PURE__ */ new Map();
+		this.images = /* @__PURE__ */ new Map();
+		this.soon = [];
+		this.soonKey = "";
+		this.soonOf = null;
+		this.style = "";
 		this.stampOf = createTileStamp(deps.map);
 		this.readTiles = createTileReader(deps.map);
 		this.gridDone = null;
@@ -325,6 +336,7 @@ var RoofLabels = class {
 		if (on) this.collect();
 		else {
 			this.pixel?.clear();
+			this.glass?.clear();
 			this.dropKeep();
 			this.candidates = [];
 			this.placed = [];
@@ -530,7 +542,7 @@ var RoofLabels = class {
 		this.icons.set(kind, canvas);
 		return canvas;
 	}
-	draw(M, avoid) {
+	draw(M, avoid, gl = null) {
 		if (!this.on) return;
 		if (this.deps.away()) {
 			this.show(false);
@@ -549,12 +561,18 @@ var RoofLabels = class {
 		const looks = new Map(Object.keys(LAYERS).map((kind) => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
 		const restyled = lookKey !== this.lookKey;
 		this.lookKey = lookKey;
-		if (!moved && !this.dirty && !this.fading && !restyled) return;
-		const zoom = map.getZoom(), pr = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), CW = Math.round(W * pr), CH = Math.round(H * pr);
+		const ratio = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), onGlass = !!gl && !pixel && Math.abs(gl.canvas.width - W * ratio) <= 1 && Math.abs(gl.canvas.height - H * ratio) <= 1 && !gl.isContextLost() && !this.glass?.broken;
+		const swapped = onGlass === !this.glass?.last.length && this.placed.length > 0;
+		if (!moved && !this.dirty && !this.fading && !restyled && !swapped) {
+			if (onGlass && this.glass) this.glass.redraw();
+			return;
+		}
+		const zoom = map.getZoom(), pr = ratio, CW = Math.round(W * pr), CH = Math.round(H * pr);
 		this.pr = pr;
-		if (this.canvas.width !== CW || this.canvas.height !== CH) {
-			this.canvas.width = CW;
-			this.canvas.height = CH;
+		const boardW = onGlass ? 1 : CW, boardH = onGlass ? 1 : CH;
+		if (this.canvas.width !== boardW || this.canvas.height !== boardH) {
+			this.canvas.width = boardW;
+			this.canvas.height = boardH;
 		}
 		this.canvas.style.width = view.style.width;
 		this.canvas.style.height = view.style.height;
@@ -578,7 +596,8 @@ var RoofLabels = class {
 				if (!layer || zoom < layer.minzoom) continue;
 				if (candidate.signed && zoom >= 18) continue;
 				const at = project(candidate);
-				if (!at || at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
+				if (!at) continue;
+				if (at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
 				onScreen++;
 				if (this.grid.blocked(candidate.x, candidate.y, at.zM, camX, camY, camZ, mpu, scale)) {
 					hidden++;
@@ -627,6 +646,31 @@ var RoofLabels = class {
 			this.sweep = false;
 			pixel.keepOnly(drawn.map(([item]) => item.lines));
 		}
+		if (onGlass) {
+			this.show(false);
+			drawn.sort((one, two) => one[0].sy - two[0].sy);
+			const style = JSON.stringify([pr, ...[...looks.values()].map(({ color, halo, haloWidth, opacity }) => [
+				color,
+				halo,
+				haloWidth,
+				opacity
+			])]);
+			if (style !== this.style) {
+				this.style = style;
+				this.texts.clear();
+				this.images.clear();
+			}
+			const glass = this.glass ??= new RoofLabelGL(gl);
+			glass.draw(drawn.map(([item, value]) => this.sprite(item, looks.get(item.c.kind), value, pr)), style);
+			this.prepare(glass, looks, zoom, pr);
+			if (this.fading) map.triggerRepaint();
+			return;
+		}
+		if (this.glass) {
+			if (pixel) {
+				if (this.glass.texture) this.glass.clear();
+			} else this.glass.last = [];
+		}
 		const pen = this.pen;
 		pen.setTransform(1, 0, 0, 1, 0, 0);
 		pen.clearRect(0, 0, CW, CH);
@@ -664,6 +708,117 @@ var RoofLabels = class {
 		}
 		pen.globalAlpha = 1;
 		if (this.fading) map.triggerRepaint();
+	}
+	sprite({ c, lines, size, sx, sy }, look, value, pr) {
+		const step = Math.round(size * 4) / 4;
+		return {
+			pieces: this.pieces(c, lines, step, look, pr),
+			x: sx * pr,
+			y: sy * pr,
+			scale: size / step,
+			alpha: value
+		};
+	}
+	pieces({ kind, icon: iconKind }, lines, size, look, pr) {
+		const key = `${kind}|${size}|${iconKind ?? ""}|${lines.join("\n")}`, known = this.texts.get(key);
+		if (known) return known;
+		if (this.texts.size > 3e3) {
+			this.texts.clear();
+			this.images.clear();
+		}
+		const icon = iconKind ? this.icon(iconKind) : null, first = this.textTop(kind, 0, size, lines.length), found = [];
+		if (icon) {
+			const edge = Math.ceil(8 * pr) + 1;
+			found.push({
+				x: 0,
+				y: 0,
+				image: {
+					key: `${kind}|icon|${iconKind}`,
+					left: -edge,
+					top: -edge,
+					width: edge * 2,
+					height: edge * 2,
+					paint: (pen) => {
+						pen.scale(pr, pr);
+						pen.globalAlpha = look.opacity;
+						pen.imageSmoothingEnabled = true;
+						pen.drawImage(icon, -8, -8, 16, 16);
+					}
+				}
+			});
+		}
+		lines.forEach((line, index) => {
+			const y = Math.round((first + index * size * 1.2) * pr), marks = this.marks(line, size, pr);
+			for (const halo of [true, false]) for (const { text, width, x, phase } of marks) found.push({
+				x,
+				y,
+				image: this.image(text, width, size, phase, halo, look, pr)
+			});
+		});
+		this.texts.set(key, found);
+		return found;
+	}
+	marks(line, size, pr) {
+		const { pen } = this;
+		pen.font = `${size}px ${FONT}`;
+		const widthOf = (text) => pen.measureText(text).width, start = -widthOf(line) / 2;
+		let before = "";
+		return (APART.test(line) ? [...line] : [line]).flatMap((text) => {
+			before += text;
+			if (!text.trim()) return [];
+			const width = widthOf(text), at = Math.round((start + widthOf(before) - width) * pr * PHASES), x = Math.floor(at / PHASES);
+			return [{
+				text,
+				width,
+				x,
+				phase: at - x * PHASES
+			}];
+		});
+	}
+	image(text, width, size, phase, halo, look, pr) {
+		const key = `${halo ? `halo|${look.halo}|${look.haloWidth}` : `text|${look.color}`}|${look.opacity}|${size}|${phase}|${text}`, known = this.images.get(key);
+		if (known) return known;
+		const edge = (halo ? look.haloWidth : 0) + 1.5, shift = phase / PHASES, left = -Math.ceil(edge * pr), top = left;
+		const image = {
+			key,
+			left,
+			top,
+			width: Math.ceil(shift + (width + edge) * pr) - left,
+			height: Math.ceil((size * 1.2 + edge) * pr) - top,
+			paint: (pen) => {
+				pen.translate(shift, 0);
+				pen.scale(pr, pr);
+				pen.globalAlpha = look.opacity;
+				pen.textAlign = "left";
+				pen.textBaseline = "top";
+				pen.lineJoin = "round";
+				pen.font = `${size}px ${FONT}`;
+				if (halo) {
+					pen.lineWidth = look.haloWidth * 2;
+					pen.strokeStyle = look.halo;
+					pen.strokeText(text, 0, 0);
+				} else {
+					pen.fillStyle = look.color;
+					pen.fillText(text, 0, 0);
+				}
+			}
+		};
+		this.images.set(key, image);
+		return image;
+	}
+	prepare(glass, looks, zoom, pr) {
+		const step = (kind) => Math.round(this.textSize(kind, zoom) * 4) / 4, kinds = [...looks.keys()].filter((kind) => zoom >= (this.deps.map.getLayer(LAYERS[kind])?.minzoom ?? Infinity)), key = `${this.style}|${kinds.map((kind) => kind + step(kind)).join()}`;
+		if (this.soonOf !== this.candidates || this.soonKey !== key) {
+			this.soonOf = this.candidates;
+			this.soonKey = key;
+			this.soon = this.candidates.filter(({ kind }) => kinds.includes(kind));
+			glass.waiting = [];
+		}
+		if (glass.waiting.length) return;
+		for (const candidate of this.soon.splice(-SOON_READ)) {
+			const size = step(candidate.kind);
+			for (const { image } of this.pieces(candidate, this.measure(candidate.text, size, candidate.kind).lines, size, looks.get(candidate.kind), pr)) if (!glass.slots.has(image.key)) glass.waiting.push(image);
+		}
 	}
 	textTop(kind, sy, size, lines) {
 		if (kind === "bld") return sy - lines * this.lineH(size) / 2;

@@ -684,7 +684,7 @@ function createTrainOverlay({ map, maplibregl, signTextSize, rider, perspectiveR
 				bearing: map.getBearing()
 			}, m.clientWidth, m.clientHeight);
 		}
-		live.roofLabels?.draw(pd.mainMatrix, () => [...drawnSigns.map((sign) => signBounds(sctx, sign)), ...[meShape, markShape].flatMap((shape) => shape && shape.length > 2 ? [shapeBox(shape)] : [])]);
+		live.roofLabels?.draw(pd.mainMatrix, () => [...drawnSigns.map((sign) => signBounds(sctx, sign)), ...[meShape, markShape].flatMap((shape) => shape && shape.length > 2 ? [shapeBox(shape)] : [])], gl);
 		smooth?.show();
 		drawSigns(pd.mainMatrix);
 	};

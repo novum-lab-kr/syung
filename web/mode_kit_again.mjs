@@ -6124,7 +6124,7 @@ function withPassageLift(pack) {
 	}
 	return out;
 }
-var VS$12 = `#version 300 es
+var VS$13 = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_xy;layout(location=1) in float a_z;layout(location=2) in vec4 a_nk;layout(location=3) in float a_u;
 layout(location=4) in vec4 a_wall;layout(location=5) in vec4 a_bld;layout(location=6) in vec4 a_misc;
@@ -6376,7 +6376,7 @@ void main(){
     if(v_z>rail-u_thBand.x&&v_z<rail+u_thBand.y)discard;}
   o=vec4(0.0);
 }`;
-var FS$10 = `#version 300 es
+var FS$11 = `#version 300 es
 precision highp float;
 in vec3 v_n;in float v_z;in float v_u;in vec2 v_wm;flat in vec4 v_wall;flat in vec4 v_bld;flat in vec4 v_misc;flat in float v_kind;
 uniform vec4 u_tA[6];uniform vec4 u_tB[6];uniform vec4 u_tC[6];uniform vec4 u_tD[6];uniform vec4 u_tE[6];uniform vec4 u_tF[6];uniform vec4 u_tG[6];
@@ -7137,8 +7137,8 @@ var CityBuildings = class {
 		let c = this.ctx.get(gl);
 		if (!c) {
 			c = {
-				color: compile$1(gl, VS$12, FS$10),
-				depth: compile$1(gl, VS$12, FS_DEPTH),
+				color: compile$1(gl, VS$13, FS$11),
+				depth: compile$1(gl, VS$13, FS_DEPTH),
 				inst: {},
 				tpl: {}
 			};
@@ -7151,10 +7151,10 @@ var CityBuildings = class {
 		if (paint) {
 			const made = C.watercolor ??= /* @__PURE__ */ new Map();
 			let prog = made.get(paint);
-			if (!prog) made.set(paint, prog = compile$1(gl, paint.lines ? watercolorShader(VS$12, paint) : VS$12, watercolorShader(FS$10, paint)));
+			if (!prog) made.set(paint, prog = compile$1(gl, paint.lines ? watercolorShader(VS$13, paint) : VS$13, watercolorShader(FS$11, paint)));
 			return prog;
 		}
-		return this.P.pack.village ? C.village ||= compile$1(gl, VS$12, villageShader(FS$10)) : this.P.pack.hanok ? C.hanok ||= compile$1(gl, VS$12, hanokShader(FS$10)) : C.color;
+		return this.P.pack.village ? C.village ||= compile$1(gl, VS$13, villageShader(FS$11)) : this.P.pack.hanok ? C.hanok ||= compile$1(gl, VS$13, hanokShader(FS$11)) : C.color;
 	}
 	template(gl, C, kind) {
 		const T = INST$5[kind].tpl(this.P), key = Array.from(T.verts).join(",");
@@ -8640,7 +8640,7 @@ var CityBuildings = class {
 	}
 	drawModels(gl, C, depthOnly, glass, zoom, list, box) {
 		const skin = MODEL_SKINS[this.P.race?.skin ?? ""] ?? 0;
-		const prog = depthOnly ? C.modelDepth ||= compile$1(gl, VS_MODEL, FS_DEPTH) : (C.modelColor ||= {})[skin] ||= compile$1(gl, skinned(VS_MODEL, skin), skinned(FS$10, skin)), u = prog.u;
+		const prog = depthOnly ? C.modelDepth ||= compile$1(gl, VS_MODEL, FS_DEPTH) : (C.modelColor ||= {})[skin] ||= compile$1(gl, skinned(VS_MODEL, skin), skinned(FS$11, skin)), u = prog.u;
 		const cull = gl.isEnabled(gl.CULL_FACE);
 		gl.disable(gl.CULL_FACE);
 		gl.useProgram(prog.p);
@@ -8689,7 +8689,7 @@ var CityBuildings = class {
 		let draws = 0;
 		for (const [kind, I] of Object.entries(INST$5)) {
 			if (!list.some((t) => t.g.inst[kind])) continue;
-			const C2 = C.inst[kind] || (C.inst[kind] = {}), prog = depthOnly ? C2.depth ||= compile$1(gl, I.vs, FS_DEPTH) : C2.color ||= compile$1(gl, I.vs, hanokShader(FS$10)), u = prog.u, stride = INST_STRIDES[kind];
+			const C2 = C.inst[kind] || (C.inst[kind] = {}), prog = depthOnly ? C2.depth ||= compile$1(gl, I.vs, FS_DEPTH) : C2.color ||= compile$1(gl, I.vs, hanokShader(FS$11)), u = prog.u, stride = INST_STRIDES[kind];
 			let used = false;
 			for (const { g, m, M, chunks } of list) {
 				const gi = g.inst[kind];
@@ -9155,12 +9155,12 @@ function buildPool() {
 	]) data.push(p[0], p[1], z, 0, 0, 1, 3);
 	return new Float32Array(data);
 }
-var TORCH_STRIDE, POOL_RADIUS, VS$11, FS$9, TORCH_TOP, PalaceTorches;
+var TORCH_STRIDE, POOL_RADIUS, VS$12, FS$10, TORCH_TOP, PalaceTorches;
 var init_monument_torches = __esmMin((() => {
 	init_monument_cells();
 	TORCH_STRIDE = 7;
 	POOL_RADIUS = 4.6;
-	VS$11 = `#version 300 es
+	VS$12 = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nrm; layout(location=2) in float a_kind;
 layout(location=3) in vec2 a_inst;   // 동 · 북 자리(m)
 uniform mat4 u_matrix; uniform float u_mu, u_grow; uniform vec2 u_at;
@@ -9170,7 +9170,7 @@ void main(){
   v_ph = fract(sin(dot(a_inst, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;   // 횃불마다 다른 흔들림 박자
   gl_Position = u_matrix * vec4((u_at + vec2(a_pos.x + a_inst.x, -(a_pos.y + a_inst.y))) * u_mu, a_pos.z * u_mu * u_grow, 1.);
 }`;
-	FS$9 = `#version 300 es
+	FS$10 = `#version 300 es
 precision highp float; in vec3 v_n; in float v_k; in vec3 v_p; in float v_ph; uniform float u_time, u_grow; uniform vec3 u_col[3];
 out vec4 o;
 void main(){
@@ -9205,7 +9205,7 @@ void main(){
 			}
 		}
 		program(gl) {
-			const { vs, fs } = styledShaders("torch", VS$11, FS$9);
+			const { vs, fs } = styledShaders("torch", VS$12, FS$10);
 			this.look = shaderLook();
 			this.p = compileProgram(gl, vs, fs);
 			wirePaper(gl, this.p);
@@ -9337,7 +9337,7 @@ void main(){
 	};
 }));
 // dist/web/city/monument_trees.mjs
-var TREE_COLORS, TC, toRgb, TREE_STRIDE, TreeWriter, buildTemplate, VS$10, FS$8, TREE_SCALE_MAX, TREE_TOP, SPECIES, PalaceTrees;
+var TREE_COLORS, TC, toRgb, TREE_STRIDE, TreeWriter, buildTemplate, VS$11, FS$9, TREE_SCALE_MAX, TREE_TOP, SPECIES, PalaceTrees;
 var init_monument_trees = __esmMin((() => {
 	init_monument_cells();
 	TREE_COLORS = [
@@ -9509,7 +9509,7 @@ var init_monument_trees = __esmMin((() => {
 		}
 		return new Float32Array(w.data);
 	};
-	VS$10 = `#version 300 es
+	VS$11 = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nrm; layout(location=2) in float a_kind;
 layout(location=3) in vec4 a_inst;   // 동 · 북 자리(m) · 크기 · 돌림(라디안)
 uniform mat4 u_matrix; uniform float u_mu, u_grow; uniform vec2 u_at;
@@ -9523,7 +9523,7 @@ void main(){
   v_h = fract(sin(dot(a_inst.xy, vec2(12.9898, 78.233))) * 43758.5453);   // 나무마다 조금씩 다른 밝기
   gl_Position = u_matrix * vec4((u_at + vec2(q.x, -q.y)) * u_mu, p.z * u_mu * u_grow, 1.);
 }`;
-	FS$8 = `#version 300 es
+	FS$9 = `#version 300 es
 precision highp float; in vec3 v_n; in float v_k; in float v_h; uniform vec3 u_light; uniform vec2 u_lit; uniform float u_night; uniform vec3 u_col[7];
 out vec4 o;
 void main(){
@@ -9550,7 +9550,7 @@ void main(){
 			this.program(gl);
 		}
 		program(gl) {
-			const { vs, fs } = styledShaders("grove", VS$10, FS$8);
+			const { vs, fs } = styledShaders("grove", VS$11, FS$9);
 			this.look = shaderLook();
 			this.p = compileProgram(gl, vs, fs);
 			wirePaper(gl, this.p);
@@ -9705,7 +9705,7 @@ void main(){
 }));
 // dist/web/city/monuments.mjs
 var monuments_exports = /* @__PURE__ */ __exportAll({ Monuments: () => Monuments });
-var ZONES, VS$9, FS$7, RING_PAD_M, Monuments;
+var ZONES, VS$10, FS$8, RING_PAD_M, Monuments;
 var init_monuments = __esmMin((() => {
 	init_monument_parts();
 	init_monument_cells();
@@ -9741,7 +9741,7 @@ var init_monuments = __esmMin((() => {
 		pungnap: () => __vitePreload(() => import("./city/monuments_pungnap.mjs"), [], kitFileUrl("city/monuments.mjs")),
 		mongchon: () => __vitePreload(() => import("./city/monuments_mongchon.mjs"), [], kitFileUrl("city/monuments.mjs"))
 	};
-	VS$9 = `#version 300 es
+	VS$10 = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nrm; layout(location=2) in vec2 a_kind;
 uniform mat4 u_matrix; uniform float u_mu, u_grow; uniform vec2 u_at, u_rot;   // u_grow: 줌 · 거리에 따른 높이 비율(도시 건물의 u_grow 와 같은 값)
 out vec3 v_n, v_p; out vec2 v_k;
@@ -9751,7 +9751,7 @@ void main(){
   v_n = vec3(a_nrm.x * u_rot.x - a_nrm.y * u_rot.y, -(a_nrm.x * u_rot.y + a_nrm.y * u_rot.x), a_nrm.z);
   gl_Position = u_matrix * vec4((u_at + q) * u_mu, a_pos.z * u_mu * u_grow, 1.);
 }`;
-	FS$7 = `#version 300 es
+	FS$8 = `#version 300 es
 precision highp float; in vec3 v_n, v_p; in vec2 v_k; uniform vec3 u_light; uniform vec2 u_lit; uniform float u_night; uniform bool u_openingsOnly; uniform vec3 u_col[36];
 out vec4 o;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
@@ -9853,7 +9853,7 @@ void main(){
 		trees = new PalaceTrees();
 		torches = new PalaceTorches();
 		program(gl) {
-			const { vs, fs } = styledShaders("monument", VS$9, FS$7);
+			const { vs, fs } = styledShaders("monument", VS$10, FS$8);
 			this.look = shaderLook();
 			this.p = compileProgram(gl, vs, fs);
 			wirePaper(gl, this.p);
@@ -10810,7 +10810,7 @@ var STONE = {
 		dark: "#C8BFAE"
 	}
 };
-var VS$8 = `#version 300 es
+var VS$9 = `#version 300 es
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nrm; layout(location=2) in vec3 a_m;
 uniform mat4 u_matrix; uniform float u_mu; uniform vec2 u_at, u_rot;
 out vec3 v_n; out vec3 v_p; out vec3 v_m;
@@ -10820,7 +10820,7 @@ void main(){
   v_n = vec3(a_nrm.x * u_rot.x - a_nrm.y * u_rot.y, -(a_nrm.x * u_rot.y + a_nrm.y * u_rot.x), a_nrm.z); v_p = a_pos; v_m = a_m;
   gl_Position = u_matrix * vec4((u_at + q) * u_mu, a_pos.z * u_mu, 1.);
 }`;
-var FS$6 = `#version 300 es
+var FS$7 = `#version 300 es
 precision highp float; in vec3 v_n; in vec3 v_p; in vec3 v_m; uniform vec3 u_light; uniform vec2 u_lit; uniform float u_night, u_woodTower, u_split, u_lattice, u_H;
 uniform vec3 u_glass, u_frame, u_seamC, u_crownC, u_wood, u_plaster, u_giwa, u_gold, u_win, u_dan, u_green, u_blue, u_stoneB;
 out vec4 o;
@@ -10929,7 +10929,7 @@ var CityLandmarks = class {
 		this.MT = /* @__PURE__ */ new Float32Array(16);
 	}
 	program(gl) {
-		const { vs, fs } = styledShaders("landmark", VS$8, FS$6);
+		const { vs, fs } = styledShaders("landmark", VS$9, FS$7);
 		this.look = shaderLook();
 		this.p = compileProgram(gl, vs, fs);
 		wirePaper(gl, this.p);
@@ -12018,7 +12018,7 @@ function buildBoat(lod) {
 	if (lod) oars(M, lod > 1 ? 6 : 4);
 	return M.buffer();
 }
-var VS$7 = `#version 300 es
+var VS$8 = `#version 300 es
 precision highp float;
 in float a_x;in vec3 a_p;in vec3 a_n;in float a_part;in float a_slot;
 in vec3 i_o;in vec3 i_F;in vec3 i_R;in vec3 i_U;in vec2 i_LW;in vec3 i_rgb;in float i_flag;in float i_seed;in float i_label;
@@ -12055,7 +12055,7 @@ void main(){
   gl_Position=u_matrix*vec4(w,1.);
   v_loc=vec3(a_x,p.y,p.z);v_n=i_F*nn.x+i_R*nn.y+i_U*nn.z;
 }`;
-var FS$5 = `#version 300 es
+var FS$6 = `#version 300 es
 precision highp float;
 in vec3 v_loc;in vec3 v_n;in float v_fold;flat in vec3 v_rgb;flat in float v_part;flat in float v_slot;flat in vec2 v_LW;flat in float v_seed;flat in float v_label;
 uniform float u_alpha,u_amb,u_dif,u_dark,u_rows;uniform vec3 u_pal[${PAL$1}];uniform vec3 u_light;uniform sampler2D u_atlas;uniform vec4 u_fl,u_fn;
@@ -12175,7 +12175,7 @@ var TurtleShips = class TurtleShips {
 	}
 	init(gl) {
 		if (this.p) return;
-		this.p = compile(gl, VS$7, FS$5);
+		this.p = compile(gl, VS$8, FS$6);
 		const inst = [
 			"i_o",
 			"i_F",
@@ -13849,11 +13849,11 @@ function buildRideTrack(frames, { mpu, origin, pack = PARK_DEFAULTS }) {
 	}
 	return out.subarray(0, o);
 }
-var VS$6 = `#version 300 es
+var VS$7 = `#version 300 es
 in vec3 a_p;in vec3 a_c;in float a_f;uniform mat4 u_matrix;uniform vec3 u_eye;uniform float u_mpu;
 out vec3 v_c;out float v_f,v_d;
 void main(){gl_Position=u_matrix*vec4(a_p,1.);v_c=a_c;v_f=a_f;v_d=length(a_p-u_eye)/u_mpu;}`;
-var FS$4 = `#version 300 es
+var FS$5 = `#version 300 es
 precision highp float;in vec3 v_c;in float v_f,v_d;uniform vec2 u_fade;uniform float u_tint;out vec4 o;
 void main(){float a=1.-v_f*smoothstep(u_fade.x,u_fade.y,v_d);if(a<.01)discard;o=vec4(v_c*u_tint*a,a);}`;
 var RideTrack = class {
@@ -13871,8 +13871,8 @@ var RideTrack = class {
 			return x;
 		};
 		const p = gl.createProgram();
-		gl.attachShader(p, sh(gl.VERTEX_SHADER, VS$6));
-		gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS$4));
+		gl.attachShader(p, sh(gl.VERTEX_SHADER, VS$7));
+		gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS$5));
 		gl.linkProgram(p);
 		if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
 		this.p = p;
@@ -15275,7 +15275,7 @@ var BUILD = {
 var RIDE_PROJECT = `
 vec4 rideProject(vec3 p){ return u_matrix * vec4(i_org + p * i_s.w, 1.); }
 `;
-var VS$5 = `#version 300 es
+var VS$6 = `#version 300 es
 layout(location=0) in vec3 a_v;      // turned by the animation
 layout(location=1) in vec3 a_w;      // not turned
 layout(location=2) in vec3 a_n;
@@ -15321,7 +15321,7 @@ void main(){
   v_obj = v + w;                                  // 움직이기 전 미터 좌표: 무늬가 부품과 함께 돈다
   v_part = vec2(a_k.x < 1.5 || abs(a_k.x - 4.) < .5 || abs(a_k.x - 6.) < .5 ? 0. : 1., a_k.z);   // 0 칠한 판(놀이기구 색 · 빨강 · 크림) · 1 쇠 구조; 기둥(1) · 바퀴 테(2)
 }`;
-var FS$3 = `#version 300 es
+var FS$4 = `#version 300 es
 precision highp float;
 in vec3 v_col; in vec3 v_n; in vec3 v_wp; in vec3 v_obj; flat in vec2 v_part;
 uniform vec3 u_light; uniform vec2 u_lit; uniform vec3 u_eye;
@@ -15643,7 +15643,7 @@ var RideLayer = class {
 				s.mu = m.meterInMercatorCoordinateUnits();
 			}
 		}
-		this.p = compile(gl, VS$5, FS$3);
+		this.p = compile(gl, VS$6, FS$4);
 		this.uni = Object.fromEntries([
 			"u_matrix",
 			"u_time",
@@ -17813,7 +17813,7 @@ function survivors(T, k, kv, stride, part = "all") {
 	return c;
 }
 var f = (v) => Number(v).toFixed(4);
-var VS$4 = `#version 300 es
+var VS$5 = `#version 300 es
 layout(location=0) in vec3 a_p;    // 메르카토르(ORIGIN 뺌), z 도 메르카토르 단위
 layout(location=1) in vec4 a_d;    // rank(0..1, 작을수록 먼저 켠다), 줄 안 차례, 색 + 4 × 세로, 반짝임 해시
 uniform mat4 u_matrix; uniform float u_size, u_core, u_keep, u_vert, u_stride, u_time, u_anim, u_bright;
@@ -17849,7 +17849,7 @@ var FestoonLayer = class {
 	init(gl) {
 		if (this.p || this.broken) return;
 		try {
-			this.p = compile(gl, VS$4, BULB_FS);
+			this.p = compile(gl, VS$5, BULB_FS);
 		} catch (e) {
 			this.broken = true;
 			console.error("coaster festoon: off —", e);
@@ -18077,7 +18077,7 @@ var FestoonLayer = class {
 };
 // dist/web/city/bloom.mjs
 var bloom_exports = /* @__PURE__ */ __exportAll({ NightBloom: () => NightBloom });
-var VS$3 = `#version 300 es
+var VS$4 = `#version 300 es
 out vec2 v_uv;
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_uv = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 var FS_PRE = `#version 300 es
@@ -18134,7 +18134,7 @@ function program(gl, fs) {
 		}
 		return x;
 	};
-	const p = gl.createProgram(), a = sh(gl.VERTEX_SHADER, VS$3), b = sh(gl.FRAGMENT_SHADER, fs);
+	const p = gl.createProgram(), a = sh(gl.VERTEX_SHADER, VS$4), b = sh(gl.FRAGMENT_SHADER, fs);
 	gl.attachShader(p, a);
 	gl.attachShader(p, b);
 	gl.linkProgram(p);
@@ -18396,7 +18396,7 @@ function buildUnitMesh(key) {
 	return new Float32Array(data);
 }
 var unitLength = (key) => UNIT_SHAPES[key]?.len ?? 1;
-var VS$2 = `#version 300 es
+var VS$3 = `#version 300 es
 precision highp float;
 in vec3 a_p;in vec3 a_n;in vec3 a_c;in float a_leg;in vec2 a_pivot;
 in vec3 i_o;in vec3 i_F;in vec3 i_R;in vec3 i_U;in vec2 i_LW;in vec3 i_rgb;in float i_go;
@@ -18415,7 +18415,7 @@ void main(){
   gl_Position=u_matrix*vec4(i_o+(i_F*loc.x+i_R*loc.y+i_U*loc.z)*u_unit,1.);
   v_n=i_F*n.x+i_R*n.y+i_U*n.z;v_c=a_c.r<0.?i_rgb:a_c;
 }`;
-var FS$2 = `#version 300 es
+var FS$3 = `#version 300 es
 precision highp float;
 in vec3 v_n;flat in vec3 v_c;uniform float u_alpha,u_amb,u_dif;uniform vec3 u_light;out vec4 o;
 void main(){float l=length(v_n),d=l>1e-6?abs(dot(v_n/l,u_light)):0.;o=vec4(v_c*(u_amb+u_dif*d),1.)*u_alpha;}`;
@@ -18428,7 +18428,7 @@ var UnitConvoy = class UnitConvoy {
 	}
 	init(gl) {
 		if (this.p) return;
-		this.p = compile(gl, VS$2, FS$2);
+		this.p = compile(gl, VS$3, FS$3);
 		const names = [
 			"a_p",
 			"a_n",
@@ -21324,9 +21324,9 @@ var INK = [
 	37 / 255
 ];
 var MAX = 32;
-var VS$1 = `#version 300 es
+var VS$2 = `#version 300 es
 void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
-var FS$1 = `#version 300 es
+var FS$2 = `#version 300 es
 precision highp float;
 uniform sampler2D u_src; uniform vec3 u_pal[${MAX}]; uniform int u_n; uniform vec3 u_ink; uniform float u_outline, u_alpha, u_soft; out vec4 o;
 vec4 at(ivec2 p) { ivec2 s = textureSize(u_src, 0); vec4 c = texelFetch(u_src, clamp(p, ivec2(0), s - 1), 0); if (u_alpha > .5 && c.a > 0.) c.rgb /= c.a; return c; }   // 미리 곱한 알파를 풀어 제 색으로
@@ -21365,7 +21365,7 @@ var PixelPalette = class {
 			return x;
 		};
 		try {
-			const p = gl.createProgram(), a = sh(gl.VERTEX_SHADER, VS$1), b = sh(gl.FRAGMENT_SHADER, FS$1);
+			const p = gl.createProgram(), a = sh(gl.VERTEX_SHADER, VS$2), b = sh(gl.FRAGMENT_SHADER, FS$2);
 			gl.attachShader(p, a);
 			gl.attachShader(p, b);
 			gl.linkProgram(p);
@@ -22486,7 +22486,7 @@ var life_units_exports = /* @__PURE__ */ __exportAll({
 });
 var VERT = 12;
 var INST = 8;
-var VS = `#version 300 es
+var VS$1 = `#version 300 es
 in vec3 a_p;in vec3 a_n;in vec3 a_c;in float a_leg;in vec2 a_pivot;
 in vec4 i_a;in vec4 i_b;
 uniform mat4 u_matrix;uniform float u_mu,u_time,u_fly;uniform vec3 u_line;
@@ -22500,7 +22500,7 @@ void main(){
   gl_Position=u_matrix*vec4((i_a.xy+p.xy)*u_mu,p.z*u_mu,1.);
   v_n=n;v_c=a_c.r<0.?u_line:a_c;
 }`;
-var FS = `#version 300 es
+var FS$1 = `#version 300 es
 precision highp float;in vec3 v_n;flat in vec3 v_c;uniform vec3 u_light;uniform vec2 u_lit;out vec4 o;
 void main(){float l=length(v_n),d=l>1e-6?max(dot(v_n/l,u_light),0.):0.;o=vec4(clamp(v_c*(u_lit.x+u_lit.y*(.35+.65*d)),0.,1.),1.);}`;
 var TINY_PX = {
@@ -22639,7 +22639,7 @@ function boxTriangles(shape, top, low, out) {
 var LifeUnits = class {
 	init(gl) {
 		if (this.p) return;
-		this.p = compile(gl, VS, FS);
+		this.p = compile(gl, VS$1, FS$1);
 		this.attr = Object.fromEntries([
 			"a_p",
 			"a_n",
@@ -22937,6 +22937,383 @@ var SkyUnits = class SkyUnits {
 	}
 };
 SkyUnits.last = null;
+// dist/web/city/roof_label_gl.mjs
+var SHEET_W = 1024;
+var SHEET_H = 4096;
+var SHEET_MAX = 8192;
+var FLOATS = 8;
+var BOARD_H = 256;
+var AHEAD = 12;
+var Shelves = class {
+	constructor(width, height) {
+		this.width = width;
+		this.height = height;
+		this.rows = [];
+	}
+	place(key, width, height, used = 0) {
+		if (width > this.width) return null;
+		const endOf = ({ slots }) => {
+			const last = slots.at(-1);
+			return last ? last.x + last.width : 0;
+		};
+		let row = this.rows.find((one) => fits(one, height) && endOf(one) + width <= this.width);
+		if (!row) {
+			const end = this.rows.at(-1), y = end ? end.y + end.height : 0;
+			if (y + height > this.height) return null;
+			this.rows.push(row = {
+				y,
+				height,
+				slots: []
+			});
+		}
+		const slot = {
+			key,
+			x: endOf(row),
+			y: row.y,
+			width,
+			height,
+			used
+		};
+		row.slots.push(slot);
+		return slot;
+	}
+	replace(key, width, height, now, gone) {
+		if (width > this.width) return null;
+		for (const near of [true, false]) {
+			let best = null;
+			for (const row of this.rows) {
+				if (near ? !fits(row, height) : row.height < height) continue;
+				const { slots } = row;
+				for (let from = 0; from <= slots.length; from++) {
+					const before = slots[from - 1], x = before ? before.x + before.width : 0;
+					for (let to = from, used = -1; to <= slots.length; to++) {
+						if ((slots[to]?.x ?? this.width) - x >= width) {
+							if (!best || used < best.used) best = {
+								row,
+								from,
+								to,
+								x,
+								used
+							};
+							break;
+						}
+						const next = slots[to];
+						if (!next || next.used >= now) break;
+						used = Math.max(used, next.used);
+					}
+				}
+			}
+			if (!best) continue;
+			const slot = {
+				key,
+				x: best.x,
+				y: best.row.y,
+				width,
+				height,
+				used: now
+			};
+			for (const old of best.row.slots.splice(best.from, best.to - best.from, slot)) gone(old.key);
+			return slot;
+		}
+		return null;
+	}
+};
+var fits = (row, height) => row.height >= height && row.height <= height * 1.25;
+var VS = `#version 300 es
+layout(location=0) in vec4 a_at; layout(location=1) in vec4 a_cell;   // 화면 자리 · 배율 · 진하기 / 텍스처 칸
+uniform vec2 u_screen, u_sheet; out vec2 v_uv; out float v_alpha;
+void main(){ vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * a_cell.zw; v_uv = (a_cell.xy + at) / u_sheet; v_alpha = a_at.w; vec2 p = (a_at.xy + at * a_at.z) / u_screen * 2. - 1.; gl_Position = vec4(p.x, -p.y, 0., 1.); }`;
+var FS = `#version 300 es
+precision mediump float; precision highp sampler2D;
+uniform sampler2D u_tex; in highp vec2 v_uv; in float v_alpha; out vec4 o;
+void main(){ o = texture(u_tex, v_uv) * v_alpha; }`;
+var RoofLabelGL = class {
+	constructor(gl) {
+		this.gl = gl;
+		this.broken = false;
+		this.pen = null;
+		this.waiting = [];
+		this.data = /* @__PURE__ */ new Float32Array(0);
+		this.style = "";
+		this.last = [];
+		this.now = 0;
+		this.slots = /* @__PURE__ */ new Map();
+		this.shelves = new Shelves(SHEET_W, SHEET_H);
+		this.program = null;
+		this.vao = null;
+		this.buffer = null;
+		this.texture = null;
+		this.screenAt = null;
+		this.sheetAt = null;
+		gl.canvas.addEventListener("webglcontextlost", () => {
+			this.program = null;
+			this.vao = null;
+			this.buffer = null;
+			this.texture = null;
+			this.slots.clear();
+		});
+	}
+	draw(sprites, style) {
+		if (style !== this.style) {
+			this.style = style;
+			this.reset();
+		}
+		this.last = sprites;
+		this.redraw();
+	}
+	redraw() {
+		const { gl, last } = this;
+		if (!last.length || this.broken || gl.isContextLost() || !this.ready()) return;
+		const program = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING), unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+		const tests = [
+			gl.BLEND,
+			gl.DEPTH_TEST,
+			gl.STENCIL_TEST,
+			gl.SCISSOR_TEST,
+			gl.CULL_FACE
+		].map((test) => [test, gl.isEnabled(test)]);
+		gl.activeTexture(gl.TEXTURE0);
+		const texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+		this.fill();
+		const most = last.reduce((sum, { pieces }) => sum + pieces.length, 0) * FLOATS;
+		if (this.data.length < most) this.data = new Float32Array(most * 1.5);
+		const { data } = this;
+		let at = 0;
+		for (let index = last.length - 1; index >= 0; index--) {
+			const { pieces, x, y, scale, alpha } = last[index], baseX = Math.round(x), baseY = Math.round(y);
+			for (let turn = pieces.length - 1; turn >= 0; turn--) {
+				const piece = pieces[turn], slot = this.slots.get(piece.image.key);
+				if (!slot) continue;
+				data[at++] = baseX + (piece.x + piece.image.left + 1) * scale;
+				data[at++] = baseY + (piece.y + piece.image.top + 1) * scale;
+				data[at++] = scale;
+				data[at++] = alpha;
+				data[at++] = slot.x + 1;
+				data[at++] = slot.y + 1;
+				data[at++] = slot.width - 2;
+				data[at++] = slot.height - 2;
+			}
+		}
+		gl.useProgram(this.program);
+		gl.bindVertexArray(this.vao);
+		gl.bindTexture(gl.TEXTURE_2D, this.texture);
+		gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+		gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, at);
+		gl.uniform2f(this.screenAt, gl.canvas.width, gl.canvas.height);
+		gl.uniform2f(this.sheetAt, SHEET_W, this.shelves.height);
+		for (const [test] of tests) if (test === gl.BLEND) gl.enable(test);
+		else gl.disable(test);
+		gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
+		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, at / FLOATS);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		for (const [test, on] of tests) if (on) gl.enable(test);
+		else gl.disable(test);
+		gl.bindBuffer(gl.ARRAY_BUFFER, null);
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.activeTexture(unit);
+		gl.bindVertexArray(vao);
+		gl.useProgram(program);
+	}
+	fill() {
+		this.now++;
+		const fresh = [];
+		let packed = false;
+		for (const { pieces } of this.last) for (const { image } of pieces) {
+			const slot = this.slots.get(image.key);
+			if (slot) slot.used = this.now;
+		}
+		next: for (const { pieces } of this.last) for (const { image } of pieces) {
+			if (image.width > SHEET_W || this.slots.has(image.key)) continue;
+			while (!this.take(image)) {
+				if (!this.repack(packed)) break next;
+				packed = true;
+			}
+			fresh.push(image);
+		}
+		while (fresh.length < AHEAD && this.waiting.length) {
+			const image = this.waiting.pop();
+			if (this.slots.has(image.key)) continue;
+			const slot = this.shelves.place(image.key, image.width, image.height, this.now - 1);
+			if (!slot) {
+				this.waiting = [];
+				break;
+			}
+			this.slots.set(image.key, slot);
+			fresh.push(image);
+		}
+		this.paint(fresh);
+	}
+	repack(packed) {
+		const gl = this.gl, old = this.texture, { height } = this.shelves, max = Math.min(SHEET_MAX, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+		if (packed && height >= max) return false;
+		const seen = [...this.slots.values()].filter(({ used }) => used >= this.now).sort((one, two) => two.height - one.height), area = seen.reduce((sum, slot) => sum + slot.width * slot.height, 0);
+		const tall = height < max && (packed || area > SHEET_W * height / 2) ? height * 2 : height;
+		const before = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), frame = gl.createFramebuffer();
+		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame);
+		gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, old, 0);
+		this.shelves = new Shelves(SHEET_W, tall);
+		this.slots.clear();
+		this.sheet(tall);
+		for (const { key, x, y, width, height: high, used } of seen) {
+			const slot = this.shelves.place(key, width, high, used);
+			gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, slot.x, slot.y, x, y, width, high);
+			this.slots.set(key, slot);
+		}
+		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, before);
+		gl.deleteFramebuffer(frame);
+		gl.deleteTexture(old);
+		return true;
+	}
+	take({ key, width, height }) {
+		const slot = this.shelves.place(key, width, height, this.now) ?? this.shelves.replace(key, width, height, this.now, (old) => this.slots.delete(old));
+		if (slot) this.slots.set(key, slot);
+		return !!slot;
+	}
+	paint(fresh) {
+		const gl = this.gl;
+		if (!fresh.length) return;
+		fresh.sort((one, two) => two.height - one.height);
+		gl.bindTexture(gl.TEXTURE_2D, this.texture);
+		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+		gl.pixelStorei(gl.UNPACK_ROW_LENGTH, SHEET_W);
+		for (let from = 0; from < fresh.length;) from = this.paintBoard(fresh, from);
+		for (const name of [
+			gl.UNPACK_ROW_LENGTH,
+			gl.UNPACK_SKIP_PIXELS,
+			gl.UNPACK_SKIP_ROWS
+		]) gl.pixelStorei(name, 0);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+	}
+	paintBoard(fresh, from) {
+		const gl = this.gl, pen = this.pen ??= this.board(), { canvas } = pen, spots = [];
+		const tallest = Math.max(BOARD_H, fresh[from].height);
+		let x = 0, y = 0, tall = 0, next = from;
+		if (canvas.height < tallest) canvas.height = tallest;
+		pen.setTransform(1, 0, 0, 1, 0, 0);
+		pen.globalAlpha = 1;
+		pen.clearRect(0, 0, SHEET_W, canvas.height);
+		for (; next < fresh.length; next++) {
+			const image = fresh[next];
+			if (x + image.width > SHEET_W) {
+				x = 0;
+				y += tall;
+				tall = 0;
+			}
+			if (y + image.height > canvas.height) break;
+			pen.save();
+			pen.setTransform(1, 0, 0, 1, x - image.left, y - image.top);
+			image.paint(pen);
+			pen.restore();
+			spots.push([
+				image,
+				x,
+				y
+			]);
+			x += image.width;
+			tall = Math.max(tall, image.height);
+		}
+		const { data } = pen.getImageData(0, 0, SHEET_W, y + tall);
+		for (const [{ key, width, height }, left, top] of spots) {
+			const slot = this.slots.get(key);
+			gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, left);
+			gl.pixelStorei(gl.UNPACK_SKIP_ROWS, top);
+			gl.texSubImage2D(gl.TEXTURE_2D, 0, slot.x, slot.y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+		}
+		return next;
+	}
+	board() {
+		const canvas = document.createElement("canvas");
+		canvas.width = SHEET_W;
+		canvas.height = BOARD_H;
+		canvas.style.display = "none";
+		this.gl.canvas.parentNode?.append(canvas);
+		return canvas.getContext("2d", { willReadFrequently: true });
+	}
+	reset() {
+		this.slots.clear();
+		this.waiting = [];
+		this.shelves = new Shelves(SHEET_W, this.shelves.height);
+	}
+	sheet(height) {
+		const gl = this.gl;
+		this.texture = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, this.texture);
+		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, SHEET_W, height);
+		for (const [name, value] of [
+			[gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+			[gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+			[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+			[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]
+		]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+	}
+	ready() {
+		if (this.program) {
+			if (!this.texture) this.keepTexture(() => this.sheet(this.shelves.height));
+			return true;
+		}
+		const gl = this.gl, program = gl.createProgram();
+		for (const [type, source] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+			const shader = gl.createShader(type);
+			gl.shaderSource(shader, source);
+			gl.compileShader(shader);
+			gl.attachShader(program, shader);
+			gl.deleteShader(shader);
+		}
+		gl.linkProgram(program);
+		if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+			console.error("roof-labels: shader —", gl.getProgramInfoLog(program));
+			this.broken = true;
+			return false;
+		}
+		this.program = program;
+		this.screenAt = gl.getUniformLocation(program, "u_screen");
+		this.sheetAt = gl.getUniformLocation(program, "u_sheet");
+		const before = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+		this.vao = gl.createVertexArray();
+		this.buffer = gl.createBuffer();
+		gl.bindVertexArray(this.vao);
+		gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+		for (const [index, size, offset] of [[
+			0,
+			4,
+			0
+		], [
+			1,
+			4,
+			4
+		]]) {
+			gl.enableVertexAttribArray(index);
+			gl.vertexAttribPointer(index, size, gl.FLOAT, false, 32, offset * 4);
+			gl.vertexAttribDivisor(index, 1);
+		}
+		gl.bindVertexArray(before);
+		this.reset();
+		this.keepTexture(() => this.sheet(this.shelves.height));
+		return true;
+	}
+	keepTexture(run) {
+		const gl = this.gl, before = gl.getParameter(gl.TEXTURE_BINDING_2D);
+		run();
+		gl.bindTexture(gl.TEXTURE_2D, before);
+	}
+	clear() {
+		this.last = [];
+		this.reset();
+		this.shelves.height = SHEET_H;
+		if (this.texture) {
+			this.gl.deleteTexture(this.texture);
+			this.texture = null;
+		}
+	}
+	stats() {
+		return {
+			count: this.slots.size,
+			bytes: this.texture ? SHEET_W * this.shelves.height * 4 : 0
+		};
+	}
+};
 // dist/web/city/roof_labels.mjs
 var roof_labels_exports = /* @__PURE__ */ __exportAll({
 	BuildingGrid: () => BuildingGrid,
@@ -23172,6 +23549,9 @@ var FADE_MS = 200;
 var PLACE_MS = 120;
 var TURN_PLACE_MS = 400;
 var FONT = "\"Noto Sans KR\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",sans-serif";
+var APART = /^[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}가-힣ㄱ-ㆎ\p{N}\p{P}\p{Sc}\p{Sm}\p{Zs}]*$/u;
+var PHASES = 2;
+var SOON_READ = 12;
 var COLLECT_WAIT_MS = 400;
 function nearby(lists, { west, east, north, south, mpu }) {
 	const candidates = [], seen = /* @__PURE__ */ new Set();
@@ -23205,6 +23585,13 @@ var RoofLabels = class {
 		this.pixel = null;
 		this.pr = 1;
 		this.sweep = false;
+		this.glass = null;
+		this.texts = /* @__PURE__ */ new Map();
+		this.images = /* @__PURE__ */ new Map();
+		this.soon = [];
+		this.soonKey = "";
+		this.soonOf = null;
+		this.style = "";
 		this.stampOf = createTileStamp(deps.map);
 		this.readTiles = createTileReader(deps.map);
 		this.gridDone = null;
@@ -23272,6 +23659,7 @@ var RoofLabels = class {
 		if (on) this.collect();
 		else {
 			this.pixel?.clear();
+			this.glass?.clear();
 			this.dropKeep();
 			this.candidates = [];
 			this.placed = [];
@@ -23477,7 +23865,7 @@ var RoofLabels = class {
 		this.icons.set(kind, canvas);
 		return canvas;
 	}
-	draw(M, avoid) {
+	draw(M, avoid, gl = null) {
 		if (!this.on) return;
 		if (this.deps.away()) {
 			this.show(false);
@@ -23496,12 +23884,18 @@ var RoofLabels = class {
 		const looks = new Map(Object.keys(LAYERS).map((kind) => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
 		const restyled = lookKey !== this.lookKey;
 		this.lookKey = lookKey;
-		if (!moved && !this.dirty && !this.fading && !restyled) return;
-		const zoom = map.getZoom(), pr = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), CW = Math.round(W * pr), CH = Math.round(H * pr);
+		const ratio = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), onGlass = !!gl && !pixel && Math.abs(gl.canvas.width - W * ratio) <= 1 && Math.abs(gl.canvas.height - H * ratio) <= 1 && !gl.isContextLost() && !this.glass?.broken;
+		const swapped = onGlass === !this.glass?.last.length && this.placed.length > 0;
+		if (!moved && !this.dirty && !this.fading && !restyled && !swapped) {
+			if (onGlass && this.glass) this.glass.redraw();
+			return;
+		}
+		const zoom = map.getZoom(), pr = ratio, CW = Math.round(W * pr), CH = Math.round(H * pr);
 		this.pr = pr;
-		if (this.canvas.width !== CW || this.canvas.height !== CH) {
-			this.canvas.width = CW;
-			this.canvas.height = CH;
+		const boardW = onGlass ? 1 : CW, boardH = onGlass ? 1 : CH;
+		if (this.canvas.width !== boardW || this.canvas.height !== boardH) {
+			this.canvas.width = boardW;
+			this.canvas.height = boardH;
 		}
 		this.canvas.style.width = view.style.width;
 		this.canvas.style.height = view.style.height;
@@ -23525,7 +23919,8 @@ var RoofLabels = class {
 				if (!layer || zoom < layer.minzoom) continue;
 				if (candidate.signed && zoom >= 18) continue;
 				const at = project(candidate);
-				if (!at || at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
+				if (!at) continue;
+				if (at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
 				onScreen++;
 				if (this.grid.blocked(candidate.x, candidate.y, at.zM, camX, camY, camZ, mpu, scale)) {
 					hidden++;
@@ -23574,6 +23969,31 @@ var RoofLabels = class {
 			this.sweep = false;
 			pixel.keepOnly(drawn.map(([item]) => item.lines));
 		}
+		if (onGlass) {
+			this.show(false);
+			drawn.sort((one, two) => one[0].sy - two[0].sy);
+			const style = JSON.stringify([pr, ...[...looks.values()].map(({ color, halo, haloWidth, opacity }) => [
+				color,
+				halo,
+				haloWidth,
+				opacity
+			])]);
+			if (style !== this.style) {
+				this.style = style;
+				this.texts.clear();
+				this.images.clear();
+			}
+			const glass = this.glass ??= new RoofLabelGL(gl);
+			glass.draw(drawn.map(([item, value]) => this.sprite(item, looks.get(item.c.kind), value, pr)), style);
+			this.prepare(glass, looks, zoom, pr);
+			if (this.fading) map.triggerRepaint();
+			return;
+		}
+		if (this.glass) {
+			if (pixel) {
+				if (this.glass.texture) this.glass.clear();
+			} else this.glass.last = [];
+		}
 		const pen = this.pen;
 		pen.setTransform(1, 0, 0, 1, 0, 0);
 		pen.clearRect(0, 0, CW, CH);
@@ -23611,6 +24031,117 @@ var RoofLabels = class {
 		}
 		pen.globalAlpha = 1;
 		if (this.fading) map.triggerRepaint();
+	}
+	sprite({ c, lines, size, sx, sy }, look, value, pr) {
+		const step = Math.round(size * 4) / 4;
+		return {
+			pieces: this.pieces(c, lines, step, look, pr),
+			x: sx * pr,
+			y: sy * pr,
+			scale: size / step,
+			alpha: value
+		};
+	}
+	pieces({ kind, icon: iconKind }, lines, size, look, pr) {
+		const key = `${kind}|${size}|${iconKind ?? ""}|${lines.join("\n")}`, known = this.texts.get(key);
+		if (known) return known;
+		if (this.texts.size > 3e3) {
+			this.texts.clear();
+			this.images.clear();
+		}
+		const icon = iconKind ? this.icon(iconKind) : null, first = this.textTop(kind, 0, size, lines.length), found = [];
+		if (icon) {
+			const edge = Math.ceil(8 * pr) + 1;
+			found.push({
+				x: 0,
+				y: 0,
+				image: {
+					key: `${kind}|icon|${iconKind}`,
+					left: -edge,
+					top: -edge,
+					width: edge * 2,
+					height: edge * 2,
+					paint: (pen) => {
+						pen.scale(pr, pr);
+						pen.globalAlpha = look.opacity;
+						pen.imageSmoothingEnabled = true;
+						pen.drawImage(icon, -8, -8, 16, 16);
+					}
+				}
+			});
+		}
+		lines.forEach((line, index) => {
+			const y = Math.round((first + index * size * 1.2) * pr), marks = this.marks(line, size, pr);
+			for (const halo of [true, false]) for (const { text, width, x, phase } of marks) found.push({
+				x,
+				y,
+				image: this.image(text, width, size, phase, halo, look, pr)
+			});
+		});
+		this.texts.set(key, found);
+		return found;
+	}
+	marks(line, size, pr) {
+		const { pen } = this;
+		pen.font = `${size}px ${FONT}`;
+		const widthOf = (text) => pen.measureText(text).width, start = -widthOf(line) / 2;
+		let before = "";
+		return (APART.test(line) ? [...line] : [line]).flatMap((text) => {
+			before += text;
+			if (!text.trim()) return [];
+			const width = widthOf(text), at = Math.round((start + widthOf(before) - width) * pr * PHASES), x = Math.floor(at / PHASES);
+			return [{
+				text,
+				width,
+				x,
+				phase: at - x * PHASES
+			}];
+		});
+	}
+	image(text, width, size, phase, halo, look, pr) {
+		const key = `${halo ? `halo|${look.halo}|${look.haloWidth}` : `text|${look.color}`}|${look.opacity}|${size}|${phase}|${text}`, known = this.images.get(key);
+		if (known) return known;
+		const edge = (halo ? look.haloWidth : 0) + 1.5, shift = phase / PHASES, left = -Math.ceil(edge * pr), top = left;
+		const image = {
+			key,
+			left,
+			top,
+			width: Math.ceil(shift + (width + edge) * pr) - left,
+			height: Math.ceil((size * 1.2 + edge) * pr) - top,
+			paint: (pen) => {
+				pen.translate(shift, 0);
+				pen.scale(pr, pr);
+				pen.globalAlpha = look.opacity;
+				pen.textAlign = "left";
+				pen.textBaseline = "top";
+				pen.lineJoin = "round";
+				pen.font = `${size}px ${FONT}`;
+				if (halo) {
+					pen.lineWidth = look.haloWidth * 2;
+					pen.strokeStyle = look.halo;
+					pen.strokeText(text, 0, 0);
+				} else {
+					pen.fillStyle = look.color;
+					pen.fillText(text, 0, 0);
+				}
+			}
+		};
+		this.images.set(key, image);
+		return image;
+	}
+	prepare(glass, looks, zoom, pr) {
+		const step = (kind) => Math.round(this.textSize(kind, zoom) * 4) / 4, kinds = [...looks.keys()].filter((kind) => zoom >= (this.deps.map.getLayer(LAYERS[kind])?.minzoom ?? Infinity)), key = `${this.style}|${kinds.map((kind) => kind + step(kind)).join()}`;
+		if (this.soonOf !== this.candidates || this.soonKey !== key) {
+			this.soonOf = this.candidates;
+			this.soonKey = key;
+			this.soon = this.candidates.filter(({ kind }) => kinds.includes(kind));
+			glass.waiting = [];
+		}
+		if (glass.waiting.length) return;
+		for (const candidate of this.soon.splice(-SOON_READ)) {
+			const size = step(candidate.kind);
+			for (const { image } of this.pieces(candidate, this.measure(candidate.text, size, candidate.kind).lines, size, looks.get(candidate.kind), pr)) if (!glass.slots.has(image.key)) glass.waiting.push(image);
+		}
 	}
 	textTop(kind, sy, size, lines) {
 		if (kind === "bld") return sy - lines * this.lineH(size) / 2;

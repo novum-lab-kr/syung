@@ -1492,7 +1492,8 @@ var MODE_KIT_DEPS = [
 	"modes/coaster/ride_sites",
 	"modes/starcraft/building_models",
 	"city/village_skin",
-	"city/watercolor_skin"
+	"city/watercolor_skin",
+	"city/roof_label_gl"
 ];
 function loadModeKit() {
 	if (!kitLoad && !kitAgain) for (const n of MODE_KIT_DEPS) __vitePreload(() => import(`./${n}.mjs`), [], import.meta.url).catch(() => {});
