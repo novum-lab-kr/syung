@@ -148,7 +148,7 @@ test('본체의 위치 켜기: 손으로 누르면 취소한 기기에도 묻고
   const press = async (ridingOn, answer) => {
     const box = rig({store: new Map([[LOCATION_DECLINED_KEY, '2026-12-01T12:00:00.000Z']]), answers: [answer]});
     const seen = {asked: 0, on: 0, refused: 0}, geolocate = {trigger: () => { seen.on++; return true; }};
-    new Function('geolocate', 'locationConsent', 'ridingOn', 'locationRefused', 'autoLocating', 'locateZoom', 'LOCATE_ZOOM', 'compass', wrapper)(geolocate, box.consent, ridingOn, () => { seen.refused++; }, false, () => {}, 16, null);
+    new Function('geolocate', 'locationConsent', 'ridingOn', 'locationRefused', 'compass', wrapper)(geolocate, box.consent, ridingOn, () => { seen.refused++; }, null);
     geolocate.trigger();
     await new Promise(setImmediate);
     return {...seen, asked: box.asked()};
