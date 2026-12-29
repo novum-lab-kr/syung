@@ -289,7 +289,7 @@ export function createTrainOverlay({map,maplibregl,signTextSize,rider,perspectiv
       if(!avatar)avatar=new AvatarRenderer();
       avatar.renderMarker(gl,pd.mainMatrix,{world:[q.x,q.y],origin:[O.x,O.y],zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch(),dark:effectiveTheme()==='dark'});
       if(live.roofLabels)markShape=avatar.markerOutline(pd.mainMatrix,{world:[q.x,q.y],zoom:map.getZoom(),bearing:map.getBearing()},m.clientWidth,m.clientHeight)}
-    live.roofLabels?.draw(pd.mainMatrix,()=>[...drawnSigns.map(sign=>signBounds(sctx,sign)),...[meShape,markShape].flatMap(shape=>shape&&shape.length>2?[shapeBox(shape)]:[])]);   // 심시티 지붕 이름표: 지도 캔버스와 열차 캔버스 사이 캔버스(열차 · 노선이 위) — 지난 프레임 팻말 자리 · 내 위치 캐릭터 · 고른 곳 마커 자리는 비운다
+    live.roofLabels?.draw(pd.mainMatrix,()=>[...drawnSigns.map(sign=>signBounds(sctx,sign)),...[meShape,markShape].flatMap(shape=>shape&&shape.length>2?[shapeBox(shape)]:[])],gl);   // 심시티 지붕 이름표: 이 캔버스에 그린 것 밑에 깐다(열차 · 노선이 위 · 도트 화면은 지도 캔버스와 이 캔버스 사이의 제 캔버스) — 지난 프레임 팻말 자리 · 내 위치 캐릭터 · 고른 곳 마커 자리는 비운다
     smooth?.show();
     drawSigns(pd.mainMatrix);   // 역 이름표: 3D 를 다 그린 뒤 그 위 캔버스에
   };

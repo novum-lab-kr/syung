@@ -16,6 +16,7 @@ import { placeLookFor, type PlaceLook } from '../lib/station_signs.mts';   // �
 import { createTileReader, createTileStamp, joinStamps, type TileReader, type TileStamp } from '../map/tile_stamp.mts';
 import { pickTag, splitPicked, type PickTag } from '../map/shops.mts';
 import { cityGrow, cityFarFade, smoothstep } from './zoom_gate.mts';
+import { RoofLabelGL, type LabelImage, type LabelPiece, type LabelSprite } from './roof_label_gl.mts';
 
 const EARTH_M = 40075016.686;   // 적도 둘레(MapLibre MercatorCoordinate 와 같은 값)
 export const mercX = (lng:number):number => (180 + lng) / 360;
@@ -213,6 +214,9 @@ const TURN_PLACE_MS = 400;
 const FONT = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 interface Candidate extends Ranked { x:number; y:number; text:string; icon:string | null; school?:boolean; signed?:boolean }
 interface Shown { c:Candidate; sx:number; sy:number; size:number; lines:string[]; width:number; box:Box }
+// 글자 하나씩 떼어 그려도 모양이 같은 글(한글 · 한자 · 가나 · 라틴 · 숫자 · 부호). 이어 쓰거나 합쳐지는 글자가 있으면 줄째 한 그림
+const APART = /^[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}가-힣ㄱ-ㆎ\p{N}\p{P}\p{Sc}\p{Sm}\p{Zs}]*$/u;
+const PHASES = 2, SOON_READ = 12;   // 글자 자리는 반 화소까지 맞춘다 · 한 장에 이름 몇 개의 글자를 미리 살피나
 interface Look { color:string; halo:string; haloWidth:number; opacity:number }
 export interface RoofLabelsDeps {
   map:MapLibre; phone:boolean;
@@ -247,12 +251,15 @@ export class RoofLabels {
   declare lastM:number[] | null; declare placedAt:number; declare placed:Shown[]; declare alpha:Map<string, number>; declare fading:boolean; declare frameAt:number;
   declare leaving:Map<string, Shown>; declare measures:Map<string, { lines:string[]; width:number }>; declare icons:Map<string, HTMLCanvasElement | null>; declare shown:boolean; declare stat:RoofLabelStats; declare lookKey:string;
   declare stampOf:TileStamp; declare readTiles:TileReader; declare gridDone:string | null; declare pointsDone:string | null; declare read:Map<string, { key:string; points:Candidate[] }>;
+  declare texts:Map<string, LabelPiece[]>; declare images:Map<string, LabelImage>; declare soon:Candidate[]; declare soonKey:string; declare soonOf:Candidate[] | null; declare style:string;   // 이름 → 그림 조각 · 글자 그림 · 글자를 미리 만들 후보
+  declare glass:RoofLabelGL | null;   // 열차 캔버스에 그리는 쪽(첫 그리기에서 만든다)
   declare pixel:PlaceLook | null; declare pr:number; declare sweep:boolean;   // 도트 이름 모양(레트로만) · 화소 배율 · 안 보이는 이름 그림을 지울 차례
   constructor(deps:RoofLabelsDeps) {
     this.deps = deps; this.on = false; this.grid = new BuildingGrid(1); this.candidates = []; this.dirty = false; this.timer = 0;
     this.lastM = null; this.placedAt = 0; this.placed = []; this.alpha = new Map(); this.fading = false; this.frameAt = 0;
     this.leaving = new Map(); this.measures = new Map(); this.icons = new Map(); this.shown = false; this.lookKey = '';
-    this.pixel = null; this.pr = 1; this.sweep = false;
+    this.pixel = null; this.pr = 1; this.sweep = false; this.glass = null;
+    this.texts = new Map(); this.images = new Map(); this.soon = []; this.soonKey = ''; this.soonOf = null; this.style = '';
     this.stampOf = createTileStamp(deps.map); this.readTiles = createTileReader(deps.map); this.gridDone = null; this.pointsDone = null; this.read = new Map();
     this.stat = { on: false, candidates: 0, buildings: 0, onScreen: 0, hidden: 0, placed: 0, collectMs: 0, placeMs: 0 };
     this.canvas = document.createElement('canvas'); this.canvas.className = 'roof-labels';
@@ -268,7 +275,7 @@ export class RoofLabels {
     if (on === this.on) { if (on) { this.hideLayers(); this.dirty = true; this.deps.map.triggerRepaint() } return }   // (테마가 바뀌었을 수 있다 — 색을 다시 읽어 그린다)
     this.on = on;
     for (const [, id] of SOURCES) if (this.deps.map.getLayer(id)) this.deps.map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
-    if (on) this.collect(); else { this.pixel?.clear(); this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.gridDone = null; this.pointsDone = null; this.read.clear(); this.readTiles = createTileReader(this.deps.map); this.show(false) }
+    if (on) this.collect(); else { this.pixel?.clear(); this.glass?.clear(); this.dropKeep(); this.candidates = []; this.placed = []; this.alpha.clear(); this.leaving.clear(); this.lastM = null; this.grid = new BuildingGrid(1); this.gridDone = null; this.pointsDone = null; this.read.clear(); this.readTiles = createTileReader(this.deps.map); this.show(false) }
     this.deps.map.triggerRepaint();
   }
   hideLayers():void {   // 바탕 지도를 다시 그리면(테마 · 언어) 층이 새로 생긴다
@@ -381,7 +388,8 @@ export class RoofLabels {
     return canvas;
   }
   // 매 프레임(열차 캔버스 그리기 끝 — 역 팻말 그리기 바로 앞). avoid: 역 팻말 상자(CSS px)
-  draw(M:ArrayLike<number>, avoid:() => Box[]):void {
+  // gl: 열차 캔버스 — 있으면 그 그림 밑에 깐다. 도트 · 스케치 같은 이름 모양(pixel)이거나 캔버스 배율이 다르면 이 캔버스(2D)에 그린다
+  draw(M:ArrayLike<number>, avoid:() => Box[], gl:WebGL2RenderingContext | null = null):void {
     if (!this.on) return;
     if (this.deps.away()) { this.show(false); this.lastM = null; return }   // 숨긴 동안은 가림 검사 · 그리기를 다 건너뛴다 — 다시 보일 때 움직인 것으로 쳐 다시 셈한다
     const pixel = placeLookFor(this.canvas);
@@ -390,10 +398,13 @@ export class RoofLabels {
     const moved = !this.lastM || this.lastM.some((value, index) => value !== M[index]);
     const looks = new Map((Object.keys(LAYERS) as LabelKind[]).map(kind => [kind, this.look(kind)])), lookKey = JSON.stringify([...looks.values()]);
     const restyled = lookKey !== this.lookKey; this.lookKey = lookKey;   // 색 · 투명도(길찾기 흐리게 · 테마)가 바뀌었으면 카메라가 그대로여도 다시 그린다
-    if (!moved && !this.dirty && !this.fading && !restyled) return;   // 카메라 · 자료 · 페이드 · 모양이 그대로면 지난 그림 그대로
-    const zoom = map.getZoom(), pr = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), CW = Math.round(W * pr), CH = Math.round(H * pr);
+    const ratio = Math.min(globalThis.devicePixelRatio || 1, this.deps.phone ? 2 : 3), onGlass = !!gl && !pixel && Math.abs(gl.canvas.width - W * ratio) <= 1 && Math.abs(gl.canvas.height - H * ratio) <= 1 && !gl.isContextLost() && !this.glass?.broken;   // 열차 캔버스가 컨텍스트를 잃은 동안에는 옛 2D 로 — 이름표까지 사라지지 않게
+    const swapped = onGlass === !this.glass?.last.length && this.placed.length > 0;   // 그리는 곳이 바뀌었다(배율 · 모양)
+    if (!moved && !this.dirty && !this.fading && !restyled && !swapped) { if (onGlass && this.glass) this.glass.redraw(); return }   // 카메라 · 자료 · 페이드 · 모양이 그대로면 지난 그림 그대로(열차 캔버스는 장마다 비우니 다시 놓는다)
+    const zoom = map.getZoom(), pr = ratio, CW = Math.round(W * pr), CH = Math.round(H * pr);
     this.pr = pr;
-    if (this.canvas.width !== CW || this.canvas.height !== CH) { this.canvas.width = CW; this.canvas.height = CH }
+    const boardW = onGlass ? 1 : CW, boardH = onGlass ? 1 : CH;   // 열차 캔버스에 그리는 동안 이 캔버스는 글 폭 재기에만 쓴다
+    if (this.canvas.width !== boardW || this.canvas.height !== boardH) { this.canvas.width = boardW; this.canvas.height = boardH }
     this.canvas.style.width = view.style.width; this.canvas.style.height = view.style.height;
     const scale = this.scaleNow(zoom), centre = map.getCenter(), mpu = mercPerMeter(centre.lat);
     const project = (candidate:Candidate):{ sx:number; sy:number; zM:number } | null => {
@@ -412,7 +423,8 @@ export class RoofLabels {
         if (!layer || zoom < layer.minzoom) continue;
         if (candidate.signed && zoom >= SCHOOL_SIGN_ZOOM) continue;   // 가까이선 옥상 글자 간판이 학교 이름
         const at = project(candidate);
-        if (!at || at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
+        if (!at) continue;
+        if (at.sx < -40 || at.sx > W + 40 || at.sy < -40 || at.sy > H + 40) continue;
         onScreen++;
         if (this.grid.blocked(candidate.x, candidate.y, at.zM, camX, camY, camZ, mpu, scale)) { hidden++; continue }
         items.push(this.layout(candidate, at.sx, at.sy, zoom));
@@ -441,6 +453,18 @@ export class RoofLabels {
       drawn.push([item, next]);
     }
     if (pixel && this.sweep && !this.fading) { this.sweep = false; pixel.keepOnly(drawn.map(([item]) => item.lines)) }   // 멈춰 다시 모은 뒤 한 번: 지금 안 그리는 이름 그림을 지운다
+    if (onGlass) {
+      this.show(false);
+      drawn.sort((one, two) => one[0].sy - two[0].sy);
+      const style = JSON.stringify([pr, ...[...looks.values()].map(({ color, halo, haloWidth, opacity }) => [color, halo, haloWidth, opacity])]);
+      if (style !== this.style) { this.style = style; this.texts.clear(); this.images.clear() }
+      const glass = this.glass ??= new RoofLabelGL(gl);
+      glass.draw(drawn.map(([item, value]) => this.sprite(item, looks.get(item.c.kind)!, value, pr)), style);
+      this.prepare(glass, looks, zoom, pr);
+      if (this.fading) map.triggerRepaint();
+      return;
+    }
+    if (this.glass) { if (pixel) { if (this.glass.texture) this.glass.clear() } else this.glass.last = [] }   // 레트로 · 스케치로 바로 넘어가면(보이는 이름이 없어도) 텍스처를 놓는다(배율만 잠깐 다를 땐 곧 다시 쓴다)
     const pen = this.pen;
     pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, CW, CH);
     this.show(drawn.length > 0);
@@ -458,6 +482,63 @@ export class RoofLabels {
     }
     pen.globalAlpha = 1;
     if (this.fading) map.triggerRepaint();
+  }
+  // 이름표 하나를 그림 조각(아이콘 · 글자 테두리 · 글자)으로. 건물 이름 크기는 줌마다 조금씩 달라 .25 px 단위로 만들고 나머지는 늘려 놓는다
+  sprite({ c, lines, size, sx, sy }:Shown, look:Look, value:number, pr:number):LabelSprite {
+    const step = Math.round(size * 4) / 4;
+    return { pieces: this.pieces(c, lines, step, look, pr), x: sx * pr, y: sy * pr, scale: size / step, alpha: value };
+  }
+  pieces({ kind, icon: iconKind }:Candidate, lines:readonly string[], size:number, look:Look, pr:number):LabelPiece[] {
+    const key = `${kind}|${size}|${iconKind ?? ''}|${lines.join('\n')}`, known = this.texts.get(key);
+    if (known) return known;
+    if (this.texts.size > 3000) { this.texts.clear(); this.images.clear() }
+    const icon = iconKind ? this.icon(iconKind) : null, first = this.textTop(kind, 0, size, lines.length), found:LabelPiece[] = [];
+    if (icon) {
+      const edge = Math.ceil(8 * pr) + 1;
+      found.push({ x: 0, y: 0, image: { key: `${kind}|icon|${iconKind}`, left: -edge, top: -edge, width: edge * 2, height: edge * 2, paint: pen => {
+        pen.scale(pr, pr); pen.globalAlpha = look.opacity; pen.imageSmoothingEnabled = true; pen.drawImage(icon, -8, -8, 16, 16);
+      } } });
+    }
+    lines.forEach((line, index) => {
+      const y = Math.round((first + index * size * 1.2) * pr), marks = this.marks(line, size, pr);
+      for (const halo of [true, false]) for (const { text, width, x, phase } of marks) found.push({ x, y, image: this.image(text, width, size, phase, halo, look, pr) });   // 테두리를 다 깐 위에 글자 — 옆 글자의 테두리가 글자를 덮지 않게
+    });
+    this.texts.set(key, found);
+    return found;
+  }
+  // 한 줄을 글자마다 놓을 자리로(가운데 맞춤 · 글자 사이 당김 그대로). phase = 화소 안 자리(1/PHASES)
+  marks(line:string, size:number, pr:number):{ text:string; width:number; x:number; phase:number }[] {
+    const { pen } = this; pen.font = `${size}px ${FONT}`;
+    const widthOf = (text:string) => pen.measureText(text).width, start = -widthOf(line) / 2; let before = '';
+    return (APART.test(line) ? [...line] : [line]).flatMap(text => {
+      before += text;
+      if (!text.trim()) return [];
+      const width = widthOf(text), at = Math.round((start + widthOf(before) - width) * pr * PHASES), x = Math.floor(at / PHASES);
+      return [{ text, width, x, phase: at - x * PHASES }];
+    });
+  }
+  // 열쇠는 모양으로 — 색이 같은 가게 · 큰 곳은 글자 그림을 같이 쓴다
+  image(text:string, width:number, size:number, phase:number, halo:boolean, look:Look, pr:number):LabelImage {
+    const key = `${halo ? `halo|${look.halo}|${look.haloWidth}` : `text|${look.color}`}|${look.opacity}|${size}|${phase}|${text}`, known = this.images.get(key);
+    if (known) return known;
+    const edge = (halo ? look.haloWidth : 0) + 1.5, shift = phase / PHASES, left = -Math.ceil(edge * pr), top = left;
+    const image:LabelImage = { key, left, top, width: Math.ceil(shift + (width + edge) * pr) - left, height: Math.ceil((size * 1.2 + edge) * pr) - top, paint: pen => {
+      pen.translate(shift, 0); pen.scale(pr, pr); pen.globalAlpha = look.opacity;   // 흐리게는 테두리 · 글자에 따로 — 겹친 자리가 더 진한 옛 그림 그대로
+      pen.textAlign = 'left'; pen.textBaseline = 'top'; pen.lineJoin = 'round'; pen.font = `${size}px ${FONT}`;
+      if (halo) { pen.lineWidth = look.haloWidth * 2; pen.strokeStyle = look.halo; pen.strokeText(text, 0, 0) } else { pen.fillStyle = look.color; pen.fillText(text, 0, 0) }
+    } };
+    this.images.set(key, image);
+    return image;
+  }
+  // 둘레 후보 이름의 글자를 한 장에 조금씩 미리 만들게 맡긴다 — 나타나는 장에 몰아 칠하지 않게. 후보 · 글자색 · 크기가 바뀌면 처음부터
+  prepare(glass:RoofLabelGL, looks:Map<LabelKind, Look>, zoom:number, pr:number):void {
+    const step = (kind:LabelKind) => Math.round(this.textSize(kind, zoom) * 4) / 4, kinds = [...looks.keys()].filter(kind => zoom >= (this.deps.map.getLayer(LAYERS[kind])?.minzoom ?? Infinity)), key = `${this.style}|${kinds.map(kind => kind + step(kind)).join()}`;
+    if (this.soonOf !== this.candidates || this.soonKey !== key) { this.soonOf = this.candidates; this.soonKey = key; this.soon = this.candidates.filter(({ kind }) => kinds.includes(kind)); glass.waiting = [] }
+    if (glass.waiting.length) return;
+    for (const candidate of this.soon.splice(-SOON_READ)) {
+      const size = step(candidate.kind);
+      for (const { image } of this.pieces(candidate, this.measure(candidate.text, size, candidate.kind).lines, size, looks.get(candidate.kind)!, pr)) if (!glass.slots.has(image.key)) glass.waiting.push(image);
+    }
   }
   // 글 첫 줄 위 끝: 건물은 점에 가운데, 가게는 아이콘 밑(.75em), 큰 곳은 점 밑(.3em) — 지도 층 text-anchor · text-offset 그대로
   textTop(kind:LabelKind, sy:number, size:number, lines:number):number {

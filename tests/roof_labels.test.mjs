@@ -115,13 +115,13 @@ test('snapSchools: 학교 점 근처 같은 이름 건물 이름표는 모두 �
 });
 
 // 레트로 도트 이름(lib/station_signs.mts registerPlaceLook): 도트 화면(.pixel-art)이 아니면 지금 글자 그리기 그대로
-function drawOnce({ look = null, pixelArt = false }) {
+function drawOnce({ look = null, pixelArt = false, opacity = 1, gl = null, glass = null }) {
   const calls = [], pen = new Proxy({ measureText: text => ({ width: text.length * 11 }) }, {
     get: (target, key) => target[key] ?? ((...args) => { calls.push([key, ...args]) }),
     set: (target, key, value) => { calls.push(['set', key, value]); target[key] = value; return true },
   });
   const canvas = { style: {}, width: 0, height: 0, getContext: () => pen, closest: selector => pixelArt && selector === '.pixel-art' ? {} : null };
-  const paint = { 'text-color': '#111111', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4, 'text-opacity': 1 };
+  const paint = { 'text-color': '#111111', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4, 'text-opacity': opacity };
   const map = {
     on() {}, triggerRepaint() {}, getCanvas: () => ({ clientWidth: 400, clientHeight: 400, style: { width: '400px', height: '400px' } }), getZoom: () => 17,
     getCenter: () => ({ lng: 127, lat: 37.5 }), getLayer: () => ({ minzoom: 15 }), getPaintProperty: (id, key) => paint[key],
@@ -132,10 +132,10 @@ function drawOnce({ look = null, pixelArt = false }) {
   try {
     registerPlaceLook(look);
     const labels = new RoofLabels({ map, phone: false, before: { before() {} }, poiText: () => null, poiKind: () => '', heights: () => ({ minH: 3, missingH: 9 }), lowRise: () => null, turning: () => false, away: () => false });
-    labels.on = true; labels.dirty = true;
+    labels.on = true; labels.dirty = true; if (glass) labels.glass = glass;
     labels.candidates = [{ kind: 'poi', id: 'park', x: .5, y: .5, text: '아주아주 이름이 긴 어린이 공원', rank: 1, icon: null }];
-    labels.draw([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], () => []);   // 어디서나 화면 가운데(200, 200)
-    return { calls, labels };
+    labels.draw([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], () => [], gl);   // 어디서나 화면 가운데(200, 200)
+    return { calls, labels, pen };
   } finally { registerPlaceLook(null); globalThis.document = before }
 }
 const pixelLook = drawn => ({
@@ -192,4 +192,52 @@ test('레트로 아이콘은 원판 색 · 흰색 · 먹선 · 투명만 남는�
   const at = (col, row) => [...data.slice((row * side + col) * 4, (row * side + col) * 4 + 4)];
   assert.deepEqual(at(0, 0), [0, 0, 0, 0]); assert.deepEqual(at(2, 0), [62, 39, 49, 255]);
   assert.deepEqual(at(2, 2), [255, 255, 255, 255]); assert.deepEqual(at(1, 2), [220, 60, 70, 255]);
+});
+
+// 열차 캔버스(WebGL)에 그리는 길(city/roof_label_gl.mts)
+const trainCanvas = (lost = false) => ({ canvas: { width: 400, height: 400 }, isContextLost: () => lost });
+const fakeGlass = (last = []) => ({ broken: false, last, slots: new Map(), waiting: [], cleared: 0, drawn: [], draw(sprites, style) { this.last = sprites; this.drawn.push([sprites, style]) }, redraw() {}, clear() { this.last = []; this.cleared++ } });
+const textCalls = calls => calls.filter(([kind]) => kind === 'fillText').length;
+
+test('WebGL 이름표: 흐리게는 테두리 · 글자를 그릴 때 넣고, 값이 바뀌면 그림을 다시 만들 열쇠도 바뀐다', () => {
+  const faded = fakeGlass(), plain = fakeGlass(), { calls, pen } = drawOnce({ gl: trainCanvas(), glass: faded, opacity: .35 });
+  drawOnce({ gl: trainCanvas(), glass: plain });
+  assert.equal(textCalls(calls), 0);   // 2D 캔버스에는 안 그린다
+  const [[[sprite], style]] = faded.drawn, [[[same], other]] = plain.drawn;
+  assert.equal(sprite.alpha, same.alpha);
+  assert.notEqual(style, other);
+  sprite.pieces.forEach(({ image }) => image.paint(pen));
+  const at = calls.findIndex(([kind, key, value]) => kind === 'set' && key === 'globalAlpha' && value === .35);
+  assert.ok(at >= 0 && at < calls.findIndex(([kind]) => kind === 'strokeText'));
+});
+
+test('WebGL 이름표: 열차 캔버스가 컨텍스트를 잃은 동안에는 2D 로 그린다', () => {
+  const glass = fakeGlass(), { calls } = drawOnce({ gl: trainCanvas(true), glass });
+  assert.equal(glass.drawn.length, 0);
+  assert.ok(textCalls(calls) > 0);
+});
+
+test('WebGL 이름표: 도트 화면으로 바로 넘어가면 보이는 이름이 없어도 텍스처를 놓고, 배율만 다르면 두었다 다시 쓴다', () => {
+  const pixel = { ...fakeGlass(), texture: {} }, ratio = fakeGlass([{}]), small = { ...trainCanvas(), canvas: { width: 300, height: 300 } };
+  drawOnce({ gl: trainCanvas(), glass: pixel, look: pixelLook([]), pixelArt: true });
+  drawOnce({ gl: small, glass: ratio });
+  assert.deepEqual([pixel.cleared, ratio.cleared, ratio.last.length], [1, 0, 0]);
+});
+
+test('WebGL 이름표: 줄마다 테두리를 다 깐 위에 글자를 놓고, 같은 글자는 그림을 같이 쓴다', () => {
+  const glass = fakeGlass(); drawOnce({ gl: trainCanvas(), glass });
+  const [[[{ pieces }]]] = glass.drawn, kinds = pieces.map(({ image }) => image.key.split('|')), letters = '아주아주이름이긴어린이공원';
+  assert.equal(kinds.filter(([kind]) => kind === 'text').map(kind => kind.at(-1)).join(''), letters);
+  assert.equal(kinds.filter(([kind]) => kind === 'halo').length, letters.length);
+  for (const y of new Set(pieces.map(piece => piece.y))) assert.match(pieces.filter(piece => piece.y === y).map(({ image }) => image.key.startsWith('halo|') ? 'h' : 't').join(''), /^h+t+$/);
+  const same = pieces.filter(({ image }) => image.key === pieces[0].image.key);
+  assert.ok(same.length > 1 && same.every(({ image }) => image === pieces[0].image));
+  assert.ok(pieces.every(({ x, y }) => Number.isInteger(x) && Number.isInteger(y)));
+});
+
+test('WebGL 이름표: 후보 이름의 글자를 미리 만들게 맡기고, 이어 쓰는 글자는 줄째 한 그림이다', () => {
+  const glass = fakeGlass(), { labels } = drawOnce({ gl: trainCanvas(), glass });
+  assert.ok(glass.waiting.length > 0 && labels.soon.length === 0);
+  assert.deepEqual(labels.marks('가 나', 10, 2).map(({ text, x, phase }) => [text, x + phase / 2]), [['가', -33], ['나', 11]]);
+  assert.deepEqual(labels.marks('مقهى', 10, 2).map(({ text }) => text), ['مقهى']);
 });
