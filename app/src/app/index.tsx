@@ -14,6 +14,7 @@ import { topRowOf } from '../components/edges';
 import { MenuButton, TopFade } from '../components/MenuButton';
 import { HeadingButton } from '../components/HeadingButton';
 import { ZoomChip } from '../components/ZoomChip';
+import { zoomChipTop } from '../components/zoomTop';
 import { Intro } from '../components/Intro';
 import { Menu } from '../components/menu/Menu';
 import { SearchBar } from '../components/SearchBar';
@@ -26,14 +27,14 @@ import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, 
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { setRideBackground } from '../map/rideBackground';
 import { followWebLeg, setLockRide } from '../map/rideLock';
-import { rideShareBegin, rideShareCard, rideShareEnded, rideShareFollow } from '../map/rideShare';
+import { rideShareBegin, rideShareCard, rideShareEnded, rideShareFollow, useRideShareShown } from '../map/rideShare';
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState, type ListTab, type SightListState } from '../sheets/EventListSheet';
 import { funPlaceRows } from '../data/funPlaceRead';
 import { EventModal } from '../sheets/EventModal';
 import { JourneySheet, type EndKind, type JourneyEnd, type JourneyMemory, type JourneyStart } from '../sheets/JourneySheet';
 import { MapPointSheet, type MapPoint } from '../sheets/MapPointSheet';
-import { RideBar } from '../sheets/RideBar';
+import { RIDE_BAR_HEIGHT, rideBarTopOf, RideBar } from '../sheets/RideBar';
 import { RideCard, type SkyReport } from '../sheets/RideCard';
 import type { Plan } from '../sheets/routeView';
 import { forgetLiveMemory } from '../sheets/journeyEnds';
@@ -148,6 +149,8 @@ export default function MapScreen() {
   const [rideHeight, setRideHeight] = useState(0);
   // 타고 가기를 끝낼지 묻는 중(오른쪽 위 「안내 종료」 단추 · 안드로이드 뒤로가기) — 카드가 사라지면 함께 푼다
   const [rideEnding, setRideEnding] = useState(false);
+  const [rideBarHeight, setRideBarHeight] = useState(RIDE_BAR_HEIGHT);   // 롤코 막대 높이(글자 크기를 키우면 늘어난다)
+  const shareShown = useRideShareShown();
   // 폰 방향: 지도가 위치를 따라가는 동안만 센서를 켠다 · 지도 돌리기가 켜졌는지는 지도가 알려 준다(손으로 끌면 지도가 끈다)
   const [following, setFollowing] = useState(false);
   const [headingUp, setHeadingUp] = useState(false);
@@ -706,10 +709,13 @@ export default function MapScreen() {
           <HeadingButton on={headingUp} point={headingPoint} top={topRowOf(insets) + HEADING_BELOW} onPress={() => { diag({ k: 'tap', id: 'headingUp' }); send({ type: 'headingUp', on: !headingUp }); }} />
         ) : null}
 
-        {/* 개발자 회원: 지금 줌 — 단추 줄 맨 아래. 롤코 · 타고 가는 동안도 남는다(그때 있는 단추 · 막대는 모두 이 위 두 칸 안 · 탄 동안의 정보 화면은 지도째 덮는다) */}
-        {ready && rideLogDeveloper === true ? <ZoomChip top={topRowOf(insets) + HEADING_BELOW + (headingShown ? 44 + 8 : 0)} /> : null}
+        {/* 개발자 회원: 지금 줌 — 그때 서 있는 단추 · 막대 바로 아래(components/zoomTop). 롤코 · 타고 가는 동안도 남는다(탄 동안의 정보 화면은 지도째 덮는다) */}
+        {ready && rideLogDeveloper === true ? (
+          <ZoomChip top={zoomChipTop({ firstRow: topRowOf(insets), heading: headingShown, coasterBarBottom: ride ? rideBarTopOf(insets) + rideBarHeight : null,
+            ride: rideCard?.arrival ? 'arrived' : rideCard && !rideCard.info ? 'walking' : 'none', share: shareShown })} />
+        ) : null}
 
-        {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
+        {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} onHeight={setRideBarHeight} /> : null}
         {/* 행사가 켜져 있는 동안은 시트를 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */}
         {ready && !selected && !ride && !riding && !eventsOn ? <SearchBar onSearch={() => { diag({ k: 'tap', id: 'search' }); setSelected({ kind: 'journey', find: '' }); }} onRoute={() => { diag({ k: 'tap', id: 'route' }); setSelected({ kind: 'journey' }); }} /> : null}
 

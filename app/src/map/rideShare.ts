@@ -151,3 +151,8 @@ const snapshot = () => sender.state;
 export function useRideShare(): ShareState {
   return useSyncExternalStore(subscribe, snapshot);
 }
+// 위치 공유 단추가 있는지만(줌 칸 자리) — 공유 중 상태가 바뀌어도 지도 화면을 다시 그리지 않는다
+const shownNow = () => sender.state.shown;
+export function useRideShareShown(): boolean {
+  return useSyncExternalStore(subscribe, shownNow);
+}

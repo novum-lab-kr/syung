@@ -1,6 +1,6 @@
 // 롤코 탑승 중 위쪽 띠(.ride-bar): 지도가 rideChanged 로 1초마다 보내는 글을 그대로 보이고, '내리기' 를 누르면 내린다.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 import { tokens } from '../theme/tokens';
 import { t } from '../i18n/t';
 import { useTheme } from '../theme/useTheme';
@@ -8,11 +8,14 @@ import { sheetColors } from './webColors';
 
 const BAR_BACKGROUND = 'rgba(20,20,20,.86)';   // .ride-bar — 테마와 상관없이 같은 색
 
-export function RideBar({ text, color, onLeave }: { text: string; color: string | undefined; onLeave(): void }) {
+export const RIDE_BAR_HEIGHT = 42;   // 내리기 단추 32 + 위아래 5 (재기 전 값)
+export const rideBarTopOf = (insets: EdgeInsets): number => insets.top + tokens.space[3];
+
+export function RideBar({ text, color, onLeave, onHeight }: { text: string; color: string | undefined; onLeave(): void; onHeight(height: number): void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View accessibilityRole="summary" style={[styles.bar, { top: insets.top + tokens.space[3], boxShadow: theme.shadow.DEFAULT }]}>
+    <View accessibilityRole="summary" onLayout={(event) => onHeight(event.nativeEvent.layout.height)} style={[styles.bar, { top: rideBarTopOf(insets), boxShadow: theme.shadow.DEFAULT }]}>
       <View style={[styles.dot, { backgroundColor: color ?? theme.literal.lineFallback }]} />
       <Text numberOfLines={1} style={[styles.text, { fontFamily: theme.font.body }]}>{text}</Text>
       <Pressable onPress={onLeave} accessibilityRole="button" style={[styles.off, { backgroundColor: theme.color.syung }]}>
