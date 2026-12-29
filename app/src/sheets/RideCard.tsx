@@ -4,10 +4,10 @@
 import { usePlaceNames } from '../data/placeBook';
 import { endLabel } from '../i18n/placeName';
 import { ONE_LINE, t } from '../i18n/t';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { useFocusEffect } from 'expo-router';
 import Svg, { Line, Path } from 'react-native-svg';
-import { Animated, Easing, Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type TextLayoutEvent, type TextStyle } from 'react-native';
+import { Animated, Easing, Image, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type LayoutChangeEvent, type StyleProp, type TextLayoutEvent, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RIDE_END_LABEL, rideEndAsk, rideSwapAsk, type RideCardView, type RideFixView, type RideMark, type RideSaid } from '../../../web/lib/ride-along.mts';
 import { SHARE_ASK, SHARE_LABEL, SHARE_LOGIN, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_TICKET, shareUntil } from '../../../web/lib/ride-share-send.mts';
@@ -18,6 +18,7 @@ import { glassOf } from '../components/glass';
 import { CloseIcon, RideEndIcon, ShareIcon } from '../components/Icons';
 import type { RideAct, WeatherTalk } from '../map/bridge';
 import { rideShare, useRideShare } from '../map/rideShare';
+import { PEN_HEIGHT, penStrokes, type TextLine, type WordSpots } from './penStrokes';
 import { tokens } from '../theme/tokens';
 import { PenLine, PlatformArt, SkyArt, StarArt, PLATFORM_H, PLATFORM_W } from './RideArt';
 import { RideList } from './RideList';
@@ -84,7 +85,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
     if (typeof part === 'string') return part;
     const size = fixed ?? (big ? 16 : undefined);
     if (part.mark === 'line') {
-      return <LinedWord key={order} text={part.text} style={[styles.bold, { color: theme.color.ink, fontSize: size }]} />;
+      return <LinedWord key={order} order={order} text={part.text} style={[styles.bold, { color: theme.color.ink, fontSize: size }]} />;
     }
     if (part.mark === 'star') {
       return (
@@ -137,7 +138,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
             </Pressable>
           ) : (
           <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={[styles.talk, { backgroundColor: theme.color.paper, boxShadow: `${theme.shadow.DEFAULT}` }]}>
-            <Text style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{talk ? said(keepWords(talk.title), false, 22) : unbroken(view.title)}</Text>
+            <LinedText style={[styles.title, { color: theme.color.ink, fontFamily: theme.font.round }]}>{talk ? said(keepWords(talk.title), false, 22) : unbroken(view.title)}</LinedText>
             {view.turn ? <View style={styles.turn}><TurnLine turn={view.turn} icon={22} fontSize={tokens.text[16]} lineHeight={22.4} style={styles.turnText} /></View> : null}
             {view.say ? (
               <View style={styles.sayBox}>
@@ -148,7 +149,7 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
             {view.detour ? (
               <Pressable accessibilityRole="link" onPress={onDetour} hitSlop={6}><Text style={[styles.sub, styles.link, body, { color: theme.color.secondary }]}>{t('ride.detour')}</Text></Pressable>
             ) : (talk || view.sub) ? <Text style={[styles.sub, body, { color: theme.color.secondary }]}>{talk ? said(talk.sub) : view.sub}</Text> : <View style={{ height: 6 }} />}
-            {talk?.todo ? <Text style={[styles.more, body, { color: theme.color.ink }]}>{said(talk.todo, true)}</Text> : null}
+            {talk?.todo ? <LinedText style={[styles.more, body, { color: theme.color.ink }]}>{said(talk.todo, true)}</LinedText> : null}
             {skyHere ? <SkyLine spot={skyHere.spot.name} talk={skyHere.talk} said={said} night={night} /> : null}
             {view.fix ? <FixAsk fix={view.fix} onFix={(value) => onAct({ act: 'fix', value })} /> : null}
             {view.dev ? (
@@ -175,11 +176,10 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
   );
 }
 
-// 노란 색연필 밑줄 낱말: 글 줄 속 View 는 아래 끝이 기준선에 붙어 그 안 글자가 (아래 여백 + descent) 만큼 떠 보였다(2026-11-30 사용자 「밑줄 때문에 글자가 살짝 위로」).
-// 글 배치에서 잰 descent 로 그만큼 내려 같은 줄 글자와 기준선을 맞춘다(transform 이라 줄 높이는 그대로)
-const LINE_GAP = 3;
+// 노란 색연필 밑줄 낱말: 낱말은 진짜 글 조각이라 같은 줄 글자와 기준선이 맞고 긴 이름은 띄어쓴 곳에서 줄이 바뀐다. 밑줄은 글 바깥(LinedText)에 따로 그린다.
+// 글 줄 속 View 로 넣고 아래로 내리면 글 상자 아래 끝에서 잘린다 — 영어 g · p · y 꼬리, 안드로이드 한글 받침(2026-12-29 사용자 「영어 역 이름 잘리는 것도」)
 // 말풍선 제목이 낱말 가운데(「내 / 려요」)서 줄이 바뀌지 않게 — 웹 .rg-talk b 의 word-break:keep-all 과 같게(2026-12-21 사용자 캡처).
-//  RN 에는 keep-all 이 없어 글 조각의 글자 사이와, 밑줄 낱말(LinedWord — 글 속 그림 칸)과 붙은 끝(「…6단지」+「에서」)에 보이지 않는 이음 글자를 넣는다. 띄어쓴 곳에서만 바뀐다
+//  RN 에는 keep-all 이 없어 글 조각의 글자 사이와, 밑줄 낱말(LinedWord — 앞뒤에 자리 표시 칸이 있다)과 붙은 끝(「…6단지」+「에서」)에 보이지 않는 이음 글자를 넣는다. 띄어쓴 곳에서만 바뀐다
 function keepWords(parts: readonly RideSaid[]): RideSaid[] {
   return parts.map((part, order) => {
     if (typeof part !== 'string') return part;
@@ -189,17 +189,57 @@ function keepWords(parts: readonly RideSaid[]): RideSaid[] {
   });
 }
 
-function LinedWord({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
-  const [drop, setDrop] = useState(0);
-  const onLayout = (event: TextLayoutEvent) => {
-    const line = event.nativeEvent.lines[0];
-    if (line) setDrop(LINE_GAP + Math.abs(line.descender));
-  };
+// 밑줄 낱말 글꼴: 둘레 글(둥근 글꼴 · 본문)을 물려받지 않고 기기 기본 글꼴로
+const WORD_FONT = Platform.select({ ios: 'System', default: 'sans-serif' });
+type LinedHost = { box: RefObject<ComponentRef<typeof Text> | null>; lines: readonly TextLine[]; note: (order: number, spots: WordSpots | null) => void };
+const LinedHostContext = createContext<LinedHost | null>(null);
+
+function LinedWord({ order, text, style }: { order: number; text: string; style: StyleProp<TextStyle> }) {
+  const host = useContext(LinedHostContext);
+  const from = useRef<ComponentRef<typeof View>>(null), to = useRef<ComponentRef<typeof View>>(null);
+  const [descent, setDescent] = useState<number | null>(null);
+  // 글 속 칸에는 onLayout 이 오지 않는다(안쪽 자식에게만 온다) — 줄이 다시 잡힐 때마다 자리를 직접 읽는다
+  useLayoutEffect(() => {
+    const box = host?.box.current;
+    if (!host || !box || descent === null || !host.lines.length) return;
+    from.current?.measureLayout(box, (left, top, _width, height) => {
+      to.current?.measureLayout(box, (right, endTop, _endWidth, endHeight) => {
+        host.note(order, { from: { x: left, bottom: top + height }, to: { x: right, bottom: endTop + endHeight }, descent });
+      });
+    });
+  }, [host, order, descent]);
+  const note = host?.note;
+  useEffect(() => () => note?.(order, null), [note, order]);
+  // 앞 표식 속의 안 보이는 같은 글: 글자 깊이를 재고(글꼴 · 글자마다 다르다), 낱말이 글 속 칸이던 때와 줄 높이를 같게 한다
+  const gauge = (event: TextLayoutEvent) => { const line = event.nativeEvent.lines[0]; if (line) setDescent(Math.abs(line.descender)); };
   return (
-    <View style={{ transform: [{ translateY: drop }] }}>
-      <Text style={[style, { paddingBottom: LINE_GAP }]} onTextLayout={onLayout}>{text}</Text>
-      <View pointerEvents="none" style={styles.underline}><PenLine width="100%" height={7} /></View>
-    </View>
+    <>
+      <View ref={from} collapsable={false} style={styles.spot} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={[style, styles.gauge, { fontFamily: WORD_FONT }]} onTextLayout={gauge}>{text}</Text>
+      </View>
+      <Text style={[style, { fontFamily: WORD_FONT }]}>{`\u2060${unbroken(text)}\u2060`}</Text>
+      <View ref={to} collapsable={false} style={styles.spot} />
+    </>
+  );
+}
+
+// 밑줄 낱말이 든 글: 글을 그대로 그리고, 낱말이 놓인 줄마다 밑줄을 글 뒤에 긋는다(웹의 배경 그림처럼 — g · y 꼬리를 덮지 않고, 글 상자 밖으로 나가도 안 잘린다)
+function LinedText({ style, children }: { style: StyleProp<TextStyle>; children: ReactNode }) {
+  const box = useRef<ComponentRef<typeof Text>>(null);
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
+  const [lines, setLines] = useState<readonly TextLine[]>([]);
+  const [words, setWords] = useState<Readonly<Record<number, WordSpots | null>>>({});
+  const note = useCallback((order: number, spots: WordSpots | null) => setWords(now => ({ ...now, [order]: spots })), []);
+  const host = useMemo(() => ({ box, lines, note }), [lines, note]);
+  return (
+    <LinedHostContext.Provider value={host}>
+      <View>
+        {Object.entries(words).flatMap(([order, word]) => (word ? penStrokes(word, lines) : []).map((stroke, index) => (
+          <View key={`${order}-${index}`} pointerEvents="none" style={[styles.underline, { left: origin.x + stroke.left, top: origin.y + stroke.top, width: stroke.width }]}><PenLine width="100%" height={PEN_HEIGHT} /></View>
+        )))}
+        <Text ref={box} style={[style, styles.tailRoom]} onTextLayout={event => setLines(event.nativeEvent.lines)} onLayout={event => setOrigin({ x: event.nativeEvent.layout.x, y: event.nativeEvent.layout.y })}>{children}</Text>
+      </View>
+    </LinedHostContext.Provider>
   );
 }
 
@@ -449,7 +489,10 @@ const styles = StyleSheet.create({
   link: { textDecorationLine: 'underline' },
   more: { marginTop: 6, fontSize: tokens.text[14], fontWeight: tokens.weight.bold, lineHeight: 22 },
   bold: { fontWeight: tokens.weight.extrabold },
-  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 7 },
+  underline: { position: 'absolute', height: PEN_HEIGHT },
+  tailRoom: { paddingBottom: 8, marginBottom: -8 },   // 줄 높이를 넘는 g · y 꼬리가 글 상자 끝에서 잘리지 않게 상자만 아래로 늘린다(차지하는 자리는 그대로) — 안드로이드
+  spot: { width: 0, alignItems: 'flex-start' },
+  gauge: { width: 2000, flexShrink: 0, paddingBottom: 2, opacity: 0 },   // 옛 칸의 여백 3 에서, 진짜 글자가 된 낱말이 줄 아래로 더 차지하는 약 1 을 뺐다(카드 높이 그대로)
   starRow: { flexDirection: 'row', alignItems: 'center' },
   skyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   skyText: { flex: 1, marginTop: 0 },
