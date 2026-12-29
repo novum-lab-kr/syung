@@ -384,7 +384,7 @@ function createJourneyMap({ map, maplibregl, colors, byId, cityCoords, stopPos, 
 	function fitRoute(bottom, right = 40) {
 		if (!routeBounds) return;
 		unlockLocation?.();
-		const p = map.getPadding?.() || {}, less = (v, k) => Math.max(0, v - (p[k] || 0));
+		const p = map.getPadding?.() || {}, less = (v, k) => v - (p[k] || 0);
 		const top = rowEnd ? Math.max(90, Math.min(rowEnd() + 32, map.getContainer().clientHeight - bottom - FIT_ROOM)) : 90;
 		map.fitBounds(routeBounds, {
 			padding: {
