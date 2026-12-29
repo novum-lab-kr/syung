@@ -155,6 +155,7 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 	const providers = answer.status === 200 ? answer.body?.providers || [] : [];
 	if (!providers.length) {
 		if (answer.status === 200) memberKnown?.(null);
+		if (answer.status === 200 || answer.status === 404) devRides?.(false);
 		return;
 	}
 	ticketsView.set({ colors });

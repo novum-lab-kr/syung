@@ -223,24 +223,33 @@ function createRideLog(deps) {
 		ride = null;
 		stopped = true;
 	}
+	function open(kind, info, ends, startedMs, extra = {}) {
+		if (stopped || !developer) return;
+		if (ride) log.end("다시 출발", infoNow);
+		ride = `map-${startedMs}`;
+		lastState = "";
+		lastVehicle = "";
+		answered = null;
+		gpsAt = 0;
+		infoNow = info;
+		startMotion();
+		const names = {};
+		for (const key of ["origin", "dest"]) {
+			const name = ends[key]?.trim();
+			if (name) names[key] = name;
+		}
+		push(kind, info, {
+			...names,
+			...extra
+		});
+		flushing();
+	}
 	const log = {
-		begin(info, ends = {}) {
-			if (stopped || !developer) return;
-			if (ride) log.end("다시 출발", infoNow);
-			ride = `map-${deps.now()}`;
-			lastState = "";
-			lastVehicle = "";
-			answered = null;
-			gpsAt = 0;
-			infoNow = info;
-			startMotion();
-			const names = {};
-			for (const key of ["origin", "dest"]) {
-				const name = ends[key]?.trim();
-				if (name) names[key] = name;
-			}
-			push("start", info, names);
-			flushing();
+		begin(info, ends = {}, startedMs = deps.now()) {
+			open("start", info, ends, startedMs);
+		},
+		resume(info, ends, startedMs) {
+			open("mark", info, ends, startedMs, { note: "이어 가기" });
 		},
 		gps(coords) {
 			if (!ride) return;
@@ -387,8 +396,15 @@ function browserRideLog(forbidden, send = (url, init) => fetch(url, init), fakeG
 	addEventListener("online", () => {
 		log.flush();
 	});
+	let leaving = false;
+	addEventListener("pagehide", () => {
+		leaving = true;
+	});
+	addEventListener("pageshow", () => {
+		leaving = false;
+	});
 	document.addEventListener("visibilitychange", () => {
-		if (document.visibilityState === "hidden") log.flush();
+		if (document.visibilityState === "hidden" && !leaving) log.flush();
 	});
 	return log;
 }

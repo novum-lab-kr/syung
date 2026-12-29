@@ -367,11 +367,7 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 			duration: 600
 		});
 		if (now.kind === "done") {
-			{
-				const log = devLog();
-				log?.judge("done", logInfo());
-				log?.end("도착", logInfo());
-			}
+			logArrived();
 			stopTimers();
 			unlocate();
 			if (document.hidden) arrivalHeld = true;
@@ -1195,6 +1191,24 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 			always
 		});
 	}
+	let logOver = false, logFrom = null;
+	function logArrived() {
+		const log = devLog();
+		if (!log?.recording) return;
+		log.judge("done", logInfo());
+		log.end("도착", logInfo());
+		logOver = true;
+	}
+	function logReady() {
+		const log = ride && !logOver ? devLog() : null;
+		if (!ride || !log?.developer || log.recording) return;
+		log.resume(logInfo(), {
+			origin: logFrom,
+			dest: ride.toName
+		}, ride.startedMs);
+		if (step()?.kind === "done") logArrived();
+		else draw();
+	}
 	function judgeState() {
 		const current = step();
 		if (!ride || !current) return "none";
@@ -1445,10 +1459,12 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 		const legs = ride.legs;
 		following = true;
 		cam = null;
+		logOver = false;
+		logFrom = fromName;
 		devLog()?.begin(logInfo(), {
 			origin: fromName,
 			dest: toName
-		});
+		}, ride.startedMs);
 		markLocationPress();
 		locate();
 		draw();
@@ -1484,6 +1500,8 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 			waitFrom: { ...saved.waitFrom }
 		};
 		noteGoal(ride);
+		logOver = false;
+		logFrom = null;
 		const now = step();
 		if (now.kind === "done") {
 			ride = null;
@@ -1627,6 +1645,7 @@ function createRideAlong({ trainRenamed = () => null, feedFreshAt = () => 0, map
 		stop,
 		arrive,
 		repad,
+		logReady,
 		tapTrain,
 		rideTrain,
 		devPlay,

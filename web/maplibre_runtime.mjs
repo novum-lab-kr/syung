@@ -2426,7 +2426,7 @@ function showFps(on) {
 		const f1 = { ...frameStats }, per = (k) => ((f1[k] - f0[k]) * 1e3 / s).toFixed(0);
 		f0 = f1;
 		const { gaps, delays } = headingClock.take(), { sensor, hz } = nativeMeasure, fromJs = sensor?.from === "js" ? "(JS부터)" : "", webHz = refreshHz(raf);
-		o.textContent = `${rider.ride ? "탑승 중" : "지도"} ${(iv.length * 1e3 / s).toFixed(0)} fps · 늦은 프레임 ${iv.filter((x) => x > 20).length} / ${iv.filter((x) => x > 33).length} · 가장 긴 간격 ${ms(iv)} ms\n지도 JS 평균 ${avg(js)} · 최장 ${ms(js)} ms · 카메라 ${avg(cam)} / ${ms(cam)} ms\n${devicePixelRatio}x(그림 ${map.getPixelRatio()}x) ${innerWidth}×${innerHeight}\n방향 도착 간격 ${gapText(gaps)} · 평균/p90/최대\n센서 간격${fromJs} ${gapText(sensor && sensor.n ? sensor : null)}\n센서→웹${fromJs} p50/p90 ${delayText(delays)}\n주사율 기기 ${hz ? hz.toFixed(0) : "-"} · 웹 rAF ${webHz ? webHz.toFixed(0) : "-"} Hz · ${platformName(navigator.userAgent)}${cityBuildings ? ((i) => `\n건물 지음 ${i.built}개 · 짓기 ${(i.buildMs / 1e3).toFixed(1)} s · 들고 있는 것 ${i.ready}타일 ${(i.bytes / 1e6).toFixed(0)} MB · 미리 짓기 ${prebuildWant() ? "켬" : "끔"}`)(cityBuildings.info()) : ""}\n열차 층 ${per("trains")} · 이름표 ${per("signs")} · 이름표 조회 ${per("signQueries")} 번/초 · 절전 ${saverOn ? "켬" : "끔"}`;
+		o.textContent = `${rider.ride ? "탑승 중" : "지도"} ${(iv.length * 1e3 / s).toFixed(0)} fps · 늦은 프레임 ${iv.filter((x) => x > 20).length} / ${iv.filter((x) => x > 33).length} · 가장 긴 간격 ${ms(iv)} ms\n지도 JS 평균 ${avg(js)} · 최장 ${ms(js)} ms · 카메라 ${avg(cam)} / ${ms(cam)} ms\n${devicePixelRatio}x(그림 ${map.getPixelRatio()}x) ${innerWidth}×${innerHeight}\n줌 ${map.getZoom().toFixed(2)}\n방향 도착 간격 ${gapText(gaps)} · 평균/p90/최대\n센서 간격${fromJs} ${gapText(sensor && sensor.n ? sensor : null)}\n센서→웹${fromJs} p50/p90 ${delayText(delays)}\n주사율 기기 ${hz ? hz.toFixed(0) : "-"} · 웹 rAF ${webHz ? webHz.toFixed(0) : "-"} Hz · ${platformName(navigator.userAgent)}${cityBuildings ? ((i) => `\n건물 지음 ${i.built}개 · 짓기 ${(i.buildMs / 1e3).toFixed(1)} s · 들고 있는 것 ${i.ready}타일 ${(i.bytes / 1e6).toFixed(0)} MB · 미리 짓기 ${prebuildWant() ? "켬" : "끔"}`)(cityBuildings.info()) : ""}\n열차 층 ${per("trains")} · 이름표 ${per("signs")} · 이름표 조회 ${per("signQueries")} 번/초 · 절전 ${saverOn ? "켬" : "끔"}`;
 		if (!appMap) o.style.bottom = `${4 + (map.getPadding().bottom || 0)}px`;
 		iv.length = js.length = cam.length = raf.length = 0;
 	}, 1e3);
@@ -2494,6 +2494,7 @@ function appRideLogDeveloper(on) {
 	rideDeveloper = on;
 	rideDeveloperKnown = true;
 	devRideLog?.setDeveloper(on);
+	rideAlong.logReady();
 	const bridge = appBridge;
 	if (!on || appRideLogAsked || !bridge) return;
 	appRideLogAsked = true;
@@ -2509,6 +2510,7 @@ function appRideLogDeveloper(on) {
 		log.setDeveloper(rideDeveloper);
 		appRideLogAnswered = sender.answered;
 		devRideLog = log;
+		rideAlong.logReady();
 	}), [], import.meta.url).catch(() => {
 		appRideLogAsked = false;
 	});
@@ -4818,15 +4820,9 @@ if (!appBridge) {
 			rideDeveloper = on;
 			rideDeveloperKnown = true;
 			devRideLog?.setDeveloper(on);
+			rideAlong.logReady();
 		}
-	})), [], import.meta.url).catch(() => void 0).then((opened) => {
-		if (!rideDeveloperKnown) {
-			rideDeveloperKnown = true;
-			rideDeveloper = false;
-			devRideLog?.setDeveloper(false);
-		}
-		return opened;
-	});
+	})), [], import.meta.url).catch(() => void 0);
 	ticketDesk = go;
 	accountDesk = go;
 	let rideLogAsked = false;
@@ -4839,6 +4835,7 @@ if (!appBridge) {
 			}, void 0, fakeGpsSending);
 			if (rideDeveloperKnown) log.setDeveloper(rideDeveloper);
 			devRideLog = log;
+			rideAlong.logReady();
 		}), [], import.meta.url).catch(() => {
 			rideLogAsked = false;
 		});
