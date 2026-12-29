@@ -33,6 +33,7 @@ export interface JourneyMapDeps {
   cityViaduct:{ routeOpacity(focus:boolean):unknown; railOpacity():unknown; deckFade():unknown }; sheetPad:()=>number;   // (둘 다 MapLibre 식 — 그대로 paint 에 넣는다)
   journeyCasingPaint:()=>object; journeyRidePaint:()=>object; journeyStopPaint:()=>object; live:JourneyLive;
   unlockLocation?:()=>void;   // 경로 전체를 보일 때 내 위치 따라가기를 푼다(점은 그대로 · 본체 — 안 주면 아무것도 안 함)
+  rowEnd?:()=>number;   // 지도 위 끝에서 첫 줄(카테고리 · 메뉴) 아래 끝까지 px — 폰의 상태 줄 높이마다 다르다(본체가 잰다)
 }
 
 // 역 안 걷기(승강장 점 ↔ 출구): 역 안 통로 자료가 없어 그 역의 선로를 따라 출구에서 가장 가까운 선로 위 점까지 간 뒤 출구로 꺾는다.
@@ -40,6 +41,8 @@ export interface JourneyMapDeps {
 const INSIDE_REACH_M=350;
 // 경로 보기 때 지도 위 표시(역 승강장 · 이름표 · 문화행사)가 물러나는 투명도
 const ROUTE_FADE=.35;
+// 경로 맞추기가 위 · 아래 여백 사이에 남길 높이(px)
+const FIT_ROOM=120;
 export function insideWalk(track:readonly Position[], platform:Position, exit:Position):Position[]{
   const straight:Position[]=[platform,exit];
   if(track.length<2)return straight;
@@ -66,7 +69,7 @@ export function insideWalk(track:readonly Position[], platform:Position, exit:Po
   if(direct<25||to.distance>=direct*.8||along>direct*2+60)return straight;
   return way.filter((point,i)=>i===0||metres(way[i-1]!,point)>.5);   // 겹친 점 정리
 }
-export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,live,unlockLocation}:JourneyMapDeps){
+export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,live,unlockLocation,rowEnd}:JourneyMapDeps){
   // 길찾기 route on the map: walking dashed, rides along the line's track, in the line's colour
   function rideCoords(line:string,ids:number[]):Position[]{
     const out:Position[]=[];
@@ -144,7 +147,9 @@ export function createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,
   // 내 위치 따라가기(GeolocateControl ACTIVE_LOCK)는 손으로 움직일 때만 풀리고 fitBounds 는 줌이 바뀌어(isZooming) 안 풀린다 — 그대로 두면 다음 위치에
   //  카메라가 내 위치로 돌아갔다(2026-12-02 사용자 「경로 선택하면 전체 경로 보여줬다가 바로 내 위치로」 · 가짜 GPS 는 1초마다라 곧바로). 경로를 보일 땐 먼저 푼다
   function fitRoute(bottom:number,right=40):void{if(!routeBounds)return;unlockLocation?.();const p:Partial<PaddingOptions>=map.getPadding?.()||{},less=(v:number,k:keyof PaddingOptions)=>Math.max(0,v-(p[k]||0));
-    map.fitBounds(routeBounds,{padding:{top:less(90,'top'),bottom:less(bottom,'bottom'),left:less(40,'left'),right:less(right,'right')},maxZoom:16,pitch:0,duration:800})}
+    // 위 여백: 경로 끝이 첫 줄에 가리지 않게 그 아래 끝 + 32(상태 줄이 없으면 58 + 32 = 90). 높은 시트로 자리가 모자라면 들어갈 자리가 없어 아무것도 안 하지 않게 90 까지 줄인다
+    const top=rowEnd?Math.max(90,Math.min(rowEnd()+32,map.getContainer().clientHeight-bottom-FIT_ROOM)):90;
+    map.fitBounds(routeBounds,{padding:{top:less(top,'top'),bottom:less(bottom,'bottom'),left:less(40,'left'),right:less(right,'right')},maxZoom:16,pitch:0,duration:800})}
   // 지도의 여정 선 · 점을 비운다
   function emptyRoute(){for(const id of ['journey','journey-dots'])map.getSource<GeoJSONSource>(id)?.setData({type:'FeatureCollection',features:[]})}
   function clearRoute(){displayedRoute=null;routeData=null;live.busLayer?.clearSelection({journey:true});routeBounds=null;emptyRoute();focusRoute(false)}   // bus: clear journey selection with its route

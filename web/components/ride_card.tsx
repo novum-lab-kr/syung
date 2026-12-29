@@ -404,14 +404,17 @@ function SwapAsk({ mark, yes, no }:{ mark:RideMark; yes:() => void; no:() => voi
 // 정보 화면 + 카드 + (누른 열차가 있으면) 확인 팝업
 // 타고 가기 끝내기 단추(2026-12-03 사용자 — 오른쪽 위 구석 · 지도 단추와 같은 판의 아이콘 단추 · 이름은 title · aria 「안내 종료」 · 말풍선을 접어도 남는다): 누르면 새싹이 물음(RideCard ending)
 //  top: 걷는 동안 지도 칸 위 끝에서 잰 자리(머리 막대 높이가 화면마다 달라 그린 때 잰다) · 정보 화면 안에서는 CSS 그대로
+//  빗금 틈은 칠하지 않고 도려낸다(mask) — 판이 반투명이라 판 색으로 칠하면 띠가 보인다
 const RideEndIcon = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width={RIDE_END_ICON.stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d={RIDE_END_ICON.route} />
-  {RIDE_END_ICON.dots.map(([cx, cy]) => <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={RIDE_END_ICON.dotR} fill="currentColor" stroke="none" />)}
-  <path class="rg-end-gap" d={RIDE_END_ICON.slash} stroke-width={RIDE_END_ICON.gap} />
+  <mask id="rgEndGap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff" stroke="none" /><path d={RIDE_END_ICON.slash} stroke="#000" stroke-width={RIDE_END_ICON.gap} /></mask>
+  <g mask="url(#rgEndGap)">
+    <path d={RIDE_END_ICON.route} />
+    {RIDE_END_ICON.dots.map(([cx, cy]) => <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={RIDE_END_ICON.dotR} fill="currentColor" stroke="none" />)}
+  </g>
   <path d={RIDE_END_ICON.slash} />
 </svg>;
 const RIDE_END_SIZE = 44;   // 끝내기 단추 높이(syung.css .rg-end) — 걷는 동안 공유 단추를 그 아래 8 에 둔다
-const RideEnd = ({ ask, top }:{ ask:() => void; top?:number }) => <button type="button" class={top === undefined ? 'rg-end' : 'rg-end rg-end-map'} style={top === undefined ? undefined : `top:${top}px`} title={RIDE_END_LABEL} aria-label={RIDE_END_LABEL} onClick={ask}><RideEndIcon /></button>;
+const RideEnd = ({ ask, top }:{ ask:() => void; top?:number }) => <button type="button" class={top === undefined ? 'rg-end' : 'rg-end rg-end-map'} style={top === undefined ? undefined : `top:calc(${top}px + var(--safe-top))`} title={RIDE_END_LABEL} aria-label={RIDE_END_LABEL} onClick={ask}><RideEndIcon /></button>;
 
 function RideInfoCard({ view, actions, share }:{ view:RideCardView; actions:RideCardActions; share?:RideShareSend }) {
   const info = view.info, pick = actions.pick;

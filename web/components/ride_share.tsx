@@ -1,6 +1,6 @@
 // 타고 가기 위치 공유 단추 · 승차표 창(2026-12-04 계획서 plans/feature/20261204-슝-위치-공유-링크-웹.md).
 // 자리(2026-12-05 사용자 확정): 탄 동안(정보 화면) = 풍경 그림 오른쪽 위 · 걷는 동안(지도) = 끝내기 단추 바로 아래 같은 크기.
-// 단추는 늘 같은 공유 아이콘 하나(끝내기 단추와 같은 44 · 판 · 그림자) — 공유 중이어도 모양을 바꾸지 않는다(누르면 창에서 공유 중 · 보내기 · 끄기).
+// 단추는 늘 같은 공유 아이콘 하나(끝내기 단추와 같은 44 · 판 · 테두리) — 공유 중이어도 모양을 바꾸지 않는다(누르면 창에서 공유 중 · 보내기 · 끄기).
 // 창은 승차표 모양(머리 띠 · 출발 → 도착 · 절취선 아래 단추): 공유할 때마다 「누구나 링크로 봄」을 묻는다.
 // 「표 끊고 공유」를 누르면 링크를 만든 바로 뒤 휴대폰 공유 창을 띄우고, 닫으면 같은 승차표 결의 공유 중 표가 남는다(2026-12-09 사용자 C 안 —
 // 카카오톡 · 문자 줄과 링크 글은 뺐다: 공유 창이 다 한다). 공유 창이 막히면(링크를 기다린 사이 누름이 풀림) 조용히 이 표에 머물러 [다시 보내기]로 띄운다.
@@ -27,7 +27,7 @@ export function RideShare({ sender, top }:{ sender:RideShareSend; top?:number })
   const state = useShare(sender);
   if (!state.shown) return null;
   const label = state.stage === 'on' ? `${SHARE_LABEL} ${SHARE_ON_LABEL} — ${tr('보내기 · 끄기')}` : SHARE_LABEL;
-  return <button type="button" class={top === undefined ? 'rg-share' : 'rg-share rg-share-map'} style={top === undefined ? undefined : `top:${top}px`} title={label} aria-label={label} onClick={() => sender.press()}>
+  return <button type="button" class={top === undefined ? 'rg-share' : 'rg-share rg-share-map'} style={top === undefined ? undefined : `top:calc(${top}px + var(--safe-top))`} title={label} aria-label={label} onClick={() => sender.press()}>
     {SHARE_ICON}
   </button>;
 }

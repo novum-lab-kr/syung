@@ -25,7 +25,7 @@ import {StaticLayer} from './map/static_layer.mts';   // 열차 캔버스의 정
 import {useFirstVertex} from './map/first_vertex.mts';   // flat 값을 첫 꼭짓점에서(애플 기기 그래픽 메모리)
 import {createSmoothTarget} from './map/smooth_target.mts';   // 휴대폰 롤코 1인칭 동안만 가장자리를 매끈하게(그림판에 그려 화면으로)
 import {monumentBuildingFilter} from './city/monuments_data.mts';   // 문화유산 모델을 넣는 모드(city.heritage)에서 지도 건물 층의 기념물 자리 건물을 빼는 필터
-import {registerTransitLayers,registerLocationLayers,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
+import {registerTransitLayers,registerLocationLayers,dropCreditLater,registerExitLayers,addBasemap as addBasemapLayers,BASEMAP_LAYERS,placeNameKeys,poiKind} from './map/layers.mts';   // 정적 층 등록 · 바탕 지도
 import {setBuildingKind,BUILDING_NAME_LAYER,BUILDING_SOURCE,type BuildingKind} from './map/buildings.mts';import {buildingHeightM,nearBox as nearBuildings,squeezeHeight} from './map/building_props.mts';   // 지도 건물 source 'bld'(수도권 국토부 · 그 밖 OpenFreeMap) · 건물 높이 규칙 — layers.mts · draw.mts 가 부르니 같은 단계에서 요청
 import {capTileCache} from './map/tile_cache.mts';import {LABEL_GRAPHEMES_URL} from './map/label_graphemes.mts';import './map/real_roads.mts';import './map/tile_stamp.mts';import './map/tile_refilter.mts';import './city/road_width.mts';import './map/tile_jobs.mts';import './map/building_merge.mts';import {shopName} from './map/shops.mts';import './map/sidewalks.mts';import './map/tilejson.mts';   // (실폭도로 source 'roads' · 그 면으로 길 폭 재기 · 타일 셈 Worker 창구 · 건물 타일 합치기 · 공공 상가정보 가게 층 — layers · 도시 생활 · 버스 · tile_jobs 가 부른다: 같은 단계에서 요청)
 import './lib/place-name.mts';import './lib/romanize.mts';import './lib/katakana.mts';import './lib/label-lines.mts';   // (외국어 화면 가게 이름 로마자 — layers 가 부른다: 같은 단계에서 요청)
@@ -970,6 +970,8 @@ const sheetUI=createBottomSheet({map,maplibregl,planner,trackPoint,trainPose,lan
 const {sheet,sheetBody,followBtn,openSheetView,closeSheet,sheetBusy,sheetPad,trainLngLat,follow,followBusStart,followSoon}=sheetUI;
 followQuiet=()=>!!(sheetUI.following||sheetUI.followBus);   // 시트 따라가기 동안 이름표 fade 끄기(위 labelFade)
 const journeyMap=createJourneyMap({map,maplibregl,colors,byId,cityCoords,stopPos,stationTrack,cityViaduct,sheetPad,journeyCasingPaint,journeyRidePaint,journeyStopPaint,unlockLocation:()=>{headingUp.set(false);unlockLocation()},   // 경로 전체를 보일 때: 지도 돌리기가 켜져 있으면 다음 방향에 지도가 다시 돌아 경로가 화면 밖으로 나갔다
+  // 첫 줄 아래 끝: 바로 아래 내 위치 단추 칸이 그보다 2 위에서 시작한다(syung.css — 웹 56+상태 줄 · 앱 --app-row+42). PC 는 단추가 첫 줄 옆이라 작은 값이 나와 기본 여백 90 이 이긴다
+  rowEnd:()=>(map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-top-right')?.offsetTop??0)+2,
   live:{get busLayer(){return busLayer},get eventLayer(){return eventLayer},get funLayer(){return funLayer},get crowdLayer(){return crowdLayer},get settings(){return modeCtl.settings()},get stationAlpha(){return stationAlpha},set stationAlpha(v){stationAlpha=v}}});   // 여정 지도 표시
 const {rideCoords,showRoute,fitRoute,clearRoute,setSubwayOff,setRouteOpacity,focusRoute}=journeyMap;
 // 승차권 경로 지도에서 보기(user/account — 늦게 받는다)와 길찾기 · 버스 노선은 지도의 여정 자리를 같이 쓴다: 한쪽이 그리면 다른 쪽 막대 · 길을 치운다(ticketRouteGone)
@@ -977,9 +979,9 @@ let ticketRouteGone:(()=>void)|null=null;
 let placeMarker:readonly number[]|null=null;   // 장소 검색에서 고른 곳의 슝 마커(overlay 가 열차 캔버스에 그린다)
 let centerPin=false;   // 앱 「지도에서 고르기」: 지도 가운데에 같은 슝 마커(앱 다리 centerPin — 웹은 길게 누름과 같은 「고른 장소」 시트 · placeMarker)
 let ticketDesk:(()=>Promise<TicketDesk|undefined>)|null=null,accountDesk:(()=>Promise<AccountDesk|undefined>)|null=null;   // 승차권 등록: 회원 코드를 받은 뒤의 창구(아래 — 늦게 받는다)
-const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},pickOnMap:true,ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,locate:locateOnce,button:document.getElementById('routeButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName,fromName)=>rideAlong.start(plan,toName,fromName),shownPlan:()=>{const shown=journeyMap.displayedRoute;return shown&&!shown.busSelection?shown.plan as import('./lib/journey-ui.mts').Plan:null},history:createPlaceHistory(placeHistoryStore()),events:{list:()=>eventLayer?.body?.events??null,load:()=>eventLayer?.load()??Promise.resolve(),open:hit=>openSearchedEvent(hit)},crowd:{nowAt:(lat,lng)=>crowdLayer?.nowAt(lat,lng)??null,arriveAt:(lat,lng,at)=>crowdLayer?.arriveAt(lat,lng,at)??null}});   // 길찾기 노선만 받기 · 다시 전부
+const journey=initJourney({stations,showStation:station=>showStationPopup(station as MapStation),setPlaceMarker:spot=>{placeMarker=spot;trainFrameSoon(0)},pickOnMap:true,ticketDesk:async()=>ticketDesk?.(),openSheetView,drawJourney,clearJourney,closeSheet:()=>closeSheet(),map,colors,myLocation:()=>myLocation,locate:locateOnce,button:document.getElementById('routeButton')!,findButton:document.getElementById('findButton')!,showRoute:(...a)=>{ticketRouteGone?.();showRoute(...a);refreshLive()},clearRoute:()=>{ticketRouteGone?.();clearRoute();refreshLive()},rideStart:(plan,toName,fromName)=>rideAlong.start(plan,toName,fromName),shownPlan:()=>{const shown=journeyMap.displayedRoute;return shown&&!shown.busSelection?shown.plan as import('./lib/journey-ui.mts').Plan:null},history:createPlaceHistory(placeHistoryStore()),events:{list:()=>eventLayer?.body?.events??null,load:()=>eventLayer?.load()??Promise.resolve(),open:hit=>openSearchedEvent(hit)},crowd:{nowAt:(lat,lng)=>crowdLayer?.nowAt(lat,lng)??null,arriveAt:(lat,lng,at)=>crowdLayer?.arriveAt(lat,lng,at)??null}});   // 길찾기 노선만 받기 · 다시 전부
 addEventListener('storage',event=>{if(event.key===null||event.key===PLACE_HISTORY_KEY)journey.placesChanged()});   // 다른 탭에서 로그아웃하거나 장소를 골랐다
-document.getElementById('routeButton')!.addEventListener('click',()=>ticketRouteGone?.());   // 길찾기 시트를 열면 승차권 길은 지운다
+for(const id of ['findButton','routeButton'])document.getElementById(id)!.addEventListener('click',()=>ticketRouteGone?.());   // 검색 · 길찾기 시트를 열면 승차권 길은 지운다
 const ticketRoute={show(plan:JourneyPlan,pad?:{bottom:number;right:number}){journey.drop();closeSheet();showRoute(plan,false,false);fitRoute(pad?.bottom??110,pad?.right);refreshLive()},clear(plan:JourneyPlan){if(journeyMap.displayedRoute?.plan===plan){clearRoute();refreshLive()}},onGone(fn:(()=>void)|null){ticketRouteGone=fn}};   // 맞춰 보기는 아래 막대 자리만큼 띄운다(길찾기 막대와 같은 110) · pad: 경로 고르기의 서랍 자리(휴대폰 아래 · 데스크톱 오른쪽)
 // ---- 롤코 1인칭: 고른 자리에 앉아 열차를 타요 ----------------------------------------------------
 // 열차 정보창의 배치도에서 칸 · 줄 · 좌우를 고르고 타면, 카메라가 그 자리 눈(coaster_first_person.mjs)에서 진행 방향을 보고
@@ -1146,8 +1148,8 @@ map.on('load',()=>{
   // 도시 건물 미리 짓기(덕배 2026-10-12): 기본 모드에서 지도가 쉴 때마다 지금 보이는 곳의 심시티 · 롤코 건물(같은 팩)을 Worker 로 지어 둔다 —
   // 모드를 누르면 '건물 짓는 중' 없이 바로 올린다. 조선은 다른 팩이라 누를 때 짓는다
   map.on('idle',()=>{if(kitReady)('requestIdleCallback' in window?requestIdleCallback(prebuildCity,{timeout:3000}):setTimeout(prebuildCity,500))});
-  // 지도 출처는 늘 펼친 한 줄('ofm' 소스의 © OpenMapTiles © OpenStreetMap)만 — 열차 · 버스 자료 출처는 메뉴 '데이터 출처' 쪽(2026-10-26)
-  map.addControl(new maplibregl.AttributionControl({compact:false}),'bottom-left');
+  // 지도 출처는 펼친 한 줄('ofm' 소스의 © OpenMapTiles © OpenStreetMap)만 — 열차 · 버스 자료 출처는 메뉴 '데이터 출처' 쪽(2026-10-26)
+  const credit=new maplibregl.AttributionControl({compact:false});map.addControl(credit,'bottom-left');
   // recompute shadows when the view settles or building tiles arrive (debounced)
   let sunTimer=0;const sunSoon=()=>{clearTimeout(sunTimer);sunTimer=setTimeout(()=>{if(!map.isMoving())updateSun()},400)};   // not mid-pan (as the walls): moveend runs it
   map.on('moveend',sunSoon);map.on('sourcedata',e=>{if(e.sourceId===BUILDING_SOURCE&&e.isSourceLoaded&&e.tile)sunSoon()});
@@ -1191,6 +1193,7 @@ map.on('load',()=>{
   // 그 단계부터 이어 간다 — 앱에는 ready.ride 로 알리고 카드는 ready 뒤(rideCard · rideSky 가 ready 전이면 버려진다)
   const resumed=resumeRide();
   // 앱 지도 모드: 지도가 떴다고 알리고 이때부터 앱의 명령을 받는다. 경로는 승차권 경로 보기(ticketRoute)와 같은 자리 · 맞춰 보기
+  dropCreditLater({map,credit,cover:appBridge?800:0});   // 앱은 ready 를 받고 0.8초 동안 시작 화면이 지도를 덮는다(app components/Intro.tsx HOP_LEAD + LEAVE_MS)
   appBridge?.ready({showRoute:(plan,pad)=>{ticketRoute.show(plan,{bottom:pad.bottom??110,right:pad.right??40});appRouteLift=pad.bottom??110;liftAppNotice()},
     clearRoute:()=>{clearRoute();refreshLive();appRouteLift=0;liftAppNotice()},
     focusStation:(id,zoom)=>{const st=byId.get(id)!;map.flyTo({center:[st.lon,st.lat],zoom:zoom??Math.max(map.getZoom(),15)})},

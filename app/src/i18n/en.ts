@@ -243,6 +243,7 @@ export const en: Record<TextKey, string> = {
   'step.moreBuses': '+{n} more',
   'events.kinds': 'Event categories',
   'journey.where': 'Where to?',
+  'journey.directions': 'Directions',
   'ride.getOff': 'Get off',
   'menu.open': 'Settings menu',
   'menu.stopAlert': 'Alert before your stop',

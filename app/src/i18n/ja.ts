@@ -243,6 +243,7 @@ export const ja: Record<TextKey, string> = {
   'step.moreBuses': 'ほか{n}台',
   'events.kinds': 'イベントの分類',
   'journey.where': 'どこへ行きますか?',
+  'journey.directions': '行き方',
   'ride.getOff': '降りる',
   'menu.open': '設定メニュー',
   'menu.stopAlert': '降りる前のお知らせ',

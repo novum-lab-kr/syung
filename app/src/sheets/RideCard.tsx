@@ -13,6 +13,8 @@ import { RIDE_END_LABEL, rideEndAsk, rideSwapAsk, type RideCardView, type RideFi
 import { SHARE_ASK, SHARE_LABEL, SHARE_LOGIN, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_TICKET, shareUntil } from '../../../web/lib/ride-share-send.mts';
 import type { ShareState } from '../../../web/ui/ride_share_send.mts';
 import { sessionNow } from '../account/session';
+import { topRowOf } from '../components/edges';
+import { glassOf } from '../components/glass';
 import { CloseIcon, RideEndIcon, ShareIcon } from '../components/Icons';
 import type { RideAct, WeatherTalk } from '../map/bridge';
 import { rideShare, useRideShare } from '../map/rideShare';
@@ -29,10 +31,10 @@ const CHARACTERS: Record<string, ImageSourcePropType> = {
   'seonbi-right.webp': require('../../assets/characters/seonbi-right.webp') as number,
   'visitor-left.webp': require('../../assets/characters/visitor-left.webp') as number,
 };
-// 걷는 동안 = 지도 내 위치 단추 자리(앱 지도 카드 top 14 · 웹 .rg-end-map right 10) · 탄 동안 = 풍경 그림 바로 아래 12 · right 12(웹 .rg-end)
-const END_TOP_MAP = 14, END_RIGHT_MAP = 10, END_BELOW_SCENERY = 12, END_RIGHT_RIDE = 12;
+// 걷는 동안 = 지도 메뉴 단추 자리(첫 줄 topRowOf · 웹 .rg-end-map right 10) · 탄 동안 = 풍경 그림 바로 아래 12 · right 12(웹 .rg-end)
+const END_RIGHT_MAP = 10, END_BELOW_SCENERY = 12, END_RIGHT_RIDE = 12;
 // 위치 공유 단추(2026-12-05 사용자 확정 — 계획서 「보내는 쪽 공유 단추 자리」): 탄 동안 = 풍경 그림 오른쪽 위(웹 d2 · 풍경 위 끝에서 12 · right 12 —
-//  앱 카드는 머리 줄 아래에서 시작해 상태 표시줄 여백을 더하지 않는다. 더하면 풍경 가운데로 내려온다 · 2026-12-07 사용자),
+//  풍경은 상태 줄 아래에서 시작한다. 자리는 모두 안전 영역 아래부터 센다),
 // 걷는 동안 = 끝내기 단추 바로 아래 같은 크기(옆에 붙이지 않는다 — 사용자 「안내종료 아이콘 아래로」) · 사이 8
 const SHARE_TOP_SCENERY = 12, SHARE_BELOW_END = 8;
 const CARD_BOTTOM = 116;   // 웹 .rg-stack bottom: 카드는 화면 아래에서 116px 위 — 그 밑에 캐릭터가 선다
@@ -101,26 +103,26 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
   const onStack = (event: LayoutChangeEvent) => setStackHeight(Math.round(event.nativeEvent.layout.height));
   const skyHere = info?.sky && sky?.talk && sky.at.join() === info.sky.at.join() ? { spot: info.sky, talk: sky.talk } : null;
   const platformRight = Math.max(6, (width - cardWidth) / 2 - 6 + 6) + 48 - 400;   // 웹 .rg-platform right: max(6px, 50% - 286px) + 48px - 400px
-  const endTop = info ? sceneryHeight(width, screenHeight) + END_BELOW_SCENERY : END_TOP_MAP, endRight = info ? END_RIGHT_RIDE : END_RIGHT_MAP;
+  const endTop = info ? insets.top + sceneryHeight(width, screenHeight) + END_BELOW_SCENERY : topRowOf(insets), endRight = info ? END_RIGHT_RIDE : END_RIGHT_MAP;
 
   return (
     <>
       {info ? (
-        <View style={[styles.info, { backgroundColor: theme.color.board }]} accessibilityLabel={t('ride.where')}>
+        <View style={[styles.info, { paddingTop: insets.top, backgroundColor: theme.color.board }]} accessibilityLabel={t('ride.where')}>
           <View pointerEvents="none" style={{ position: 'absolute', width: PLATFORM_W, height: PLATFORM_H, right: platformRight, bottom: 30 + insets.bottom - 200 }}><PlatformArt theme={theme} /></View>
           <RideScenery />
           <RideList list={info.list} bottomSpace={stackHeight + bottom + 22} onPick={(mark) => setAsking(mark)} />
         </View>
       ) : null}
       {/* 끝내기 단추: 오른쪽 위 구석(2026-12-03 사용자 캡처 빨간 표시) — 탄 동안은 풍경 그림 바로 아래 역 목록 오른쪽 위 빈칸,
-          걷는 동안은 지도 단추(내 위치 · 문화행사) 자리(타고 가기 중엔 그 단추들을 숨긴다 — index.tsx · 웹). 말풍선을 접어도 남고, 묻는 동안만 감춘다 */}
+          걷는 동안은 지도 단추(내 위치 · 문화행사) 자리(타고 가기 중엔 그 단추들을 숨긴다 — index.tsx · 웹). 바탕 · 테두리는 첫 화면 단추와 같다(반투명 · 1px · 그림자 없음 — 2026-12-29 사용자). 말풍선을 접어도 남고, 묻는 동안만 감춘다 */}
       {!ending ? (
         <Pressable accessibilityRole="button" accessibilityLabel={RIDE_END_LABEL} onPress={() => onEnding(true)} hitSlop={4}
-          style={({ pressed }) => [styles.end, { top: endTop, right: endRight }, { backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
-          <RideEndIcon size={20} color={theme.color.ink} gapColor={theme.color.paper} />
+          style={({ pressed }) => [styles.end, { top: endTop, right: endRight }, { backgroundColor: glassOf(theme).fill, borderColor: glassOf(theme).edge }, pressed && styles.pressed]}>
+          <RideEndIcon size={20} color={theme.color.ink} />
         </Pressable>
       ) : null}
-      {!ending ? <ShareButton top={info ? SHARE_TOP_SCENERY : endTop + 44 + SHARE_BELOW_END} right={endRight} /> : null}
+      {!ending ? <ShareButton top={info ? insets.top + SHARE_TOP_SCENERY : endTop + 44 + SHARE_BELOW_END} right={endRight} /> : null}
       <View pointerEvents="box-none" style={[styles.stack, { bottom }]} onLayout={onStack}>
         <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
           {/* 접어 둔 동안은 「다시 따라가기」도 숨긴다(펼치면 다시 · 끝내기 물음 때는 보인다 — 2026-12-17 사용자 · 웹 ride_card.tsx 와 같다) */}
@@ -302,7 +304,7 @@ function ShareButton({ top, right }: { top: number; right: number }) {
   const label = state.stage === 'on' ? t('ride.shareOnAria', { label: SHARE_LABEL, on: SHARE_ON_LABEL }) : SHARE_LABEL;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => rideShare.press()} hitSlop={4}
-      style={({ pressed }) => [styles.end, { top, right, backgroundColor: theme.color.paper, boxShadow: theme.shadow.DEFAULT }, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.end, { top, right, backgroundColor: glassOf(theme).fill, borderColor: glassOf(theme).edge }, pressed && styles.pressed]}>
       <ShareIcon size={20} color={theme.color.ink} />
     </Pressable>
   );
@@ -435,7 +437,7 @@ const styles = StyleSheet.create({
   stack: { position: 'absolute', zIndex: 20, left: 12, right: 12 },
   follow: { alignSelf: 'center', height: 42, paddingHorizontal: tokens.space[4], marginBottom: 8, justifyContent: 'center', borderRadius: tokens.radius.pill },
   // 웹 .rg-end: 지도 내 위치 단추와 같은 판 — 44×44 · 둥글기 16 · 글자 없이 아이콘(이름은 accessibilityLabel)
-  end: { position: 'absolute', zIndex: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius[16] },
+  end: { position: 'absolute', zIndex: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: tokens.radius[16] },
   followText: { fontSize: tokens.text[16] },
   talk: { paddingTop: 16, paddingBottom: 18, paddingLeft: 16, paddingRight: 52, borderRadius: 22 },
   askTalk: { paddingRight: 16 },   // 묻는 말풍선엔 ✕ 가 없다

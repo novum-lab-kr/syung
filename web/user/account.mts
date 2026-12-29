@@ -630,7 +630,7 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     previewed = null;
     routeMap?.clear(plan);
   }
-  // 휴대폰 경로 시트 위 손잡이(2026-12-03 — 아래 시트와 같은 공용 규칙 ui/sheet_grab.mts · 앱 경로 선택 시트와 같다): 화면의 42% ~ 내용 다 보이는 높이(최대 80% · 위 머리줄(.mast)을 덮지 않게 그 바닥 아래까지만 · .tall) — 누르면 두 높이를 오가고 끌면 놓은 높이에 머문다.
+  // 휴대폰 경로 시트 위 손잡이(2026-12-03 — 아래 시트와 같은 공용 규칙 ui/sheet_grab.mts · 앱 경로 선택 시트와 같다): 화면의 42% ~ 내용 다 보이는 높이(최대 80% · 위 상태 줄(.top-fade)을 덮지 않게 그 바닥 아래까지만 · .tall) — 누르면 두 높이를 오가고 끌면 놓은 높이에 머문다.
   // 목록이 42% 에 다 들어가면 늘리지 않는다.
   // 누름은 높이 바꾸기, 닫지 않는다(닫기는 머리줄 ✕ · ‹ — drop 없음).
   // 데스크톱(오른쪽 서랍)에서는 CSS 가 숨긴다. 높이를 바꾸면 지도에 그린 길을 새 시트 높이만큼 다시 띄운다.
@@ -643,10 +643,10 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     grab: routeGrab, panel: routePanel,
     steps: () => {
       if (!narrow.matches) return null;
-      const mastBottom = Math.max(0, document.querySelector('.mast')?.getBoundingClientRect().bottom ?? 0);
+      const topEdge = document.querySelector('.top-fade')?.getBoundingClientRect().height ?? 0;   // 상태 줄 뒤 옅은 바탕(상태 줄이 없으면 0)
       const list = routePanel.querySelector<HTMLElement>('.menu-body');
       const overflow = list ? list.scrollHeight - list.clientHeight : 0;
-      return growSteps(innerHeight * ROUTE_LOW, Math.min(innerHeight * SHEET_HIGH, innerHeight - mastBottom), overflow);
+      return growSteps(innerHeight * ROUTE_LOW, Math.min(innerHeight * SHEET_HIGH, innerHeight - topEdge), overflow);
     },
     // 서랍은 위 끝(top)으로 높이가 정해진다 · 늘린 높이는 내용마다 달라 그대로 붙잡아 둔다(낮은 단계 · 나갈 때만 CSS 로)
     sizeTo: px => { if (px == null && routePanel.classList.contains('tall')) return; routePanel.style.top = px == null ? '' : `${innerHeight - px}px`; },

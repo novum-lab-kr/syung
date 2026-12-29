@@ -350,7 +350,7 @@ test('일반 웹: 첫 방문은 동의 시트 뒤에 위치를 묻는다 — 동
   assert.equal(await loadAndCountAsks({app: false, consent: false}), 0);
 });
 
-// 안내 글 자리: 앱 시트 · 막대 위로, 위쪽은 웹과 같이 앱 행사 칩 줄 아래로(앱 값은 app/src 의 app/index.tsx EVENT_KINDS_TOP · EventKinds · RouteButton · Sheet)
+// 안내 글 자리: 앱 시트 · 막대 위로, 위쪽은 앱 첫 줄 아래로(앱 값은 app/src/components/edges.ts · SearchBar · Sheet)
 const css = fs.readFileSync(new URL('../web/syung.css', import.meta.url), 'utf8');
 
 test('appNoticeLift: 시트는 그 위로 8px, 경로 막대는 앱이 잡아 둔 자리(showRoute padding) — 큰 쪽', () => {
@@ -361,11 +361,18 @@ test('appNoticeLift: 시트는 그 위로 8px, 경로 막대는 앱이 잡아 �
   assert.equal(appNoticeLift(300, 174), 308);
 });
 
-test('앱 지도 모드 CSS: 위쪽은 웹과 같은 자리(오른쪽 위 단추 14 · 안내 줄 66 = 앱 칩 줄 14 + 44 + 8), 아래 글은 시트 · 막대 값을 따르되 길찾기 단추 위가 바닥', () => {
-  assert.doesNotMatch(css, /html\[data-app=map\] \.(maplibregl-ctrl-top-right|live-notice)\{/, '앱 모드에서 위쪽 자리를 덮어쓰지 않는다(앱 검색칸 없음)');
+test('앱 지도 모드 CSS: 위쪽은 앱 첫 줄(edges.ts topRowOf) 아래 52(높이 44 + 8), 지도 출처는 앱 검색 막대 아래, 웹 자리는 그대로, 아래 글은 시트 · 막대 값을 따르되 길찾기 단추 위가 바닥', () => {
+  const edges = fs.readFileSync(new URL('../app/src/components/edges.ts', import.meta.url), 'utf8');
+  assert.match(edges, /Math\.max\(24, insets\.top - 3\) : insets\.top \+ 12/);   // 앱 식이 바뀌면 아래 --app-row 도 함께
+  assert.match(edges, /Math\.max\(22, insets\.bottom\) : insets\.bottom \+ 22/);   // 앱 식이 바뀌면 아래 지도 출처 자리도 함께
+  assert.ok(css.includes('html[data-app=map]{--app-row:max(24px,calc(var(--safe-top) - 3px),calc(var(--app-inset-top,0px) + 12px))}'));
+  assert.ok(css.includes('html[data-app=map] .maplibregl-ctrl-top-right{top:calc(var(--app-row) + 42px)}'));   // 단추 바깥 10 을 더해 52
+  assert.ok(css.includes('html[data-app=map] .live-notice{top:calc(var(--app-row) + 52px)!important}'));
+  assert.ok(css.includes('html[data-app=map] .maplibregl-ctrl.maplibregl-ctrl-attrib{margin-bottom:max(3px,calc(var(--safe-bottom) - 18px),calc(var(--app-inset-bottom,0px) + 3px))!important'));
   assert.match(html, /\.maplibregl-ctrl-top-right\{top:4px;right:0\}/);
+  assert.match(css, /^\.maplibregl-ctrl-top-right\{top:calc\(56px \+ var\(--safe-top\)\)\}/m);   // 메뉴 단추(14 + 44) + 8 = 66 에서 단추 바깥 10 을 뺀 값
   assert.match(css, /^\.maplibregl-ctrl-top-right \.maplibregl-ctrl\{margin:10px 10px 0 0\}/m);
-  assert.equal(Number(css.match(/^\.live-notice\{top:(\d+)px!important/m)?.[1]), 14 + 44 + 8);
+  assert.equal(Number(css.match(/^\.live-notice\{top:calc\((\d+)px \+ var\(--safe-top\)\)!important/m)?.[1]), 14 + 44 + 8);
   assert.match(css, /html\[data-app=map\] \.bus-notice\{bottom:max\(124px,var\(--app-notice-lift,0px\)\)\}/);
 });
 

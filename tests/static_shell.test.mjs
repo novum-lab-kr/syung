@@ -19,15 +19,16 @@ test('메뉴 단추는 index.html 과 컴포넌트가 같다',()=>{
   // 머리줄의 줌 표시 · 새로고침 단추는 뺐다(2026-11-26)
   for(const id of ['zoomBadge','refreshButton'])assert.ok(!html.includes(`id="${id}"`)&&!bar.includes(`id="${id}"`),id);
 });
-test('위쪽 역 검색창은 없고 입구는 「어디로 갈까요?」 하나다',()=>{
+test('위쪽 역 검색창은 없고 입구는 지도 아래 막대다 — 글자 쪽은 역 · 장소 검색, 오른쪽 아이콘은 길찾기',()=>{
   const html=read('index.html');
   assert.ok(!html.includes('map-search')&&!html.includes('id="search"'));
-  assert.ok(html.includes('id="routeButton"'));
+  assert.ok(html.includes('id="findButton"')&&html.includes('id="routeButton"'));
+  assert.ok(!html.includes('class="mast"')&&html.includes('<h1 class="sr">'));   // 노란 머리줄은 없다(2026-12-28) · 화면 읽기용 이름은 남는다
   assert.ok(read('components/place_search.tsx').includes("'장소 검색'"));
 });
 test('장소 검색 패널 높이는 글자가 있든 없든 같다',()=>{
   const css=read('syung.css');
-  assert.ok(css.includes('.sheet:has(.ps){height:min(45dvh,calc(100% - var(--kb,0px) - 8px))}'));
+  assert.ok(css.includes('.sheet:has(.ps){height:min(45dvh,calc(100% - var(--safe-top) - var(--kb,0px) - 8px))}'));
   assert.ok(css.includes('.sheet.tall:not(.kb):has(.ps){height:var(--tall-h,80%)}'));   // 손잡이로 늘리면 내용 높이(최대 80%)를 붙잡아 둔다(두 단계 — 손으로 끈 높이에 머물지 않는다)
   assert.ok(!css.includes('.ps.typing')&&!read('components/place_search.tsx').includes('typing'));
 });

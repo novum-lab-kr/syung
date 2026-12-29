@@ -573,7 +573,7 @@ export function rideEndAsk():{ title:string; yes:string; no:string } {
 // 타고 가기 끝내기 단추 이름(글자 없는 아이콘 단추의 title · aria — 2026-12-03 사용자 「안내 종료」 · 앱 accessibilityLabel 도 이 값)
 export const RIDE_END_LABEL = tr('안내 종료');
 // 그 단추 아이콘(2026-12-03 사용자 「B가 안내 종료처럼 보인다」 — 경로 선(점-선-점) + 빗금): 24 칸 · 선 굵기 stroke · 둥근 끝 · 점은 속 찬 동그라미.
-//  빗금이 경로를 지나는 곳은 판 색 굵은 선(gap)을 먼저 그어 틈을 낸 뒤 같은 빗금을 잉크로 긋는다. 웹 ride_card.tsx RideEnd · 앱 RideCard 가 같은 값을 그린다
+//  빗금이 경로를 지나는 곳은 굵기 gap 만큼 틈을 낸 뒤 같은 빗금을 잉크로 긋는다(웹은 판이 반투명이라 틈을 도려낸다). 웹 ride_card.tsx RideEnd · 앱 RideCard 가 같은 값을 그린다
 export const RIDE_END_ICON = {
   route: 'M7.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8.5',
   dots: [[5, 19], [19, 5]] as const,

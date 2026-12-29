@@ -5,10 +5,10 @@ import type { JourneyStart, SearchState } from './JourneySheet';
 import type { MapPoint } from './MapPointSheet';
 
 export type Selected =
-  | { kind: 'station'; station: StationInfo }
+  | { kind: 'station'; station: StationInfo; found?: string }   // found: 검색 막대에서 고른 역이면 그때 검색어(‹ 로 그 목록에 돌아간다)
   | { kind: 'train'; train: TrainInfo }
   | { kind: 'bus'; view: BusSheetView; selection: BusSelection }
-  | { kind: 'journey'; initial?: JourneyStart; ticketId?: number }   // ticketId: 출발 전 알림을 눌러 온 승차권
+  | { kind: 'journey'; initial?: JourneyStart; ticketId?: number; find?: string }   // ticketId: 출발 전 알림을 눌러 온 승차권 · find: 지도 아래 검색 막대로 연 역 · 장소 검색(처음 검색어)
   // 지도 빈 자리 길게 누름(다리 mapLongPress) — 출발 · 도착을 묻는 작은 시트
   | { kind: 'mapPoint'; at: MapPoint }
   // 건물 가게 목록(다리 shopsOpened) — 시트는 웹 지도가 그리고 앱은 제 시트 · 길찾기 단추만 치운다. half: 가린 길찾기의 한쪽만 정한 검색(닫히면 되돌린다)

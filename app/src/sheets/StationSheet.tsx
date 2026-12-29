@@ -14,14 +14,15 @@ import type { StationInfo } from '../map/bridge';
 import { tokens } from '../theme/tokens';
 import { useTheme, type Theme } from '../theme/useTheme';
 import { CourseSection } from './CourseCard';
+import { JourneyStep } from './PlaceSearchParts';
 import type { LineColors } from './types';
 import { sheetColors } from './webColors';
 
 type Load = { kind: 'waiting' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; answer: ArrivalsAnswer };
 
-interface Props { station: StationInfo; colors: LineColors; onClose(): void; onPick(end: 'from' | 'to'): void }
+interface Props { station: StationInfo; colors: LineColors; onClose(): void; onPick(end: 'from' | 'to'): void; onBack?: (() => void) | undefined }   // onBack: 검색에서 왔을 때만 모서리 ‹
 
-export function StationSheet({ station, colors, onClose, onPick }: Props) {
+export function StationSheet({ station, colors, onClose, onPick, onBack }: Props) {
   const theme = useTheme();
   const [load, setLoad] = useState<Load>({ kind: 'waiting' });
   const [exits, setExits] = useState<ExitItem[]>([]);
@@ -57,7 +58,7 @@ export function StationSheet({ station, colors, onClose, onPick }: Props) {
   if (load.kind === 'waiting') return null;
   return (
     // bleed: 코스 동그라미의 바깥 테가 줄 왼쪽으로 2px 나간다 — 여백을 스크롤 칸 안에 둬야 안 잘린다
-    <Sheet onClose={onClose} bleed>
+    <Sheet onClose={onClose} bleed corner={onBack ? <JourneyStep canBack onPress={onBack} /> : undefined}>
       <Head theme={theme} station={station} colors={colors} sub={subtitle(load)} crowd={crowd?.id === station.id ? crowd.view : null} onPick={onPick} />
       {load.kind === 'failed' ? null : <SectionTitle theme={theme} title={t('station.coming')} />}
       {load.kind === 'loading' ? <Skeleton theme={theme} rows={Math.min(4, Math.max(2, station.lines.length * 2))} /> : null}

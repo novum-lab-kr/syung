@@ -14,7 +14,7 @@ import { addShopLayer, bigPoiFilter, buildingNameFilter, osmShopFilter } from '.
 import { OSM_ICON_EXPR, osmKind, SHOP_COLOR, SHOP_GLYPH, shopIcon } from './shop_kinds.mts';
 import { addSidewalkLayer, SIDEWALK_LAYER } from './sidewalks.mts';
 import { afterTurn } from '../ui/heading_up.mts';
-import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
+import type { AddLayerObject, CircleLayerSpecification, CustomLayerInterface, ExpressionSpecification, FilterSpecification, GeoJSONSource, GeolocateControl, IControl, Map as MapLibre, SymbolLayerSpecification } from 'maplibre-gl';
 // 스타일 식은 maplibre 타입이 정해진 길이의 튜플이라 펼친(...) 단계 목록은 식으로 알려 준다(실행 때 아무것도 안 한다)
 type Expr = ExpressionSpecification;
 
@@ -58,6 +58,20 @@ export function registerTransitLayers({map,shapesReady,buildLineFeatures,buildSt
   map.addLayer({id:'station-labels',type:'symbol',source:'station-labels',minzoom:PHONE?12.01:13.01,layout:{'text-field':['get','ph'],...SIGN_LAYOUT},paint:SIGN_PAINT});
 }
 // 내 위치: 열차 아래 땅에 그리는 점(위치를 받으면 본체 myLocation 을 먼저 바꾸고 점을 옮긴다). dotMaxzoom 부터는 점 대신 캐릭터(map/avatar.mjs)
+// 지도 아래 출처 줄: 바탕 지도가 화면에 보인 때부터 5초 뒤 떼어 낸다(2026-12-28 사용자 「5초만 보엿다가 사라지게해줘」 — OSM 안내가 5초는 보이라고 한다). 자세한 출처는 메뉴 「정보 출처」에 늘 있다.
+// 세지 않는 시간: 앱 시작 화면이 덮은 동안(cover ms) · 출처 글이나 바탕 지도를 아직 못 받은 동안 · 창이 가려진 동안. 끝내 못 받으면 떼지 않는다
+export const CREDIT_MS = 5000, CREDIT_STEP_MS = 250;
+export function dropCreditLater({map,credit,cover=0}:{map:Pick<MapLibre,'getContainer'|'getSource'|'isSourceLoaded'|'removeControl'>;credit:IControl;cover?:number}):void{
+  let covered=cover,left=CREDIT_MS,drawn=false;
+  const timer=setInterval(()=>{
+    if(document.hidden)return;
+    if(covered>0){covered-=CREDIT_STEP_MS;return}
+    drawn||=!!map.getContainer().querySelector('.maplibregl-ctrl-attrib a')&&!!map.getSource('ofm')&&map.isSourceLoaded('ofm');
+    if(!drawn||(left-=CREDIT_STEP_MS)>0)return;
+    clearInterval(timer);map.removeControl(credit);
+  },CREDIT_STEP_MS);
+}
+
 export function registerLocationLayers({map,geolocate,live,dotMaxzoom=24}:{map:MapLibre,geolocate:GeolocateControl,live:LocationLive,dotMaxzoom?:number}){
   // My location, drawn on the ground under the trains (the control's own DOM dot is hidden in CSS).
   map.addSource('me',{type:'geojson',data:{type:'FeatureCollection',features:[]}});

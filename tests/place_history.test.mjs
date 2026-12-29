@@ -93,3 +93,22 @@ test('다른 탭에서 로그아웃해 지운 장소는 다시 읽으면 사라�
   other.clear(); here.reload();
   assert.deepEqual(names(here), []);
 });
+
+test('검색 막대에서 고르면 지도가 그곳으로 간다: 역은 역 시트를 열고 그 위로 · 장소는 작은 시트 위로', () => {
+  const views = [], flights = [], opened = [], find = {addEventListener(_type, press) { this.press = press; }};
+  globalThis.fetch = () => new Promise(() => {});
+  initJourney({
+    openSheetView: draw => { draw({}); }, closeSheet() {}, map: {getCenter: () => ({lat: 37.55, lng: 126.97}), getZoom: () => 15, getContainer: () => ({clientHeight: 1000}), flyTo(to) { flights.push(to); }, on() {}},
+    colors: {}, myLocation: () => null, button: {addEventListener() {}}, findButton: find, drawJourney: (_body, view, actions) => { views.push({view, actions}); }, clearJourney() {},
+    stations: [{id: 7, name: '강남', lat: 37.4979, lon: 127.0276, lines: []}], showStation: station => { opened.push(station.name); }, setPlaceMarker() {}, history: createPlaceHistory(memory()),
+  });
+  find.press();
+  views.at(-1).actions.place(place('강남', 0, {lat: 37.4979, lng: 127.0276, stationId: 7}));
+  assert.deepEqual(opened, ['강남']);
+  assert.equal(flights.length, 1, '역을 골라도 옮긴다');
+  assert.deepEqual([flights[0].center, flights[0].zoom, flights[0].padding.bottom], [[127.0276, 37.4979], 16, 620]);
+  find.press();
+  views.at(-1).actions.place(place('코엑스', 0, {lat: 37.5118, lng: 127.0592}));
+  assert.deepEqual(opened, ['강남']);
+  assert.deepEqual([flights[1].center, flights[1].padding.bottom], [[127.0592, 37.5118], 200]);
+});

@@ -254,6 +254,7 @@ export const ko = {
   'step.moreBuses': '외 {n}대',
   'events.kinds': '행사 분류',
   'journey.where': '어디로 갈까요?',
+  'journey.directions': '길찾기',
   'ride.getOff': '내리기',
   'menu.open': '설정 메뉴',
   'menu.stopAlert': '내리기 전 알림',

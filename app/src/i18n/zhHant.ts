@@ -243,6 +243,7 @@ export const zhHant: Record<TextKey, string> = {
   'step.moreBuses': '另有{n}輛',
   'events.kinds': '活動分類',
   'journey.where': '要去哪裡?',
+  'journey.directions': '路線',
   'ride.getOff': '下車',
   'menu.open': '設定選單',
   'menu.stopAlert': '下車前提醒',

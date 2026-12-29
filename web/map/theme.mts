@@ -65,9 +65,8 @@ export function createMapTheme({map,$,menu,seoulSun,cityPalette,applyCityStyle,a
     document.documentElement.dataset.theme=t;
     // favicon follows the map theme (the <link media> pair only knows the OS setting)
     for(const l of document.querySelectorAll<HTMLLinkElement>('link[data-theme-icon]'))l.href=`./brand/favicon-${t}.svg`;
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content',t==='dark'?'#1b1c1f':'#ffd400');
-    // header logo: black tile on the yellow bar, yellow tile on the dark bar
-    const bi=document.querySelector<HTMLImageElement>('.brand-icon');if(bi)bi.src=`./brand/syung-${t==='dark'?'light':'dark'}.svg`;
+    // 브라우저 위쪽 줄: 좁은 화면은 판 색(--paper — 맨 위 옅은 바탕과 같은 색), 넓은 화면은 머리줄 색(index.html 의 media 가 붙은 칸 · 2026-12-28)
+    for(const m of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]'))m.content=m.media?(t==='dark'?'#1b1c1f':'#ffd400'):(t==='dark'?'#1a1c1f':'#fffdf6');
     menu.theme(cur.themeChoice);
     // 테마 안내 한 줄(앱에 넘긴다): 자동이면 지금 테마와 다음에 바뀌는 때(서울 해 뜨고 지는 시각), 고정이면 자동이 뭔지
     if(cur.themeChoice==='auto'){

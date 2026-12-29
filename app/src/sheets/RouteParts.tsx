@@ -249,7 +249,7 @@ function useStickBottom(card: { current: ComponentRef<typeof View> | null }, ena
 // 앱은 마스크(MaskedView · 알파 그라디언트) 안에 흐림(BlurView) + 바탕 50% 를 겹쳐 같게 그린다.
 // 흐림은 iOS 만 — Android 의 expo-blur 는 experimentalBlurMethod 를 켜야 흐려지는데 성능 부담이 커서 켜지 않는다(2026-12-02 아테나 결정 · 바탕 50% 만)
 // masked-view 0.3.2 의 타입 선언(NativeMethods 섞은 클래스)이 지금 TS 에서 JSX 부품으로 안 읽혀, 같은 props 모양으로만 좁혀 쓴다(실행은 그대로)
-const MaskedView = MaskedViewClass as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>;
+export const MaskedView = MaskedViewClass as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>;
 const STICK_BLUR = 12;   // expo-blur intensity — 웹 blur(2px)와 시뮬레이터에서 눈으로 맞춘 값(수치가 같은 단위가 아니다)
 // below = 단추 줄 아래 끝 밖으로 더 까는 높이(홈바 자리 띠) — 마스크는 위 40 만 흐려지니 늘어난 몫은 불투명 쪽 그대로
 function StickFade({ color, height, below }: { color: string; height: number; below: number }) {

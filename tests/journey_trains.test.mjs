@@ -89,3 +89,24 @@ test('the coaster track shader declares its journey uniforms once and tints befo
   const src = (await import('node:fs')).readFileSync(new URL('../web/modes/coaster/track.mts', import.meta.url), 'utf8');
   for (const n of ['u_route', 'u_dim', 'u_veil']) assert.ok(src.includes(`'${n}'`), `track.mjs looks ${n} up`);
 });
+
+test('경로 맞추기 위 여백: 첫 줄 아래 끝 + 32 · 상태 줄이 낮으면 90 그대로 · 높은 시트로 자리가 모자라면 줄인다', () => {
+  const fits = (rowEnd, bottom, height = 874) => {
+    globalThis.document ??= {documentElement: {dataset: {}}, querySelector: () => null};
+    class Bounds {extend() {return this}}
+    let top = null;
+    const map = {getSource: () => undefined, addSource() {}, addLayer() {}, getLayer: () => undefined, triggerRepaint() {}, setLayoutProperty() {}, getZoom: () => 14, getContainer: () => ({clientHeight: height}),
+      fitBounds(_bounds, options) {top = options.padding.top}};
+    const j = createJourneyMap({map, maplibregl: {LngLatBounds: Bounds}, colors: {}, byId: new Map(), cityCoords: () => [[127, 37.5], [127.01, 37.5]], stopPos: () => [127, 37.5],
+      cityViaduct: null, sheetPad: () => 0, journeyCasingPaint: () => ({}), journeyRidePaint: () => ({}), journeyStopPaint: () => ({}), rowEnd,
+      live: {busLayer: null, settings: {track: {kind: 'ground'}}, stationAlpha: 1}});
+    j.showRoute({legs: [walk]}, false, false);
+    j.fitRoute(bottom);
+    return top;
+  };
+  assert.equal(fits(() => 103, 300), 135, 'iPhone 17 Pro 앱');
+  assert.equal(fits(() => 58, 300), 90, '상태 줄 없는 웹');
+  assert.equal(fits(() => 6, 300), 90, 'PC');
+  assert.equal(fits(() => 103, 700), 90, '높은 시트');
+  assert.equal(fits(undefined, 300), 90);
+});

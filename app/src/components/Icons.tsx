@@ -1,13 +1,13 @@
 // 아이콘: 웹 index.html · ui/settings_menu.tsx · 본체 ICONS 의 SVG 경로를 그대로 옮긴다.
 import type { ReactNode } from 'react';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Mask, Path, Rect } from 'react-native-svg';
 import { RIDE_END_ICON } from '../../../web/lib/ride-along.mts';
 
-interface IconProps { size: number; color: string }
+interface IconProps { size: number; color: string; halo?: { color: string; width: number } }   // halo: 같은 선을 굵게 밑에 깔아 지도 위에서 읽히게 하는 테두리
 type Paths = { width: number; children: ReactNode } & IconProps;
 
-function Line({ size, color, width, children }: Paths) {
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">{children}</Svg>;
+function Line({ size, color, halo, width, children }: Paths) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">{halo ? <G stroke={halo.color} strokeWidth={halo.width}>{children}</G> : null}{children}</Svg>;
 }
 
 export const RefreshIcon = (props: IconProps) => <Line {...props} width={2}><Path d="M20 11a8 8 0 1 0-2.3 5.7" /><Path d="M20 4v7h-7" /></Line>;
@@ -50,13 +50,19 @@ export const DeviceIcon = (props: IconProps) => <Line {...props} width={1.9}><Re
 // 위치 동의하기(설정 · 동의 전): LocationOffIcon 에서 빗금만 뺀 핀
 export const LocationIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Circle cx={12} cy={10} r={2.3} /></Line>;
 export const LocationOffIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Circle cx={12} cy={10} r={2.3} /><Path d="M4 4l16 16" /></Line>;
-// 타고 가기 「안내 종료」(웹 ride_card.tsx RideEndIcon · 값 RIDE_END_ICON): 경로 선 → 끝 점 둘 → 빗금 틈(판 색 gap) → 빗금
-export function RideEndIcon({ size, color, gapColor }: IconProps & { gapColor: string }) {
+// 타고 가기 「안내 종료」(웹 ride_card.tsx RideEndIcon · 값 RIDE_END_ICON): 경로 선 · 끝 점 둘 → 빗금.
+//  빗금 틈은 칠하지 않고 도려낸다(Mask) — 판이 반투명이라 판 색으로 칠하면 띠가 보인다
+export function RideEndIcon({ size, color }: IconProps) {
   return (
     <Line size={size} color={color} width={RIDE_END_ICON.stroke}>
-      <Path d={RIDE_END_ICON.route} />
-      {RIDE_END_ICON.dots.map(([cx, cy]) => <Circle key={`${cx},${cy}`} cx={cx} cy={cy} r={RIDE_END_ICON.dotR} fill={color} stroke="none" />)}
-      <Path d={RIDE_END_ICON.slash} stroke={gapColor} strokeWidth={RIDE_END_ICON.gap} />
+      <Mask id="rideEndGap" maskUnits="userSpaceOnUse" x={0} y={0} width={24} height={24}>
+        <Rect width={24} height={24} fill="#fff" stroke="none" />
+        <Path d={RIDE_END_ICON.slash} stroke="#000" strokeWidth={RIDE_END_ICON.gap} />
+      </Mask>
+      <G mask="url(#rideEndGap)">
+        <Path d={RIDE_END_ICON.route} />
+        {RIDE_END_ICON.dots.map(([cx, cy]) => <Circle key={`${cx},${cy}`} cx={cx} cy={cy} r={RIDE_END_ICON.dotR} fill={color} stroke="none" />)}
+      </G>
       <Path d={RIDE_END_ICON.slash} />
     </Line>
   );

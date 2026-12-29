@@ -10,11 +10,12 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, Appearance, BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Header } from '../components/Header';
+import { topRowOf } from '../components/edges';
+import { MenuButton, TopFade } from '../components/MenuButton';
 import { HeadingButton } from '../components/HeadingButton';
 import { Intro } from '../components/Intro';
 import { Menu } from '../components/menu/Menu';
-import { RouteButton } from '../components/RouteButton';
+import { SearchBar } from '../components/SearchBar';
 import { SheetButton, SheetHeightContext } from '../components/Sheet';
 import { TopBar } from '../components/TopBar';
 import type { RideCardView } from '../../../web/lib/ride-along.mts';
@@ -73,17 +74,16 @@ const PADDING_EASE_MS = 350;
 const ROUTE_BAR_SPACE = 140;
 // 장소 검색 기준: 고른 역이 없을 때는 시청역(첫 화면 근처)으로 둔다
 const PICK_ZOOM = 16;   // 검색에서 장소를 골랐을 때 지도 확대(웹 journey-ui PICK_ZOOM — 웹은 이보다 가까우면 그대로, 앱 다리 focusPoint 는 이 값으로 옮긴다)
-const FOCUS_WAIT_MS = 1500;   // 장소를 고른 뒤 이 안에 시트 높이가 바뀌면 패딩 움직임 뒤에 focusPoint 를 다시 보낸다
+const STATION_ZOOM = 15;   // 검색에서 역을 골랐을 때 지도 확대(다리 focusPoint 의 기본값과 같다)
+const FOCUS_WAIT_MS = 1500;   // 장소 · 역을 고른 뒤(또는 마지막으로 다시 보낸 뒤) 이 안에 시트 높이가 바뀌면 패딩 움직임 뒤에 focusPoint 를 다시 보낸다
 const CENTER_WAIT_MS = 2000;   // 「지도에서 고르기」 확인 때 지도 가운데(view) 답을 이만큼 기다린다 — 넘으면 다시 누르라고 한다
 const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 
 const FUN_PLACE_ZOOM = 15;   // 즐길 곳 핀이 보이기 시작하는 줌(웹 map/fun_places.mts FUN_PLACE_ZOOM)
-// 상단 줄(행사 + 가게 종류) 자리: 내 위치 단추(top 14 · right 10 · 44) 왼쪽 같은 높이 · 안내 줄은 그 아래 66
-const TOP_BAR_TOP = 14;
+// 상단 줄(행사 + 가게 종류) · 메뉴 단추(right 10 · 44)는 같은 높이(components/edges.ts topRowOf) · 안내 줄은 그 아래 52
 const TOP_BAR_RIGHT = 10 + 44 + 8;
-// 폰 방향 단추: 내 위치 단추(top 14 · 44) 아래 · 타고 가는 동안은 끝내기 · 위치 공유 단추(44 + 8 씩) 아래
-const HEADING_TOP = 14 + 44 + 10;
-const HEADING_TOP_RIDE = 14 + 2 * (44 + 8);
+// 폰 방향 단추: 메뉴 · 내 위치 단추(44 + 8 씩) 아래 · 타고 가는 동안은 같은 자리의 끝내기 · 위치 공유 단추 아래
+const HEADING_BELOW = 2 * (44 + 8);
 // 행사 시트 높이: 다른 시트를 닫은 뒤 · 앱을 다시 켰을 때 그 높이로(저장이 막혀도 이번 실행 동안은 상태에 있다)
 function readEventPlace(): EventSheetPlace { try { return storedPlace(SecureStore.getItem(EVENT_PLACE_KEY)); } catch { return 'head'; } }
 function writeEventPlace(place: EventSheetPlace): void { try { SecureStore.setItem(EVENT_PLACE_KEY, String(place)); } catch { /* 못 적으면 다음 실행은 머리 높이 */ } }
@@ -218,8 +218,16 @@ export default function MapScreen() {
   }, [followEvents, followFunPlaces, keepShopKind]);
   const eventsNow = useRef<readonly DayEvent[]>([]);   // 핀을 눌렀을 때 번역된 글을 찾을 목록
 
+  // 검색에서 고른 장소 · 역으로 옮기기(focusPoint): 고르면 시트가 작아져 바로 뒤에 setPadding(easeTo)이 가서 먼저 보낸 flyTo 를 끊는다(시뮬레이터 재현) —
+  // 그래서 패딩 움직임이 끝난 뒤에 한 번 더 보낸다. 시트 높이가 그대로면 패딩을 안 보내니 처음 보낸 것으로 끝난다. 오래된 것은 버린다.
+  // 역은 시트가 바뀌어 패딩이 여러 번 간다(0 → 역 시트 높이 → 도착 줄이 온 높이) — 그때마다 다시 보내려고 남겨 두고 시각만 고친다
+  const pendingFocus = useRef<{ lat: number; lng: number; zoom: number; at: number } | null>(null);
+
   const onMessage = useCallback((message: MapMessage) => {
-    if (MAP_TAPS.has(message.type)) diag({ k: 'tap', id: `map.${message.type}` });   // 지도에서 누르기를 받음
+    if (MAP_TAPS.has(message.type)) {
+      diag({ k: 'tap', id: `map.${message.type}` });   // 지도에서 누르기를 받음
+      pendingFocus.current = null;   // 지도에서 다른 것을 누르면 앞서 검색에서 고른 곳으로 되돌아가지 않는다
+    }
     switch (message.type) {
       case 'ready':
         if (message.version !== BRIDGE_VERSION) setNotice(t('map.bridgeMismatch', { map: message.version, app: BRIDGE_VERSION }));
@@ -359,6 +367,7 @@ export default function MapScreen() {
   const clearRoute = useCallback(() => { shownPlan.current = null; send({ type: 'clearRoute' }); }, [send]);
   const showRoute = useCallback((plan: Plan) => {
     shownPlan.current = plan;
+    pendingFocus.current = null;   // 경로를 보이면 고른 곳으로 되돌아가지 않는다
     send({ type: 'showRoute', plan, padding: { bottom: Math.max(routeBottom, sentHeight.current) } });
   }, [routeBottom, send]);
   const dropJourney = useCallback(() => { setJourney(null); clearRoute(); }, [clearRoute]);
@@ -411,10 +420,10 @@ export default function MapScreen() {
   useEffect(() => { if (ready && sessionLoading) void bootSession(); }, [ready, sessionLoading]);
   useEffect(() => { if (ready && rideLogDeveloper !== null) send({ type: 'rideLogDeveloper', on: rideLogDeveloper }); }, [ready, rideLogDeveloper, send]);
   // Android 웹뷰는 env(safe-area-inset-*) 가 늘 0 이라 지도 출처 등이 내비 줄 밑에 깔린다 — 아는 안전 영역을 넘긴다(iOS 는 웹뷰 env() 가 맞아 보내지 않는다).
-  // 위는 0: 웹뷰는 머리줄(Header — 상태 줄 자리를 이미 맡는다) 아래 mapArea 에서 시작한다
+  // 위도 넘긴다: 지도가 화면 맨 위(상태 줄 뒤)부터 시작한다
   useEffect(() => {
-    if (ready && Platform.OS === 'android') send({ type: 'setInsets', top: 0, bottom: insets.bottom, left: insets.left, right: insets.right });
-  }, [ready, insets.bottom, insets.left, insets.right, send]);
+    if (ready && Platform.OS === 'android') send({ type: 'setInsets', top: insets.top, bottom: insets.bottom, left: insets.left, right: insets.right });
+  }, [ready, insets.top, insets.bottom, insets.left, insets.right, send]);
 
   useEffect(() => { selectedNow.current = selected; }, [selected]);
   useEffect(() => { journeyOn.current = journey !== null; }, [journey]);
@@ -444,16 +453,13 @@ export default function MapScreen() {
   // 타고 가기 중에는 다시 맞추지 않는다 — 카드 높이는 단계 글 · 「다시 따라가기」 단추마다 바뀌는데, 그때마다 showRoute 가 전체 경로로 줌아웃하고
   // 따라가기 카메라가 다시 줌인했다(2026-11-30 사용자 「지도 이동할 때마다 줌아웃돼서 전체 경로를 보여줘」). 패딩만 보내 따라가기가 카드 위로 잡게 한다
   const refitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // 검색에서 고른 장소로 옮기기(focusPoint): 고르면 시트가 작아져 바로 뒤에 setPadding(easeTo)이 가서 먼저 보낸 flyTo 를 끊는다(시뮬레이터 재현) —
-  // 그래서 패딩 움직임이 끝난 뒤에 한 번 더 보낸다. 시트 높이가 그대로면 패딩을 안 보내니 처음 보낸 것으로 끝난다. 오래된 것은 버린다
-  const pendingFocus = useRef<{ lat: number; lng: number; at: number } | null>(null);
   // 길찾기 고른 곳 새싹이(웹 길찾기와 같은 그림 · 지도 방향을 따라 돈다). 옛 지도는 모르는 명령이라 오류로 답만 한다(그림 없음 — 깨지지 않는다)
   const placeMarker = useCallback((at: { lat: number; lng: number } | null) => {
     send(at ? { type: 'placeMarker', lat: at.lat, lng: at.lng } : { type: 'placeMarker' });
   }, [send]);
-  const focusPlace = useCallback((lat: number, lng: number) => {
-    pendingFocus.current = { lat, lng, at: Date.now() };
-    send({ type: 'focusPoint', lat, lng, zoom: PICK_ZOOM });
+  const focusPlace = useCallback((lat: number, lng: number, zoom: number) => {
+    pendingFocus.current = { lat, lng, zoom, at: Date.now() };
+    send({ type: 'focusPoint', lat, lng, zoom });
   }, [send]);
   const riding = rideCard !== null;
   useEffect(() => {
@@ -467,8 +473,13 @@ export default function MapScreen() {
     refitTimer.current = setTimeout(() => {
       const focus = pendingFocus.current;
       pendingFocus.current = null;
-      if (focus && Date.now() - focus.at < FOCUS_WAIT_MS) { send({ type: 'focusPoint', lat: focus.lat, lng: focus.lng, zoom: PICK_ZOOM }); return; }
       const kind = selectedNow.current?.kind;
+      // 그 사이 열차 · 버스 등 다른 것을 열었으면 옮기지 않는다(따라가기를 끊는다)
+      if (focus && Date.now() - focus.at < FOCUS_WAIT_MS && (kind === 'journey' || kind === 'station')) {
+        pendingFocus.current = { ...focus, at: Date.now() };
+        send({ type: 'focusPoint', lat: focus.lat, lng: focus.lng, zoom: focus.zoom });
+        return;
+      }
       if (previewed.current) { send({ type: 'showRoute', plan: previewed.current.plan, padding: { bottom: previewed.current.bottom } }); return; }
       if (shownPlan.current && (kind === 'journey' || kind === undefined)) send({ type: 'showRoute', plan: shownPlan.current, padding: { bottom: Math.max(routeBottom, sentHeight.current) } });
     }, PADDING_EASE_MS);
@@ -514,6 +525,7 @@ export default function MapScreen() {
       }
       if (ride) { leaveRide(); return true; }
       if (selected?.kind === 'journey' && journeyBack.current) { journeyBack.current(); return true; }   // 길찾기는 시트 안 단계부터(더 없으면 시트가 닫는다)
+      if (selected?.kind === 'station' && selected.found !== undefined) { setSelected({ kind: 'journey', find: selected.found }); return true; }   // 검색에서 온 역은 그 목록으로
       if (selected) { closeSheet(); return true; }
       if (journey) { dropJourney(); return true; }
       return false;
@@ -659,7 +671,6 @@ export default function MapScreen() {
       {/* Android 아래 내비 줄 단추 색도 앱 테마에 맞춘다(iOS 는 아무것도 안 한다). RN edge-to-edge 는 시작할 때 시스템 테마로 정하고 다시 안 정해서
           폰이 라이트 · 앱이 다크면 어두운 화면 위에 흰 막 + 검은 단추가 깔렸다(2026-12-09). 막은 app.json 플러그인 enforceContrast:false 로 없앤다 */}
       <NavigationBar style={theme.name === 'light' ? 'dark' : 'light'} />
-      <Header menuOpen={menuOpen} onMenu={() => { diag({ k: 'tap', id: 'menu.open' }); openMenu(true); }} />
       {/* collapsable={false}: 이 칸을 쌓기 맥락으로 묶는다. 없으면 Fabric 이 이 레이아웃 전용 View 를 납작하게 펴서 안의 타고 가기 줄(zIndex 21) ·
           끝 단추(22)가 메뉴 서랍(20)과 같은 층에서 겨뤄 메뉴 위로 올라왔다(2026-12-09 사용자 「햄버거 메뉴 클릭하면 지도에 떠있는 단추버튼이랑 겹친다」) */}
       <View style={styles.mapArea} collapsable={false}>
@@ -678,27 +689,31 @@ export default function MapScreen() {
           </View>
         ) : null}
 
+        <TopFade />
+        {/* 타는 동안은 그 자리에 끝내기 · 위치 공유 단추가 서서 숨긴다(웹과 같다) */}
+        {!ride && !riding ? <MenuButton top={topRowOf(insets)} open={menuOpen} onPress={() => { diag({ k: 'tap', id: 'menu.open' }); openMenu(true); }} /> : null}
         {/* 행사를 꺼도 칸은 안 고른 모양으로 남는다. 열차 타기 · 타고 가기 동안은 줄째 숨긴다 */}
         {ready && !ride && !riding ? (
-          <TopBar top={TOP_BAR_TOP} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} under={underTopBar()} shopKind={shopKind} onEvents={toggleEvents} onShopKind={pickShopKind} />
+          <TopBar top={topRowOf(insets)} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} under={underTopBar()} shopKind={shopKind} onEvents={toggleEvents} onShopKind={pickShopKind} />
         ) : null}
-        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: TOP_BAR_TOP + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
+        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: topRowOf(insets) + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
         {/* 폰 방향으로 지도 돌리기: 내 위치 단추 아래, 타고 가는 동안은 끝내기 · 위치 공유 단추 아래(웹 .heading-ctrl 과 같은 자리). 방향을 받은 뒤에만 보인다 */}
         {ready && !ride && !aboard && !rideCard?.info && !rideCard?.arrival && !rideEnding && (headingPoint || headingUp) ? (
-          <HeadingButton on={headingUp} point={headingPoint} top={riding ? HEADING_TOP_RIDE : HEADING_TOP} onPress={() => { diag({ k: 'tap', id: 'headingUp' }); send({ type: 'headingUp', on: !headingUp }); }} />
+          <HeadingButton on={headingUp} point={headingPoint} top={topRowOf(insets) + HEADING_BELOW} onPress={() => { diag({ k: 'tap', id: 'headingUp' }); send({ type: 'headingUp', on: !headingUp }); }} />
         ) : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
         {/* 행사가 켜져 있는 동안은 시트를 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */}
-        {ready && !selected && !ride && !riding && !eventsOn ? <RouteButton onPress={() => { diag({ k: 'tap', id: 'route' }); setSelected({ kind: 'journey' }); }} /> : null}
+        {ready && !selected && !ride && !riding && !eventsOn ? <SearchBar onSearch={() => { diag({ k: 'tap', id: 'search' }); setSelected({ kind: 'journey', find: '' }); }} onRoute={() => { diag({ k: 'tap', id: 'route' }); setSelected({ kind: 'journey' }); }} /> : null}
 
         {/* 도착(view.arrival)은 웹이 지도 속 도착 연기(MapArrival)를 그린다 — 앱 말풍선은 숨긴다(2026-12-01 사용자 ㉯ · 끝은 그대로 rideCard null) */}
         {rideCard && !rideCard.arrival ? <RideCard view={rideCard} sky={rideSky} onAct={(act) => send({ type: 'rideAct', ...act })} onDetour={rideDetour} onHeight={setRideHeight} ending={rideEnding} onEnding={setRideEnding} /> : null}
 
         <SheetHeightContext.Provider value={setSheetHeight}>
         {selected?.kind === 'station' ? (
-          <StationSheet key={selected.station.id} station={selected.station} colors={colors} onClose={closeSheet} onPick={(end) => pickStation(end, selected.station)} />
+          <StationSheet key={selected.station.id} station={selected.station} colors={colors} onClose={closeSheet} onPick={(end) => pickStation(end, selected.station)}
+            onBack={selected.found === undefined ? undefined : () => setSelected({ kind: 'journey', find: selected.found ?? '' })} />
         ) : null}
         {selected?.kind === 'train' ? (
           <TrainSheet key={selected.train.id} train={selected.train} update={trainUpdate?.id === selected.train.id ? trainUpdate : null} colors={colors} letGo={follow.letGo === selected.train.id} send={sendSheet} onClose={closeSheet} />
@@ -719,9 +734,9 @@ export default function MapScreen() {
           <MapPointSheet key={`${selected.at.lat},${selected.at.lng}`} at={selected.at} onClose={closeSheet} onMarker={placeMarker} onPick={mapPointPick} />
         ) : null}
         {selected?.kind === 'journey' ? (
-          <JourneySheet key={routeTurn} colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})} {...(selected.ticketId === undefined ? {} : { ticketId: selected.ticketId })}
-            memory={journey} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station) => { send({ type: 'focusPoint', lat: station.lat, lng: station.lon }); setSelected({ kind: 'station', station }); }}
-            onPlace={(hit) => focusPlace(hit.lat, hit.lng)} onMarker={placeMarker} onCenterPin={centerPin} askCenter={askCenter} showRoute={showRoute} clearRoute={clearRoute} onClose={closeJourney}
+          <JourneySheet key={routeTurn} colors={colors} center={() => searchCenter.current} myLocation={myLocation} {...(selected.initial ? { initial: selected.initial } : {})} {...(selected.ticketId === undefined ? {} : { ticketId: selected.ticketId })} {...(selected.find === undefined ? {} : { find: selected.find })}
+            memory={selected.find === undefined ? journey : null} onMemory={setJourney} events={events} needEvents={needEvents} onStation={(station, found) => { focusPlace(station.lat, station.lon, STATION_ZOOM); setSelected({ kind: 'station', station, ...(found === undefined ? {} : { found }) }); }}
+            onPlace={(hit) => focusPlace(hit.lat, hit.lng, PICK_ZOOM)} onMarker={placeMarker} onCenterPin={centerPin} askCenter={askCenter} showRoute={showRoute} clearRoute={clearRoute} onClose={closeJourney}
             onRide={(to, from, sharedFrom) => { setSelected(null); beginRide(to, from, sharedFrom); }} onTicket={openTicketFrom} backKeyRef={journeyBack} pressRef={journeyPress} halfRef={journeyHalf} />
         ) : null}
         </SheetHeightContext.Provider>

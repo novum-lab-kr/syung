@@ -11,7 +11,6 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, u
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { growSteps, MOVE_PX, restHeight, SHEET_HIGH, shouldClose, speedAlong } from '../../../web/ui/sheet_grab.mts';
-import { MAST_BAR } from './Header';
 import { ONE_LINE, t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useReducedMotion, useTheme } from '../theme/useTheme';
@@ -93,7 +92,7 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
   const measured = areaHeight > 0 && contentHeight > 0;
   const above = GRAB_SPACE + (corner ? CORNER_SPACE : 0);   // 시트 위 끝 ~ 몸통
   const natural = above + contentHeight;
-  const room = lift > 0 ? Math.max(0, areaHeight - lift - tokens.space[2]) : Infinity;   // 키보드가 있으면 그 위 자리 안에서
+  const room = lift > 0 ? Math.max(0, areaHeight - insets.top - lift - tokens.space[2]) : Infinity;   // 키보드가 있으면 그 위 자리 안에서
   const lowPx = Math.min(low ? areaHeight * low : Math.min(natural, areaHeight * (tall ? TALL_LOW : LOW_MAX)), room);
   const highCap = Math.min(areaHeight * SHEET_HIGH, room);
   // 늘릴 수 있는 두 높이 — 키보드가 떠 있으면 늘리지 않는다(웹 .kb)
@@ -238,7 +237,7 @@ export function Sheet({ onClose, children, tall = false, bleed = false, corner, 
 }
 
 // 지도와 함께 보는 시트(승차권 경로 선택 — account/ui.tsx Screen withMap)의 높이: 처음 42%(위 58% 는 지도) ~ 내용 다 보이는 높이
-// (최대 80% · 머리줄을 덮지 않게 그 아래까지만 — 웹 account.mts routeGrabCtl 과 같게) 사이. 목록이 42% 에 다 들어가면 늘리지 않는다.
+// (최대 80% · 상태 줄을 덮지 않게 그 아래까지만 — 웹 account.mts routeGrabCtl 과 같게) 사이. 목록이 42% 에 다 들어가면 늘리지 않는다.
 // 판정은 아래 시트와 같다(놓은 높이에 머묾 · restHeight). 닫지 않는다(닫기는 머리줄 ✕ · ‹ — 승차권 쓰던 것을 손잡이로 날리지 않게).
 // 칸 높이(setArea) · 시트 높이(setPanel) · 목록 보이는 높이(setView) · 목록 내용 높이(setContent)를 받아 시트 위쪽 자리(place)를 움직인다. 목록을 밀어도 높이가 따라온다(gesture · list · onScroll 을 목록에 건다).
 // 처음 잰 때 · 머무는 높이가 바뀔 때 onHeight 로 한 번 알린다(끄는 동안 장면마다 알리지 않는다)
@@ -258,7 +257,7 @@ export function useMapSheet(onHeight?: (height: number) => void) {
   const lowPx = area * MAP_LOW;
   // 내용 다 보이는 높이 = 시트 높이 − 목록 보이는 높이(손잡이 · 머리줄 · 아래 단추) + 목록 내용 높이
   const measured = area > 0 && panel > 0 && view > 0 && content > 0;
-  const cap = Math.min(area * SHEET_HIGH, area - insets.top - MAST_BAR);
+  const cap = Math.min(area * SHEET_HIGH, area - insets.top);
   const steps = measured ? growSteps(lowPx, cap, panel - view + content - lowPx) : null;
   const highPx = steps ? steps.high : lowPx;
   if (!steps && rest > 0) setRest(0);

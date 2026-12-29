@@ -46,12 +46,12 @@ const CHEVRON = '<svg class="tf-chev" viewBox="0 0 24 24" aria-hidden="true" fil
 
 interface Ticket { id:number; name:string; depart:string; days:number[]; from:{ name:string }; to:{ name:string }; route:Plan }
 
-// ---- 지도 화면의 틀: 머리 막대 · 검색은 index.html 원문을 잘라 쓴다(2e 로 컴포넌트가 되면 바꾼다). 지도 자리는 .map 의 정적 바탕 ----
-const MAST = /<header class="mast">[\s\S]*?<\/header>/.exec(indexHtml)?.[0] ?? '';
+// ---- 지도 화면의 틀: 메뉴 단추 · 검색 막대는 index.html 원문을 잘라 쓴다(2e 로 컴포넌트가 되면 바꾼다). 지도 자리는 .map 의 정적 바탕 ----
+const TOP_BAR = /<div class="top-fade"[\s\S]*?<\/header>/.exec(indexHtml)?.[0] ?? '';
 const MAP_AREA = /<section class="map-area"[^>]*>([\s\S]*?)<\/section>/.exec(indexHtml)?.[1] ?? '';
 export function MapApp({ children }:{ children?:ComponentChildren }) {
   return <main class="app">
-    <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: MAST }} />
+    <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: TOP_BAR }} />
     <div class="layout"><section class="map-area">
       <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: MAP_AREA }} />
       {children}

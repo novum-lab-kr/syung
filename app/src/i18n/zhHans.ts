@@ -243,6 +243,7 @@ export const zhHans: Record<TextKey, string> = {
   'step.moreBuses': '另有{n}辆',
   'events.kinds': '活动分类',
   'journey.where': '要去哪里?',
+  'journey.directions': '路线',
   'ride.getOff': '下车',
   'menu.open': '设置菜单',
   'menu.stopAlert': '下车前提醒',

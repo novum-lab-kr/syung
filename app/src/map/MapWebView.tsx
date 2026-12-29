@@ -151,6 +151,8 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps,
       setSupportMultipleWindows={false}
       allowsLinkPreview={false}
       textInteractionEnabled={false}
+      // iOS: 웹뷰가 켜질 때의 상태 줄 글자색을 적어 뒀다가 자판이 뜨면 그 색으로 되돌린다 — 앱 안에서 테마를 바꾼 뒤엔 시계 · 배터리가 안 보였다. 색은 화면의 StatusBar 만 정한다
+      autoManageStatusBarEnabled={false}
       webviewDebuggingEnabled={__DEV__}
       onShouldStartLoadWithRequest={allowNavigation}
       onMessage={(event) => {

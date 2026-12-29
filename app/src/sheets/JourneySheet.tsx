@@ -65,13 +65,14 @@ interface Props {
   center(): { lat: number; lng: number };
   myLocation: readonly [number, number] | null;   // [경도, 위도]
   initial?: JourneyStart;   // 역 시트에서 왔을 때 그 역이 한쪽 끝 · 가게 목록이 가렸던 검색
+  find?: string;   // 지도 아래 검색 막대로 열었을 때의 처음 검색어 — 승차권 · 지난 장소 없이 찾고, 역은 바로 역 시트로 간다
   ticketId?: number;   // 출발 전 알림을 눌러 왔을 때 — 목록이 오면 이 승차권을 고른 것처럼 바로 시작한다
   memory: JourneyMemory | null;
   onMemory(memory: JourneyMemory | null): void;
   // 오늘 문화행사(검색 결과에 섞는다): 받아 둔 목록(아직 없으면 null) · 받아 오라고 하기 · 고른 역의 「곧 오는 열차」(역 시트)
   events: readonly DayEvent[] | null;
   needEvents(): void;
-  onStation(station: StationInfo): void;
+  onStation(station: StationInfo, found?: string): void;   // found: 검색 막대에서 고른 역이면 그때 검색어
   onPlace(hit: PlaceHit): void;   // 검색에서 장소 하나를 골라 「고른 장소」 시트로 갈 때 — 지도를 그 자리로(웹 journey-ui placePicked 의 flyTo)
   onMarker(at: PlaceHit | null): void;   // 고른 곳 새싹이를 지도에 찍기 · 지우기(웹 journey-ui setPlaceMarker 와 같은 때)
   // 「지도에서 고르기」: 지도 가운데 핀 켜기 · 끄기(다리 centerPin) · 지금 지도 가운데(askView → view — 못 받으면 null)
@@ -163,7 +164,7 @@ function EndDot({ theme, which, focused, small }: { theme: Theme; which: EndKind
   return <View style={[styles.dot, small ? styles.dotSmall : null, focused ? styles.dotFocused : null, { backgroundColor: from ? theme.color.syung : theme.color.syungInk, boxShadow: `0 0 0 2px ${from ? ring : theme.color.syung}` }]} />;
 }
 
-export function JourneySheet({ colors, center, myLocation, initial, ticketId, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef, halfRef }: Props) {
+export function JourneySheet({ colors, center, myLocation, initial, find, ticketId, memory, onMemory, events, needEvents, onStation, onPlace, onMarker, onCenterPin, askCenter, showRoute, clearRoute, onClose, onRide, onTicket, backKeyRef, pressRef, halfRef }: Props) {
   const theme = useTheme();
   const body = { fontFamily: theme.font.body };
   const here = myLocation !== null;
@@ -196,7 +197,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
   const endPending = useRef(false);
   const [search, setSearch] = useState<SearchState>(() => {
     if (initial) return searchOf(initial);
-    return { which: 'to', query: '', fixed: null };
+    return { which: 'to', query: find ?? '', fixed: null };
   });
   const [placeHit, setPlaceHit] = useState<PlaceHit | null>(null);
   // 뒤로 갈 곳(웹 journey-ui 와 같은 이름): trail = 고른 곳 시트에서 「여기서 출발 · 여기로 도착」을 눌렀을 때의 그 곳과 그때 검색,
@@ -212,7 +213,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
   const [cardNote, setCardNote] = useState<{ index: number; text: string } | null>(null);
   const [stations, setStations] = useState<StationInfo[]>([]);
   const [found, setFound] = useState<{ query: string; places: Place[]; state: 'pending' | 'failed' | 'ok' }>(() => {
-    const query = (initial?.query ?? '').trim();   // 되돌린 검색어면 처음 한 번 효과가 장소를 묻는다
+    const query = (initial?.query ?? find ?? '').trim();   // 되돌린 검색어면 처음 한 번 효과가 장소를 묻는다
     return query.length >= 2 ? { query, places: [], state: 'pending' } : { query: '', places: [], state: 'ok' };
   });
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -520,6 +521,13 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
     const now = { ...texts, [search.which]: name };
     setTexts(now);
     next(now, when);
+  }
+  // 검색 막대에서 역을 고르면 바로 역 시트로(출발 · 도착은 거기서 고른다). 그 밖은 길찾기와 같다
+  function pickHit(hit: PlaceHit) {
+    keepPlace(hit);
+    const station = find !== undefined && !search.fixed && hit.stationId !== undefined ? stations.find((item) => item.id === hit.stationId) : undefined;
+    if (station) { onStation(station, search.query); return; }
+    pickOther(hit);
   }
   // 「지도에서 고르기」: 검색 시트 → 가운데 핀 시트. 「이 자리로」면 지도 가운데 → 주소(못 받으면 「지도에서 고른 곳」) → 검색 결과 하나를 고른 것처럼(pickOther)
   function openMapPick() {
@@ -865,7 +873,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
 
   const whenText = whenLabel(when);
   const showSummary = result.kind !== 'none';
-  const firstPicks = !showSummary && stage === 'search' && !search.fixed
+  const firstPicks = find === undefined && !showSummary && stage === 'search' && !search.fixed
     ? { tickets: picks.list, places: pastPlaces(), onTicket: (index: number) => void startTicket(picks, index) } : null;
   const sheetSteps = stepsOf(showSummary, stage);
   const setClockColor = theme.name === 'dark' ? theme.color.syung : theme.color.syungDeep;
@@ -877,7 +885,7 @@ export function JourneySheet({ colors, center, myLocation, initial, ticketId, me
         {!showSummary && stage === 'search' ? (
           <PlaceSearch title={t('journey.where')} query={search.query} hits={hits} failed={failed} pending={pending} notice={notice}
             here={search.which === 'from' && !search.query.trim()} fixed={search.fixed} inputRef={inputRef}
-            picks={firstPicks} onQuery={typed} onPick={(hit) => { keepPlace(hit); pickOther(hit); }} onHere={() => void pickHere()} onMap={openMapPick} onRetry={retrySearch} />
+            picks={firstPicks} onQuery={typed} onPick={pickHit} onHere={() => void pickHere()} onMap={openMapPick} onRetry={retrySearch} />
         ) : null}
         {!showSummary && stage === 'map' ? <PlaceMapPickBar busy={mapBusy} notice={notice} onConfirm={() => void confirmMapPick()} /> : null}
         {!showSummary && stage === 'picked' && placeHit ? (
