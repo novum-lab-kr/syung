@@ -617,6 +617,13 @@ if(headingButton){const group=document.createElement('div');group.className='map
   headingButton.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 18.5 20 12 16.5 5.5 20z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="heading-point"></span>';   // 방위 글자(2026-12-18 5단계 — 사용자 「동서남북 해서 현재 어디를 보고있는지」)
   headingButton.addEventListener('click',()=>headingUp.set(!headingUp.on,{north:true}));
   group.append(headingButton);map.addControl({onAdd:()=>group,onRemove:()=>group.remove()},'top-right')}
+// 개발자 회원에게만 늘 보이는 지금 줌(2026-12-29 사용자 「우측 상단 밑에 단추들처럼 줌 표시」): 오른쪽 위 단추 줄의 맨 아래 칸 — 누르는 기능 없음(syung.css .dev-zoom).
+// 개발자가 아니면 줄에서 떼어 빈 자리도 줌 듣기도 없다. 앱 지도 모드(#app)는 앱이 제 화면에 그린다(devRides 는 웹만 부른다)
+const devZoom=document.createElement('div');devZoom.className='maplibregl-ctrl maplibregl-ctrl-group dev-zoom';
+const devZoomControl:maplibregl.IControl={onAdd:()=>devZoom,onRemove:()=>devZoom.remove()};
+function drawDevZoom(){const text=map.getZoom().toFixed(1);if(devZoom.textContent!==text)devZoom.textContent=text}   // 보이는 값이 같으면 안 건드린다
+function showDevZoom(on:boolean){if(on===map.hasControl(devZoomControl))return;
+  if(on){drawDevZoom();map.addControl(devZoomControl,'top-right');map.on('zoom',drawDevZoom)}else{map.off('zoom',drawDevZoom);map.removeControl(devZoomControl)}}
 function drawHeadingButton(){if(!headingButton)return;headingButton.parentElement!.hidden=!headingKnown&&!headingUp.on;headingButton.setAttribute('aria-pressed',String(headingUp.on));
   shownPoint=lastHeading===null?null:steadyCompassPoint(lastHeading,shownPoint);const text=shownPoint?compassLabel(shownPoint):'',label=headingButton.querySelector('.heading-point')!;
   if(label.textContent!==text)label.textContent=text}   // 폰이 향한 8방위(모르면 화살표만) — 경계에서 깜빡이지 않게 · 같으면 안 건드린다
@@ -1664,7 +1671,7 @@ menu.on({language:choice=>{if(choice===(prefs.get('lang')??'auto'))return;prefs.
 // 그 전에 메뉴 버튼을 누르면 그때 바로(지도를 기다리느라 메뉴 칸이 늦게 뜨지 않게). 한 번만 받는다
 // 회원 기능이 꺼져 있으면 user/account 가 개발자 아님으로 알려 기기에 쌓인 타고 가기 기록 · 옛 기기 id 를 지운다. 서버에 못 닿아 모르면 지우지 않는다 — 개발자의 못 보낸 기록이 새로고침 한 번에 사라진다(2026-12-29 · 앱 rideLogDeveloperOf 와 같게). 모르는 동안은 쌓지도 보내지도 않는다
 // 로그아웃 · 탈퇴(signedOut): 타고 가기를 끝내고 이어 가기 저장(subway-ride)까지 지운 뒤 길찾기를 처음 상태로(2026-12-03 사용자 「전부 초기화」 — 기기 설정은 그대로)
-if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done()));let desk:Promise<AccountDesk|undefined>|null=null;const go=()=>desk??=import('./user/account.mts').then(m=>m.initAccount({colors,routeMap:ticketRoute,myLocation:()=>myLocation,journeyReturn:search=>journey.ticketReturn(search),mapLoaded,ensureLocation:()=>locationConsent.ensure(),memberKnown:id=>journey.placeMember(id),savedTickets:picks=>journey.savedTickets(picks),quietLocation,stations,signedOut:()=>{rideShare?.ended(false);rideAlong.stop();saveRide(rideStore,null);journey.reset()},devRides:on=>{devModeAllowed(on);rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on);rideAlong.logReady()}})).catch(()=>undefined);ticketDesk=go;accountDesk=go;
+if(!appBridge){const mapLoaded=new Promise<void>(done=>map.once('load',()=>done()));let desk:Promise<AccountDesk|undefined>|null=null;const go=()=>desk??=import('./user/account.mts').then(m=>m.initAccount({colors,routeMap:ticketRoute,myLocation:()=>myLocation,journeyReturn:search=>journey.ticketReturn(search),mapLoaded,ensureLocation:()=>locationConsent.ensure(),memberKnown:id=>journey.placeMember(id),savedTickets:picks=>journey.savedTickets(picks),quietLocation,stations,signedOut:()=>{rideShare?.ended(false);rideAlong.stop();saveRide(rideStore,null);journey.reset()},devRides:on=>{devModeAllowed(on);showDevZoom(on);rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on);rideAlong.logReady()}})).catch(()=>undefined);ticketDesk=go;accountDesk=go;
   // 타고 가기 기록기: 회원 받기와 같은 때 한 번(로그인 기능이 꺼져 있어도 · 못 받으면 다음 부를 때 다시). 401 · 403(옛 서버)이면 떼어 낸다
   let rideLogAsked=false;   // 가짜 GPS 페이지(?fakegps=1)도 기록하되 패널이 켜져 가짜 위치를 보내는 동안의 사건에 fakeGps:true 를 싣는다 — 실제 탑승과 구분(2026-12-03 사용자 「가짜 표시 붙여서 남겨줘」 · 옛 2026-11-26 ⓐ 「안 보냄」을 바꿈)
   const startRideLog=()=>{if(rideLogAsked)return;rideLogAsked=true;import('./user/dev_ride_log.mts').then(m=>{const log=m.browserRideLog(()=>{if(devRideLog===log)devRideLog=null},undefined,fakeGpsSending);if(rideDeveloperKnown)log.setDeveloper(rideDeveloper);devRideLog=log;rideAlong.logReady()}).catch(()=>{rideLogAsked=false})};

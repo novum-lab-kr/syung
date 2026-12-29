@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { topRowOf } from '../components/edges';
 import { MenuButton, TopFade } from '../components/MenuButton';
 import { HeadingButton } from '../components/HeadingButton';
+import { ZoomChip } from '../components/ZoomChip';
 import { Intro } from '../components/Intro';
 import { Menu } from '../components/menu/Menu';
 import { SearchBar } from '../components/SearchBar';
@@ -58,6 +59,7 @@ import { whenWithdrawn } from '../map/locationConsent';
 import { useHeadingMeasure } from '../map/useHeadingMeasure';
 import { usePhoneHeading } from '../map/usePhoneHeading';
 import { useMyLocation } from '../map/useMyLocation';
+import { noteZoom } from '../map/zoomNow';
 import { noteRide } from '../diag/ride';
 import { noteRideGoal } from '../data/placeBook';
 import { useFunPlaces } from '../data/useFunPlaces';
@@ -250,7 +252,7 @@ export default function MapScreen() {
         break;
       case 'themeChanged': setThemeState(message.theme); setMapTheme(message.theme.theme); break;
       case 'prefsChanged': setPrefs(message.prefs); followLayers(message.prefs); break;
-      case 'status': setFunPlacesFar(message.zoom < FUN_PLACE_ZOOM); break;
+      case 'status': noteZoom(message.zoom); setFunPlacesFar(message.zoom < FUN_PLACE_ZOOM); break;
       case 'funPlaceTap': tapFunPlace(message.place, message.others); break;
       case 'sky': setSky(message.sky); break;
       case 'stationTap': setSelected({ kind: 'station', station: message.station }); break;
@@ -664,6 +666,7 @@ export default function MapScreen() {
   // 타고 가기: 카드의 「다른 길 찾기」는 웹 시트가 앱 모드에서 숨어 있어 카드를 닫고 앱 길찾기를 연다
   const rideDetour = useCallback(() => { send({ type: 'rideAct', act: 'close' }); setSelected({ kind: 'journey' }); }, [send]);
   const body = { color: theme.color.secondary, fontFamily: theme.font.body };
+  const headingShown = ready && !ride && !aboard && !rideCard?.info && !rideCard?.arrival && !rideEnding && (headingPoint !== null || headingUp);
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.color.board }]}>
@@ -699,9 +702,12 @@ export default function MapScreen() {
         {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: topRowOf(insets) + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
         {/* 폰 방향으로 지도 돌리기: 내 위치 단추 아래, 타고 가는 동안은 끝내기 · 위치 공유 단추 아래(웹 .heading-ctrl 과 같은 자리). 방향을 받은 뒤에만 보인다 */}
-        {ready && !ride && !aboard && !rideCard?.info && !rideCard?.arrival && !rideEnding && (headingPoint || headingUp) ? (
+        {headingShown ? (
           <HeadingButton on={headingUp} point={headingPoint} top={topRowOf(insets) + HEADING_BELOW} onPress={() => { diag({ k: 'tap', id: 'headingUp' }); send({ type: 'headingUp', on: !headingUp }); }} />
         ) : null}
+
+        {/* 개발자 회원: 지금 줌 — 단추 줄 맨 아래. 롤코 · 타고 가는 동안도 남는다(그때 있는 단추 · 막대는 모두 이 위 두 칸 안 · 탄 동안의 정보 화면은 지도째 덮는다) */}
+        {ready && rideLogDeveloper === true ? <ZoomChip top={topRowOf(insets) + HEADING_BELOW + (headingShown ? 44 + 8 : 0)} /> : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} /> : null}
         {/* 행사가 켜져 있는 동안은 시트를 머리만 남게 내려도 숨긴다(2026-12-17 사용자) */}
