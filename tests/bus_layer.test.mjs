@@ -976,6 +976,15 @@ test('busRoadScale: screen 은 줌 15~18 화면 크기 그대로 · ground 는 �
   assert.ok(groundM(15, busRoadScale(15, 37.5, 3.1, BUS)) > 100, 'screen 은 줌 15 에서 100 m 넘게(기본 모드 그대로)');
 });
 
+test('기본 지도 버스는 차로 폭이 달라도 같은 크기 — 보통 차로(3.1 m) 크기 그대로, 심시티 · 유닛은 예전처럼 차로를 따른다', () => {
+  for (const zoom of [15, 16, 17, 17.5, 18, 19, 20]) {
+    const usual = 19.2 * .8 * 2 ** Math.max(0, zoom - 18);
+    for (const lane of [1.25, 2.5, 3.1, 3.5, 4, 4.5, 5.2]) assert.ok(Math.abs(busRoadScale(zoom, 37.5, lane, BUS_LOOKS.bus) - usual) < 1e-9, `줌 ${zoom} 차로 ${lane} m`);
+  }
+  assert.ok(busRoadScale(18, 37.5, 5.2, BUS_LOOKS.bus, 'ground') > busRoadScale(18, 37.5, 3.1, BUS_LOOKS.bus, 'ground') * 1.3, '심시티 그대로');
+  assert.ok(busRoadScale(18, 37.5, 5.2, BUS) > busRoadScale(18, 37.5, 3.1, BUS) * 1.3, '유닛 그대로');
+});
+
 test('기본 지도 버스만 20% 작다 — 심시티(ground)와 스타크래프트 유닛은 그대로, 누르는 범위는 줄이기 전 크기', () => withLayerFixture(layer => {
   for (const zoom of [15, 16, 17, 18, 18.5, 20]) {
     assert.ok(Math.abs(busRoadScale(zoom, 37.5, 3.1, BUS_LOOKS.bus) / busRoadScale(zoom, 37.5, 3.1, BUS) - .8) < 1e-9, `줌 ${zoom}: 기본 0.8배`);

@@ -113,9 +113,10 @@ export interface BusLayerOptions {
 // dotPx: 평면 모드 점 — 차로 · 땅 위 크기를 따르지 않고 늘 화면 지름 이만큼(줌 13 기준, 줌 하나 오를 때마다 2^(1/8)배 — 열차 점과 같은 비율, 조금 작게)
 // screenK: 화면 크기 방식(size 'screen')일 때만 더 곱하는 배수 — 기본 지도 버스만 20% 작게(2026-12-29 사용자 「버스 크기좀 좀 줄이고싶은데」). 심시티(ground)는 그대로,
 //   누르는 범위는 줄이기 전 크기로 잰다
-type BusLook = { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number; screenK?:number; dotPx?:number };
+// sameSize: 화면 크기 방식일 때 차로 폭에 맞추지 않는다 — 줌이 같으면 모두 보통 차로(약 3.6 m 이하)의 크기. 넓은 차로의 버스만 줌 18 에서 1.38배까지 컸다(2026-12-29 사용자 「버스 크기 큰게있고 작은게있는데?」)
+type BusLook = { widthK:number; halfWidth:number; growFrom?:number; sizeK?:number; screenK?:number; sameSize?:boolean; dotPx?:number };
 const UNIT_LOOK:BusLook={widthK:1.12,halfWidth:.56,growFrom:18,sizeK:1.6};   // 아래 표에 없는 모양(스타크래프트 유닛)
-export const BUS_LOOKS:Record<string, BusLook>={bus:{...UNIT_LOOK,screenK:.8},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1},dot:{widthK:1.2,halfWidth:.6,dotPx:16}};
+export const BUS_LOOKS:Record<string, BusLook>={bus:{...UNIT_LOOK,screenK:.8,sameSize:true},palanquin:{widthK:1.3,halfWidth:.65,growFrom:17,sizeK:1},dot:{widthK:1.2,halfWidth:.6,dotPx:16}};
 // 도시 차가 멀리서 안 사라지게 키우는 규칙(city/life.mts grow — 도시 팩 carSizeM[0] 4.3 m 차가 5 px 밑으로 안 줄게): 땅 위 크기 버스도 같은 배수로 키운다
 const CITY_CAR_M = 4.3, CITY_CAR_MIN_PX = 5;
 // 땅 위 크기 버스를 모두 이만큼 키운다 — 줌 18 크기(약 14 m)를 그대로 두면 따라가기(줌 17)에서 약 30 × 11 px 로 '쥐똥만' 하던 37 × 12 px 보다 작았다
@@ -127,7 +128,7 @@ export type BusSize = 'screen' | 'ground';
 // size 'ground'(심시티 — 도시 차와 같이 달린다): growFrom 줌의 크기를 땅 위에 고정한다. 화면 크기를 지키면 축소할수록 땅 위에서 커져
 //   줌 15 에서 몸 길이가 약 113 m(도시 차의 10배쯤)였다(2026-12-14 사용자 「심시티에서 화면 축소하면 버스크기가 어마어마해지네」). 멀리서는 도시 차와 같은 배수로만 키운다
 export function busRoadScale(zoom:number, lat:number, laneWidth:number, look:BusLook, size:BusSize='screen'):number {
-  const mpp=busMetresPerPixel(zoom,lat),fit=laneWidth*.88/(look.widthK*mpp);   // 가마는 장대까지 폭이 1.3
+  const mpp=busMetresPerPixel(zoom,lat),fit=look.sameSize&&size==='screen'?0:laneWidth*.88/(look.widthK*mpp);   // 0 이면 늘 바닥(줌 15 크기) · 가마는 장대까지 폭이 1.3
   // 차로 폭에 맞추면 줌 15에서 4px · 16에서 8px 로 줄어 사라진 것처럼 보였다(2026-10-08 덕배): 줌 15 크기 밑으로는 줄이지 않는다
   const near=(z:number,f:number)=>Math.min(busModelScale(z),Math.max(busModelScale(BUS_ZOOM.buses),f));   // (fit 은 줌마다 2배: growFrom 줌의 값은 fit/grow)
   if(size==='ground'){const from=look.growFrom??18,grow=2**(zoom-from);return near(from,fit/grow)*grow*(look.sizeK||1)*GROUND_K*Math.max(1,CITY_CAR_MIN_PX*mpp/CITY_CAR_M);}
