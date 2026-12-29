@@ -17,7 +17,8 @@ var UNIT_LOOK = {
 var BUS_LOOKS = {
 	bus: {
 		...UNIT_LOOK,
-		screenK: .8
+		screenK: .8,
+		sameSize: true
 	},
 	palanquin: {
 		widthK: 1.3,
@@ -35,7 +36,7 @@ var CITY_CAR_M = 4.3;
 var CITY_CAR_MIN_PX = 5;
 var GROUND_K = 1.15;
 function busRoadScale(zoom, lat, laneWidth, look, size = "screen") {
-	const mpp = busMetresPerPixel(zoom, lat), fit = laneWidth * .88 / (look.widthK * mpp);
+	const mpp = busMetresPerPixel(zoom, lat), fit = look.sameSize && size === "screen" ? 0 : laneWidth * .88 / (look.widthK * mpp);
 	const near = (z, f) => Math.min(busModelScale(z), Math.max(busModelScale(BUS_ZOOM.buses), f));
 	if (size === "ground") {
 		const from = look.growFrom ?? 18, grow = 2 ** (zoom - from);
