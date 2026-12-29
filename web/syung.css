@@ -1699,8 +1699,9 @@ html[data-theme=dark] .lang-check{color:var(--syung)}
 .sheet .bshop-sheet .bshop-head .tp-dest,.sheet .bshop-sheet .bshop-head .tp-now{color:var(--syung-ink)}   /* (다크의 .train-inspect .tp-now 옅은 글자를 이긴다) */
 .sheet .bshop-head .tp-now{opacity:.75}
 .sheet .bshop{list-style:none;margin:var(--space-2) 0 0;padding:0}
-.sheet .bshop li{position:relative;display:flex;align-items:center;gap:var(--space-3);min-width:0;min-height:54px;padding-left:var(--space-4)}
-.sheet .bshop li:before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:2px;background:var(--k)}
+/* 줄 · 색 막대에 position 을 주지 않는다: iOS 웹뷰는 스크롤 한 프레임마다 position 있는 칸을 모두 훑어, 줄이 많은 건물(799곳)에서 프레임당 일이 약 두 배였다(2026-12-29 시뮬레이터에서 잼) */
+.sheet .bshop li{display:flex;align-items:center;gap:var(--space-3);min-width:0;min-height:54px}
+.sheet .bshop li:before{content:"";flex:none;align-self:stretch;width:4px;margin:12px 0;border-radius:2px;background:var(--k)}
 .sheet .bshop li+li{border-top:1px solid var(--rule)}
 /* 층 제목(2026-12-17 사용자 「층별로 정리해줘」): 목록 왼쪽 줄에 맞춘 작은 굵은 글 · 묶음 사이는 넓게 */
 .sheet .bshop-level{margin:var(--space-5) 0 0;font-size:var(--text-15);font-weight:var(--weight-bold);line-height:1.3;color:var(--ink)}
