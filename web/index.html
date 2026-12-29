@@ -63,13 +63,15 @@
 <div id="settingsPanel" class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
 <div class="menu-head"></div>
 <div class="menu-body">
-<div id="menuRoot" class="menu-list"><div class="theme-pick"></div><div id="accountItem" class="menu-account" hidden></div><nav class="menu-nav" aria-label="메뉴"></nav><div id="menuDevMode" class="menu-dev" hidden></div></div>
+<div id="menuRoot" class="menu-list"><div class="theme-pick"></div><div id="accountItem" class="menu-account" hidden></div><nav class="menu-nav" aria-label="메뉴"></nav></div>
 <!-- 테마 고르기 · 지도 모드 · 성능 칸의 속은 ui/settings_menu.tsx(Preact)가 그린다 — 켜고 끄기 · 눌림은 본체 · map/theme.mts 가 그 창구로 -->
 <section id="menuModes" class="menu-page setting-modes" role="group" hidden aria-labelledby="cityModeTitle" aria-describedby="cityModeHelp"></section>
-<section id="menuMapShow" class="menu-page" aria-label="지도 위 정보" hidden></section>
-<section id="menuDevice" class="menu-page" aria-label="배터리 · 성능" hidden></section>
+<section id="menuMapShow" class="menu-page" aria-label="표시 정보" hidden></section>
+<section id="menuDevTools" class="menu-page" aria-label="개발 도구" hidden></section>
 <section id="menuLanguage" class="menu-page" aria-label="언어" hidden></section>
+<section id="menuLocation" class="menu-page" aria-label="위치 동의 철회" hidden></section>
 <section id="menuSources" class="menu-page" aria-label="정보 출처" hidden></section>
+<section id="menuReport" class="menu-page" aria-label="버그 신고" hidden></section>
 <section id="menuAccount" class="menu-page account-page" aria-label="내 정보" hidden></section>
 <section id="menuTickets" class="menu-page tickets-page" aria-label="승차권" hidden></section>
 <section id="menuTicket" class="menu-page ticket-page" aria-label="승차권 발권" hidden></section>

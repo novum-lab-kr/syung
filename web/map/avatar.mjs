@@ -282,6 +282,14 @@ function createMyMotion({ now = () => performance.now() } = {}) {
 				faint
 			};
 		},
+		clear() {
+			fixes = [];
+			shown = target = yaw = at = null;
+			walking = riding = false;
+			lastMove = -Infinity;
+			walk = phase = 0;
+			gap = 1e3;
+		},
 		has: () => !!shown,
 		shown: () => shown && shown.slice(),
 		at(t = now()) {

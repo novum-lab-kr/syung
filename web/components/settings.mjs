@@ -4,8 +4,22 @@ import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { EVENT_PIN, TICKET } from "./icons.mjs";
 import { MenuItem, SettingSwitch } from "./drawer.mjs";
 import { LoginButton } from "./login_button.mjs";
+import { REPORT_TEXT_MAX, canSendReport } from "../user/bug_report.mjs";
+import { LOCATION_WITHDRAW_TEXT } from "../user/location_consent.mjs";
 // web/components/settings.tsx
 var ICON = {
+	report: /* @__PURE__ */ a("svg", {
+		viewBox: "0 0 24 24",
+		width: "20",
+		height: "20",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.9",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round",
+		"aria-hidden": "true",
+		children: [/* @__PURE__ */ a("path", { d: "M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" }), /* @__PURE__ */ a("path", { d: "M12 7.5v4M12 14v.01" })]
+	}),
 	auto: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		"aria-hidden": "true",
@@ -399,7 +413,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		/* @__PURE__ */ a("h3", {
 			id: "cityModeTitle",
 			class: "sr",
-			children: tr("지도 모드")
+			children: tr("테마")
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleFlat",
@@ -561,7 +575,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		})
 	] });
 }
-var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }) => /* @__PURE__ */ a(M, { children: [
+var DevTools = ({ prebuild, saver, fps, devMode, speedIcon, onPrebuild, onSaver, onFps, onDevMode }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(SettingSwitch, {
 		id: "togglePrebuild",
 		name: tr("건물 미리 짓기"),
@@ -578,45 +592,38 @@ var DeviceSettings = ({ prebuild, saver, onPrebuild, onSaver, location }) => /* 
 		pressed: saver,
 		onClick: onSaver
 	}),
-	location && /* @__PURE__ */ a("button", {
-		id: "withdrawLocation",
-		class: "setting-switch setting-action",
-		type: "button",
-		disabled: !location.agreed,
-		title: location.agreed ? location.note : location.noteOff,
-		onClick: () => location.onWithdraw?.(),
-		children: [/* @__PURE__ */ a(Icon, { children: ICON.locationOff }), /* @__PURE__ */ a("span", {
-			class: "setting-name",
-			children: [location.name, /* @__PURE__ */ a("small", { children: location.agreed ? location.note : location.noteOff })]
-		})]
-	})
-] });
-var MapLayerSettings = ({ events, crowd, shadows, onEvents, onCrowd, onShadows }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(SettingSwitch, {
-		id: "toggleEvents",
-		name: tr("지도에 문화 · 명소 보기"),
-		note: tr("오늘 하는 공연 · 전시와 가 볼 만한 곳을 지도에"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.events }),
-		pressed: events,
-		onClick: onEvents
+		id: "toggleFps",
+		name: tr("성능 숫자"),
+		note: tr("지도 구석에 화면 · 방향 숫자를 보여요"),
+		icon: /* @__PURE__ */ a(RawIcon, { svg: speedIcon }),
+		pressed: fps,
+		onClick: onFps
 	}),
 	/* @__PURE__ */ a(SettingSwitch, {
-		id: "toggleCrowd",
-		name: tr("혼잡도"),
-		note: tr("붐비는 서울 장소를 지도에 색으로"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.crowd }),
-		pressed: crowd,
-		onClick: onCrowd
-	}),
-	/* @__PURE__ */ a(SettingSwitch, {
-		id: "toggleShadows",
-		name: tr("그림자"),
-		note: tr("건물의 해 그림자를 지도에"),
-		icon: /* @__PURE__ */ a(Icon, { children: ICON.shadow }),
-		pressed: shadows,
-		onClick: onShadows
+		id: "toggleDevMode",
+		name: tr("개발자 모드"),
+		note: tr("가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요"),
+		icon: /* @__PURE__ */ a(Icon, { children: ICON.device }),
+		pressed: devMode,
+		onClick: onDevMode
 	})
 ] });
+var MapLayerSettings = ({ crowd, shadows, onCrowd, onShadows }) => /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(SettingSwitch, {
+	id: "toggleCrowd",
+	name: tr("혼잡도"),
+	note: tr("붐비는 서울 장소를 지도에 색으로"),
+	icon: /* @__PURE__ */ a(Icon, { children: ICON.crowd }),
+	pressed: crowd,
+	onClick: onCrowd
+}), /* @__PURE__ */ a(SettingSwitch, {
+	id: "toggleShadows",
+	name: tr("그림자"),
+	note: tr("건물의 해 그림자를 지도에"),
+	icon: /* @__PURE__ */ a(Icon, { children: ICON.shadow }),
+	pressed: shadows,
+	onClick: onShadows
+})] });
 var Out = ({ href, children }) => /* @__PURE__ */ a("a", {
 	href,
 	target: "_blank",
@@ -789,61 +796,145 @@ var AccountRows = () => /* @__PURE__ */ a(M, { children: [
 		tabIndex: -1
 	})
 ] });
-var DevModeSwitch = ({ on, onClick }) => /* @__PURE__ */ a(SettingSwitch, {
-	id: "toggleDevMode",
-	name: tr("개발자 모드"),
-	note: tr("가짜 GPS로 타고 가기를 시험해요 · 지도가 다시 떠요"),
-	icon: /* @__PURE__ */ a(Icon, { children: ICON.device }),
-	pressed: on,
-	onClick
-});
-var MenuGroup = ({ id, name, children }) => /* @__PURE__ */ a("div", {
+var MenuGroup = ({ id, name, plain = false, children }) => /* @__PURE__ */ a("div", {
 	class: "menu-group",
 	role: "group",
-	"aria-labelledby": id,
-	children: [/* @__PURE__ */ a("h3", {
+	"aria-label": plain ? name : void 0,
+	"aria-labelledby": plain ? void 0 : id,
+	children: [!plain && /* @__PURE__ */ a("h3", {
 		id,
 		children: name
 	}), children]
 });
-var MenuNav = ({ language = true }) => /* @__PURE__ */ a(M, { children: [
+var MenuNav = ({ language = true, report = true, developer = false, location = false }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(MenuGroup, {
 		id: "menuGroupMap",
 		name: tr("지도"),
 		children: [/* @__PURE__ */ a(MenuItem, {
 			page: "menuModes",
-			name: tr("지도 모드"),
+			name: tr("테마"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.simcity })
 		}), /* @__PURE__ */ a(MenuItem, {
 			page: "menuMapShow",
-			name: tr("지도 위 정보"),
+			name: tr("표시 정보"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.events })
 		})]
 	}),
 	/* @__PURE__ */ a(MenuGroup, {
 		id: "menuGroupSettings",
 		name: tr("설정"),
-		children: [/* @__PURE__ */ a(MenuItem, {
-			page: "menuDevice",
-			name: tr("배터리 · 성능"),
-			icon: /* @__PURE__ */ a(Icon, { children: ICON.device })
-		}), /* @__PURE__ */ a(MenuItem, {
-			page: "menuLanguage",
-			name: tr("언어"),
-			icon: /* @__PURE__ */ a(Icon, { children: ICON.nation }),
-			hidden: !language
-		})]
+		children: [
+			/* @__PURE__ */ a(MenuItem, {
+				page: "menuLanguage",
+				name: tr("언어"),
+				icon: /* @__PURE__ */ a(Icon, { children: ICON.nation }),
+				hidden: !language
+			}),
+			/* @__PURE__ */ a(MenuItem, {
+				page: "menuLocation",
+				name: LOCATION_WITHDRAW_TEXT.name,
+				icon: /* @__PURE__ */ a(Icon, { children: ICON.locationOff }),
+				hidden: !location
+			}),
+			/* @__PURE__ */ a(MenuItem, {
+				page: "menuDevTools",
+				name: tr("개발 도구"),
+				icon: /* @__PURE__ */ a(Icon, { children: ICON.device }),
+				hidden: !developer
+			})
+		]
 	}),
 	/* @__PURE__ */ a(MenuGroup, {
 		id: "menuGroupHelp",
 		name: tr("도움말"),
-		children: /* @__PURE__ */ a(MenuItem, {
+		plain: true,
+		children: [/* @__PURE__ */ a(MenuItem, {
+			page: "menuReport",
+			name: tr("버그 신고"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.report }),
+			hidden: !report
+		}), /* @__PURE__ */ a(MenuItem, {
 			page: "menuSources",
 			name: tr("정보 출처"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.sources })
-		})
+		})]
 	})
 ] });
+var WithdrawLocation = ({ onWithdraw }) => /* @__PURE__ */ a("div", {
+	class: "report-form",
+	children: [/* @__PURE__ */ a("p", {
+		id: "withdrawNote",
+		class: "setting-help",
+		children: LOCATION_WITHDRAW_TEXT.note
+	}), /* @__PURE__ */ a("button", {
+		id: "withdrawLocation",
+		class: "tf-save",
+		type: "button",
+		"aria-describedby": "withdrawNote",
+		onClick: () => onWithdraw?.(),
+		children: LOCATION_WITHDRAW_TEXT.action
+	})]
+});
+var ReportForm = ({ text, sent, onText, onSend }) => {
+	const sending = sent.step === "sending";
+	let result = "";
+	if (sent.step === "done") result = tr("접수됐어요 · 번호 {id}", { id: sent.id });
+	if (sent.step === "failed") result = sent.message;
+	return /* @__PURE__ */ a("form", {
+		class: "report-form",
+		onSubmit: (event) => {
+			event.preventDefault();
+			onSend?.();
+		},
+		children: [
+			/* @__PURE__ */ a("label", {
+				class: "tf-in report-text",
+				children: [/* @__PURE__ */ a("textarea", {
+					rows: 6,
+					maxlength: REPORT_TEXT_MAX,
+					placeholder: tr("불편했던 점을 적어 주세요"),
+					"aria-label": tr("버그 신고"),
+					"aria-describedby": "reportNotes",
+					readOnly: sending,
+					value: text,
+					onInput: (event) => onText?.(event.currentTarget.value)
+				}), /* @__PURE__ */ a("small", { children: `${text.length}/${REPORT_TEXT_MAX}` })]
+			}),
+			/* @__PURE__ */ a("div", {
+				id: "reportNotes",
+				children: [
+					/* @__PURE__ */ a("p", {
+						class: "setting-help",
+						children: /* @__PURE__ */ a("b", { children: tr("글에 이름 · 전화번호 같은 개인정보는 쓰지 마세요.") })
+					}),
+					/* @__PURE__ */ a("p", {
+						class: "setting-help",
+						children: tr("문제를 고치는 데만 써요. 쓰신 글과 웹 화면 판이 함께 가요. 로그인했으면 내 계정과 연결돼요.")
+					}),
+					/* @__PURE__ */ a("p", {
+						class: "setting-help",
+						children: tr("90일 보관하고 탈퇴하면 바로 지워요. 보내지 않으면 아무것도 서버로 가지 않아요.")
+					})
+				]
+			}),
+			/* @__PURE__ */ a("button", {
+				id: "reportSend",
+				class: "tf-save",
+				type: "submit",
+				disabled: !canSendReport({
+					text,
+					sent
+				}),
+				children: sending ? tr("보내는 중…") : tr("보내기")
+			}),
+			/* @__PURE__ */ a("p", {
+				class: "report-result",
+				role: "status",
+				children: result
+			})
+		]
+	});
+};
 var LANGUAGE_NAMES = [
 	["ko", "한국어"],
 	["en", "English"],
@@ -898,4 +989,4 @@ var LanguagePicker = ({ choice, onPick }) => /* @__PURE__ */ a("div", {
 		onPick
 	}, value))]
 });
-export { AccountRows, CityModes, DevModeSwitch, DeviceSettings, ICON, LanguagePicker, MapLayerSettings, MenuNav, SourceList, ThemePicker };
+export { AccountRows, CityModes, DevTools, ICON, LanguagePicker, MapLayerSettings, MenuNav, ReportForm, SourceList, ThemePicker, WithdrawLocation };

@@ -55,8 +55,9 @@ import { clearBusSheet, drawBusSheet } from "./bus/sheet_view.mjs";
 import { createPlaceHistory } from "./lib/place-history.mjs";
 import "./components/drawer.mjs";
 import "./components/login_button.mjs";
-import "./components/settings.mjs";
+import "./user/bug_report.mjs";
 import { browserLocationConsent, markLocationPress } from "./user/location_consent.mjs";
+import "./components/settings.mjs";
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
 import { createJourneyMap } from "./ui/journey.mjs";
@@ -105,7 +106,7 @@ import { ownGpsWatch } from "./map/gps_watch.mjs";
 import { createMapTheme } from "./map/theme.mjs";
 import "./modes/merge.mjs";
 import { createModeRegistry } from "./modes/index.mjs";
-import { createUserPrefs } from "./user/prefs.mjs";
+import { createUserPrefs, prebuildStart, saverStart } from "./user/prefs.mjs";
 import { CITY_FAMILY, NATIONS, STARCRAFT, createModeController } from "./modes/transition.mjs";
 import { zoomOutSettings } from "./modes/zoom_out.mjs";
 import "./modes/basic/palette.mjs";
@@ -1666,8 +1667,14 @@ function xrayTrains(X, out, inV, m, unit, zoom) {
 		});
 	}
 }
+var devTools = false;
 var prebuildOn = null;
-var prebuildWant = () => prebuildOn ??= /(^|[^o])prebuild/.test(location.hash) ? true : location.hash.includes("noprebuild") ? false : ((v) => v ? v === "on" : !PHONE)(prefs.get("prebuild"));
+var prebuildWant = () => prebuildOn ??= prebuildStart({
+	developer: devTools,
+	saved: prefs.get("prebuild"),
+	hash: location.hash,
+	phone: PHONE
+});
 function prebuildCity() {
 	if (prebuildWant() && cityBuildings && !cityOn() && modeCtl.settings().map.buildings3d && !document.hidden && cityBuildings.basePack === modes.settings("simcity").city.pack) cityBuildings.prebuild(map);
 }
@@ -3664,9 +3671,9 @@ function appActions() {
 		},
 		stopRide: () => stopRide(false),
 		setPref: (key, value) => {
-			if (key === "prebuild") setPrebuild(!!value);
-			else if (key === "saver") setSaver(!!value);
-			else if (key === "events") setEvents(!!value);
+			if (key === "prebuild" || key === "saver") {
+				if (devTools) (key === "saver" ? setSaver : setPrebuild)(!!value);
+			} else if (key === "events") setEvents(!!value);
 			else if (key === "funPlaces") setFunPlaces(!!value);
 			else if (key === "crowd") setCrowd(!!value);
 			else if (key === "shadows") setShadows(!!value);
@@ -3735,8 +3742,18 @@ function appActions() {
 		rideArrived: () => {
 			rideAlong.arrive();
 		},
-		forgetHere: () => forgetRideLog(),
-		rideLogDeveloper: (on) => appRideLogDeveloper(on),
+		forgetHere: () => {
+			forgetSavedHere();
+			if (![
+				"WAITING_ACTIVE",
+				"ACTIVE_LOCK",
+				"BACKGROUND"
+			].includes(geolocate._watchState)) stopHere();
+		},
+		rideLogDeveloper: (on) => {
+			appRideLogDeveloper(on);
+			devToolsFor(on);
+		},
 		rideLogSent: (id, status) => {
 			appRideLogAnswered?.(id, status);
 		},
@@ -3773,7 +3790,11 @@ html[data-theme=dark] .maplibregl-ctrl-group .map-toggle[aria-pressed=false],htm
 var wallsNow = () => {};
 var prefs = createUserPrefs();
 var shadowsOn = prefs.get("shadows") === "on";
-saverOn = prefs.get("saver") === "on" || location.hash.includes("saver");
+saverOn = saverStart({
+	developer: devTools,
+	saved: prefs.get("saver"),
+	hash: location.hash
+});
 var theme = createMapTheme({
 	map,
 	$,
@@ -4316,7 +4337,6 @@ var crowdOn = prefs.get("crowd") !== "off";
 function setEvents(on) {
 	eventsOn = on;
 	eventsFailed = false;
-	settingsMenu.press("toggleEvents", on);
 	if (on) {
 		pickShopKind(null);
 		closeShops();
@@ -4589,6 +4609,7 @@ function showFunPlace(place, others) {
 }
 function prefsState() {
 	return {
+		devTools,
 		prebuild: prebuildWant(),
 		saver: saverOn,
 		speed: modeCtl.speed,
@@ -4601,32 +4622,43 @@ function prefsState() {
 }
 settingsMenu.press("togglePrebuild", prebuildWant());
 settingsMenu.press("toggleSaver", saverOn);
-settingsMenu.press("toggleEvents", eventsOn);
 settingsMenu.press("toggleCrowd", crowdOn);
 settingsMenu.press("toggleShadows", shadowsOn);
 if (!appMapMode()) {
 	settingsMenu.location(locationConsent.agreed());
-	locationConsent.subscribe((on) => settingsMenu.location(on));
+	locationConsent.subscribe((on) => {
+		settingsMenu.location(on);
+		if (!on) leavePage("menuLocation");
+	});
 	settingsMenu.on({ withdrawLocation: () => {
 		locationConsent.withdraw();
-		const control = geolocate;
-		if (control._watchState !== "OFF") {
-			control._clearWatch();
-			control._watchState = "OFF";
-		}
-		myLocation = null;
-		lastFix = null;
-		compass?.sync();
-		phoneHeading(null);
-		journey.forgetHere();
-		forgetRideHere(rideStore);
-		forgetDraftHere();
-		forgetRideLog();
-		map.getSource("me")?.setData({
-			type: "FeatureCollection",
-			features: []
-		});
+		stopHere();
+		forgetSavedHere();
 	} });
+}
+function stopHere() {
+	const control = geolocate;
+	if (control._watchState !== "OFF") {
+		control._clearWatch();
+		control._watchState = "OFF";
+		geolocateButton?.classList.remove("maplibregl-ctrl-geolocate-active", "maplibregl-ctrl-geolocate-active-error", "maplibregl-ctrl-geolocate-background", "maplibregl-ctrl-geolocate-background-error", "maplibregl-ctrl-geolocate-waiting");
+	}
+	myLocation = null;
+	lastFix = null;
+	compass?.sync();
+	phoneHeading(null);
+	me.clear();
+	trainFrameSoon(0);
+	map.getSource("me")?.setData({
+		type: "FeatureCollection",
+		features: []
+	});
+}
+function forgetSavedHere() {
+	journey.forgetHere();
+	forgetRideHere(rideStore);
+	forgetDraftHere();
+	forgetRideLog();
 }
 var DEV_MODE_STORE = "syung.dev-mode";
 var devModeStored = () => {
@@ -4643,7 +4675,7 @@ var reopenFakeGps = (on) => {
 	location.assign(url.href);
 };
 var devModeAllowed = (developer) => {
-	document.getElementById("menuDevMode").hidden = !developer;
+	devToolsFor(developer);
 	if (developer && devModeStored() && !fakeGpsPage) reopenFakeGps(true);
 };
 settingsMenu.press("toggleDevMode", fakeGpsPage);
@@ -4653,10 +4685,37 @@ settingsMenu.on({ switches: { toggleDevMode: () => {
 	} catch {}
 	reopenFakeGps(!fakeGpsPage);
 } } });
+function devToolsFor(on) {
+	if (on === devTools) return;
+	devTools = on;
+	prebuildOn = null;
+	saverOn = saverStart({
+		developer: on,
+		saved: prefs.get("saver"),
+		hash: location.hash
+	});
+	settingsMenu.press("togglePrebuild", prebuildWant());
+	settingsMenu.press("toggleSaver", saverOn);
+	if (!saverOn) namesRest(false);
+	trainFrameSoon(0);
+	prebuildCity();
+	if (!appMapMode()) {
+		showFps(location.hash.includes("fps") || on && prefs.get("fps") === "on");
+		settingsMenu.press("toggleFps", measuring);
+	}
+	settingsMenu.developer(on);
+	if (!on) leavePage("menuDevTools");
+	appBridge?.prefsChanged(prefsState());
+}
+function setFps(on) {
+	prefs.set("fps", on ? "on" : "off");
+	showFps(on);
+	settingsMenu.press("toggleFps", on);
+}
 settingsMenu.on({ switches: {
+	toggleFps: () => setFps(!measuring),
 	togglePrebuild: () => setPrebuild(!prebuildWant()),
 	toggleSaver: () => setSaver(!saverOn),
-	toggleEvents: () => setEvents(!eventsOn),
 	toggleCrowd: () => setCrowd(!crowdOn),
 	toggleShadows: () => setShadows(!shadowsOn)
 } });
@@ -4668,6 +4727,7 @@ settingsMenu.on({ language: (choice) => {
 	url.searchParams.delete("lang");
 	location.assign(url.href);
 } });
+var leavePage = (_id) => {};
 {
 	map.on("zoom", syncZoomOut);
 	syncZoomOut();
@@ -4706,6 +4766,11 @@ settingsMenu.on({ language: (choice) => {
 		if (item.dataset.menuPage === "menuModes") coasterEnter.warm();
 	};
 	back.onclick = () => showPage(null);
+	leavePage = (id) => {
+		if ($(id).hidden) return;
+		showPage(null, false);
+		if (isOpen()) $("settingsClose").focus({ preventScroll: true });
+	};
 	const slideMs = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
 	let closeTimer = 0;
 	const setOpen = (o) => {

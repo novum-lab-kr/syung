@@ -2,8 +2,8 @@ import { tr } from "../i18n/index.mjs";
 import { render as K } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
 import { DrawerHead } from "../components/drawer.mjs";
-import { AccountRows, CityModes, DevModeSwitch, DeviceSettings, LanguagePicker, MapLayerSettings, MenuNav, SourceList, ThemePicker } from "../components/settings.mjs";
-import { LOCATION_WITHDRAW_TEXT } from "../user/location_consent.mjs";
+import { createBugReport } from "../user/bug_report.mjs";
+import { AccountRows, CityModes, DevTools, LanguagePicker, MapLayerSettings, MenuNav, ReportForm, SourceList, ThemePicker, WithdrawLocation } from "../components/settings.mjs";
 var state = {
 	pressed: Object.fromEntries([
 		"toggleFlat",
@@ -17,7 +17,7 @@ var state = {
 		"toggleCoaster",
 		"togglePrebuild",
 		"toggleSaver",
-		"toggleEvents",
+		"toggleFps",
 		"toggleCrowd",
 		"toggleShadows",
 		"toggleDevMode"
@@ -32,10 +32,15 @@ var state = {
 		coaster: "",
 		speed: ""
 	},
-	location: null,
+	location: false,
 	sky: {
 		html: "",
 		night: false
+	},
+	developer: false,
+	report: {
+		text: "",
+		sent: { step: "idle" }
 	},
 	language: "auto"
 };
@@ -53,28 +58,32 @@ var Modes = () => /* @__PURE__ */ a(CityModes, {
 	onNation: (nation) => handlers.nation?.(nation),
 	onSpeed: (speed) => handlers.speed?.(speed)
 });
-var Device = () => /* @__PURE__ */ a(DeviceSettings, {
+var Tools = () => /* @__PURE__ */ a(DevTools, {
 	prebuild: state.pressed.togglePrebuild,
 	saver: state.pressed.toggleSaver,
+	fps: state.pressed.toggleFps,
+	devMode: state.pressed.toggleDevMode,
+	speedIcon: state.icons.speed,
 	onPrebuild: () => handlers.switches.togglePrebuild?.(),
 	onSaver: () => handlers.switches.toggleSaver?.(),
-	location: state.location === null ? void 0 : {
-		agreed: state.location,
-		...LOCATION_WITHDRAW_TEXT,
-		onWithdraw: () => handlers.withdrawLocation?.()
-	}
+	onFps: () => handlers.switches.toggleFps?.(),
+	onDevMode: () => handlers.switches.toggleDevMode?.()
 });
 var MapLayers = () => /* @__PURE__ */ a(MapLayerSettings, {
-	events: state.pressed.toggleEvents,
 	crowd: state.pressed.toggleCrowd,
 	shadows: state.pressed.toggleShadows,
-	onEvents: () => handlers.switches.toggleEvents?.(),
 	onCrowd: () => handlers.switches.toggleCrowd?.(),
 	onShadows: () => handlers.switches.toggleShadows?.()
 });
-var DevMode = () => /* @__PURE__ */ a(DevModeSwitch, {
-	on: state.pressed.toggleDevMode,
-	onClick: () => handlers.switches.toggleDevMode?.()
+var withdraw = () => {
+	handlers.withdrawLocation?.();
+	document.querySelector("#menuRoot [data-menu-page=menuLanguage]")?.focus({ preventScroll: true });
+};
+var Nav = () => /* @__PURE__ */ a(MenuNav, {
+	language: document.documentElement.dataset.app !== "map",
+	report: document.documentElement.dataset.app !== "map",
+	developer: state.developer,
+	location: state.location
 });
 var Theme = () => /* @__PURE__ */ a(ThemePicker, {
 	theme: state.theme,
@@ -85,13 +94,21 @@ var Language = () => /* @__PURE__ */ a(LanguagePicker, {
 	choice: state.language,
 	onPick: (choice) => handlers.language?.(choice)
 });
+var bugReport = createBugReport((report) => paint({ report }));
+var Report = () => /* @__PURE__ */ a(ReportForm, {
+	...state.report,
+	onText: (text) => bugReport.type(text),
+	onSend: () => void bugReport.send()
+});
 var roots = [
 	[document.querySelector("#menuRoot .theme-pick"), () => /* @__PURE__ */ a(Theme, {})],
 	[document.getElementById("menuModes"), () => /* @__PURE__ */ a(Modes, {})],
-	[document.getElementById("menuDevice"), () => /* @__PURE__ */ a(Device, {})],
+	[document.getElementById("menuDevTools"), () => /* @__PURE__ */ a(Tools, {})],
+	[document.querySelector("#menuRoot .menu-nav"), () => /* @__PURE__ */ a(Nav, {})],
 	[document.getElementById("menuMapShow"), () => /* @__PURE__ */ a(MapLayers, {})],
-	[document.getElementById("menuDevMode"), () => /* @__PURE__ */ a(DevMode, {})],
-	[document.getElementById("menuLanguage"), () => /* @__PURE__ */ a(Language, {})]
+	[document.getElementById("menuLanguage"), () => /* @__PURE__ */ a(Language, {})],
+	[document.getElementById("menuReport"), () => /* @__PURE__ */ a(Report, {})],
+	[document.getElementById("menuLocation"), () => /* @__PURE__ */ a(WithdrawLocation, { onWithdraw: withdraw })]
 ];
 function paint(patch) {
 	state = {
@@ -137,6 +154,9 @@ var settingsMenu = {
 	language(choice) {
 		paint({ language: choice });
 	},
+	developer(on) {
+		paint({ developer: on });
+	},
 	location(agreed) {
 		paint({ location: agreed });
 	},
@@ -160,7 +180,6 @@ var settingsMenu = {
 var once = [
 	[document.querySelector("#settingsPanel .menu-head"), /* @__PURE__ */ a(DrawerHead, { title: tr("메뉴") })],
 	[document.getElementById("accountItem"), /* @__PURE__ */ a(AccountRows, {})],
-	[document.querySelector("#menuRoot .menu-nav"), /* @__PURE__ */ a(MenuNav, { language: document.documentElement.dataset.app !== "map" })],
 	[document.getElementById("menuSources"), /* @__PURE__ */ a(SourceList, {})]
 ];
 for (const [root, view] of once) if (root) K(view, root);

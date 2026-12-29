@@ -5,6 +5,7 @@ var PREF_KEYS = Object.freeze({
 	mapColor: "subway-map-color",
 	prebuild: "subway-prebuild",
 	saver: "subway-saver",
+	fps: "subway-fps",
 	crowd: "subway-crowd",
 	shadows: "subway-shadows",
 	lang: "subway-lang"
@@ -12,6 +13,7 @@ var PREF_KEYS = Object.freeze({
 var DEVICE_PREFERENCES = Object.freeze({
 	prebuild: Object.freeze(["on", "off"]),
 	saver: Object.freeze(["on", "off"]),
+	fps: Object.freeze(["on", "off"]),
 	crowd: Object.freeze(["on", "off"]),
 	shadows: Object.freeze(["on", "off"]),
 	lang: Object.freeze([
@@ -23,6 +25,12 @@ var DEVICE_PREFERENCES = Object.freeze({
 		"zh-Hant"
 	])
 });
+var saverStart = ({ developer, saved, hash }) => !(developer && saved === "off") || hash.includes("saver");
+function prebuildStart({ developer, saved, hash, phone }) {
+	if (/(^|[^o])prebuild/.test(hash)) return true;
+	if (hash.includes("noprebuild")) return false;
+	return developer && saved ? saved === "on" : !phone;
+}
 function createUserPrefs(opts = {}) {
 	const allowed = opts.allowed || {
 		...USER_PREFERENCES,
@@ -56,4 +64,4 @@ function createUserPrefs(opts = {}) {
 		all: () => Object.fromEntries(Object.entries(values).filter(([, v]) => v != null))
 	};
 }
-export { DEVICE_PREFERENCES, PREF_KEYS, createUserPrefs };
+export { DEVICE_PREFERENCES, PREF_KEYS, createUserPrefs, prebuildStart, saverStart };

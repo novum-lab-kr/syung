@@ -16,7 +16,7 @@ var LOCATION_CONSENT_TEXT = Object.freeze({
 var LOCATION_WITHDRAW_TEXT = Object.freeze({
 	name: tr("위치 동의 철회"),
 	note: tr("이 기기에서 위치 받기를 멈추고 동의를 거둬요"),
-	noteOff: tr("동의한 적이 없어요 · 위치를 처음 쓸 때 물어요")
+	action: tr("동의 철회")
 });
 function createLocationConsent(deps) {
 	const read = () => {

@@ -57,8 +57,6 @@ html[data-theme=dark]{--halo:rgba(12,19,23,.95)}
 .menu-nav{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--rule)}   /* 첫 화면: 위는 테마, 선 아래는 들어가는 목록 */
 .menu-group + .menu-group{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--rule)}   /* 목록 세 묶음(지도 · 설정 · 도움말) 사이 선 */
 .menu-group h3{margin:0;padding:var(--space-1) 10px 0;color:var(--muted);font-size:var(--text-12);font-weight:var(--weight-semibold)}   /* 묶음 머리 글씨(앱 메뉴 groupName 과 같은 크기) */
-.menu-dev{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--rule)}   /* 목록 아래 선 + 개발자 모드 스위치(개발자 회원만 · 앱 메뉴 DevMode 와 같은 자리) */
-.menu-dev[hidden]{display:none}
 /* 테마: 하늘 그림 띠(늘) → 넓은 세그먼트(자동 · 라이트 · 다크, 아이콘 + 글, 고른 쪽 노랑 + ✓) → 지금 상태 한 줄. 안 고른 글씨도 진하게 */
 .menu-label{margin:var(--space-1) 10px var(--space-2);font-size:var(--text-12);line-height:1.5;font-weight:var(--weight-bold);color:var(--secondary)}
 .theme-seg{display:flex;margin:0 var(--space-1);padding:var(--space-1);border-radius:var(--radius-pill);background:var(--control)}
@@ -80,6 +78,7 @@ html[data-theme=dark]{--halo:rgba(12,19,23,.95)}
 .source-list b{font-size:var(--text-15);color:var(--ink)}
 .source-list a{color:var(--ink);text-underline-offset:2px}
 .menu-item{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:56px;padding:0 10px;border:0;border-radius:var(--radius-12);background:transparent;color:inherit;font:inherit;font-size:var(--text-16);font-weight:var(--weight-semibold);text-align:left;cursor:pointer}
+.menu-item[hidden]{display:none}   /* 개발 도구 줄: 개발자 회원만(위 display:flex 가 hidden 을 이긴다) */
 .menu-item:hover{background:var(--control)}
 .menu-item:active{background:var(--selected)}
 .menu-chev{flex:none;width:20px;height:20px;color:var(--muted)}
@@ -90,8 +89,6 @@ html[data-theme=dark]{--halo:rgba(12,19,23,.95)}
 @media(prefers-reduced-motion:reduce){.settings-panel,.menu-scrim{transition:none}.menu-in,.menu-out{animation:none}}
 .setting-switch{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 10px;border:0;border-radius:var(--radius-12);background:transparent;color:inherit;font:inherit;font-size:var(--text-14);font-weight:var(--weight-semibold);text-align:left;cursor:pointer}
 .setting-switch:hover{background:var(--control)}
-.setting-action:disabled{opacity:.55;cursor:default}
-.setting-action:disabled:hover{background:transparent}
 .setting-icon{display:grid;place-items:center;width:20px;height:20px;color:var(--secondary)}
 .setting-icon svg{width:18px;height:18px}
 .setting-name{flex:1;min-width:0}
@@ -1382,6 +1379,10 @@ html:not([lang=ko]) .tk-chain span{white-space:normal}   /* 외국어 이름은 
 .tf-in input{flex:1;min-width:0;border:0;background:none;color:#3a3410;font:inherit;font-size:var(--text-16);font-weight:var(--weight-bold)}.tf-in input::placeholder{color:#8a7a2e;font-weight:var(--weight-semibold)}
 .tf-in input:focus{outline:0}.tf-in:focus-within,.tf-pick:focus-visible{outline:var(--focus-width-thin) solid var(--focus);outline-offset:1px}
 .tf-pl:focus-within{border-radius:var(--radius-14);outline:var(--focus-width-thin) solid var(--focus);outline-offset:-2px}
+.report-form{display:flex;flex-direction:column;padding:var(--space-1) 10px}.report-form .setting-help{margin-inline:0}.report-form .setting-help b{color:var(--ink)}
+.report-text{flex-direction:column;align-items:stretch;padding-block:var(--space-3)}.report-text small{align-self:flex-end}
+.report-text textarea{display:block;min-width:0;padding:0;border:0;outline:0;background:none;color:#3a3410;font:inherit;font-size:var(--text-16);line-height:1.5;resize:none}.report-text textarea::placeholder{color:#8a7a2e}
+.report-result{min-height:1.6em;margin:var(--space-3) 0 0;font-size:var(--text-14);line-height:1.6;color:var(--ink);text-align:center}
 .tf-in small{font-size:var(--text-12);color:#6f6326}
 .tf-save{margin-top:6px;min-height:50px;border:0;border-radius:var(--radius-16);background:#ffe14d;color:#4b4316;font-family:var(--round);font-size:var(--text-17);letter-spacing:1px;box-shadow:0 4px 0 #e6c62f;cursor:pointer}
 .tf-save[disabled]{opacity:.45;box-shadow:none;cursor:default}
@@ -1632,8 +1633,8 @@ html[data-theme=dark] .tf-note,html[data-theme=dark] .tf-l,html[data-theme=dark]
 html[data-theme=dark] .tf-dot{border-color:var(--secondary)}html[data-theme=dark] .tf-dot.to{background:var(--secondary)}
 html[data-theme=dark] .tf-route,html[data-theme=dark] .tf-pick,html[data-theme=dark] .tf-in{border-color:var(--rule);background:var(--control);color:var(--ink)}
 html[data-theme=dark] .tf-fld+.tf-fld{border-top-color:var(--rule)}
-html[data-theme=dark] .tf-pl,html[data-theme=dark] .tf-in input{color:var(--ink)}
-html[data-theme=dark] .tf-pl input::placeholder,html[data-theme=dark] .tf-in input::placeholder{color:var(--muted)}
+html[data-theme=dark] .tf-pl,html[data-theme=dark] .report-text textarea,html[data-theme=dark] .tf-in input{color:var(--ink)}
+html[data-theme=dark] .report-text textarea::placeholder,html[data-theme=dark] .tf-pl input::placeholder,html[data-theme=dark] .tf-in input::placeholder{color:var(--muted)}
 html[data-theme=dark] .tf-here{color:var(--secondary)}html[data-theme=dark] .tf-here:hover{background:var(--rule)}
 html[data-theme=dark] .tf-in:focus-within,html[data-theme=dark] .tf-pick:focus-visible{border-color:var(--syung);outline:0}
 html[data-theme=dark] .tf-pl:focus-within{outline-color:var(--syung)}
