@@ -81,7 +81,8 @@ async function withLayerFixture(run, enabled=true) {
 
 test('browser fetch loads routes and live data without an invalid method receiver', () => withLayerFixture((layer, requested) => {
   assert.equal(layer.data?.routeById.size, 1, 'static routes loaded');
-  assert.equal(requested.length, 3, 'two static files and one live request');
+  assert.deepEqual(requested, ['/data/bus/routes.json', '/data/bus/stops.json', '/data/bus/gyeonggi/index.json', `/api/bus/live?routes=${route.id}`],
+    'two static files, the Gyeonggi route list and one Seoul live request');
 }));
 
 test('stops load with nearby buses off, without any live request or default route line', () => withLayerFixture((layer,requested) => {

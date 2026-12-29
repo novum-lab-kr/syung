@@ -66,7 +66,7 @@ import {createFunPlaceLayer,funPlaceRouteName,funPlaceTapInfo,funPlaceView,funPl
 import {createBuildingShops} from './ui/building_shops.mts';import {drawBuildingShops,clearBuildingShops} from './ui/building_shops_sheet.tsx';import './map/shop_floors.mts';   // 건물 누르면 이름순 가게 시트 — 같은 단계에서 요청
 import {createMapPress,createPinFollow} from './ui/map_press.mts';   // 지도 길게 누름 · 오른쪽 클릭 · 「지도에서 고르기」(고르기 · 주소 · 핀 따라가기)
 import {createBusLayer,busStopClearM} from './bus/layer.mts';import {drawBusSheet,clearBusSheet} from './bus/sheet_view.tsx';   // bus: optional Seoul routes, stops and live vehicles
-import {registerBusLook,buildBusDotMesh} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마 · 평면 점)
+import './bus/regions.mts';import {registerBusLook,buildBusDotMesh} from './bus/mesh.mts';   // 버스 모양 등록(조선 가마 · 평면 점)
 import {AvatarRenderer,createMyMotion,registerAvatar,avatarScale,AVATAR_MINZOOM} from './map/avatar.mts';   // 내 위치 캐릭터(줌 15 부터 점 대신)
 import * as sproutAvatar from './map/avatars/sprout.mts';   // 내 위치 캐릭터 모양(모드 설정 me.look): 기본 새싹 볼빵 후디
 import * as builderAvatar from './map/avatars/builder.mts';import * as seonbiAvatar from './map/avatars/seonbi.mts';import * as visitorAvatar from './map/avatars/visitor.mts';

@@ -118,12 +118,13 @@ export function busMotionDistance(motion:BusMotion | null | undefined, now:numbe
 // interval: 이 관측에 닿을 때까지(ms) — 화면은 그 노선의 다음 새 응답이 올 때로 준다(layer busRouteRefreshMs + 왕복). 원자료 시각 차로 주면
 // 차례마다 15~45초로 들쭉날쭉해 받기 주기(30초)보다 짧은 차례엔 길 한가운데 서서 다음 응답을 기다렸다(2026-10-11).
 // hold: 화면은 앞지른 자리(busLeadDistance)를 그리므로 새 목표가 그려진 자리보다 조금 뒤(350 m 안)면 뒤로 가지 않고 그 자리에 선다(신호 · 정류장에서 서듯이)
-export function nextBusMotion(previous:BusMotion | null | undefined, distance:number, now:number, {interval = 15000, reduced = false, stale = false, hold = false} = {}):BusMotion {
+// along: 지난 정류소 자리만 아는 버스(경기) — 정류소 사이가 멀어 한 번에 350 m 를 자주 넘는다. 앞으로 가는 것은 멀어도 옮겨 놓지 않고 선을 따라간다
+export function nextBusMotion(previous:BusMotion | null | undefined, distance:number, now:number, {interval = 15000, reduced = false, stale = false, hold = false, along = false} = {}):BusMotion {
   const from = previous ? busMotionDistance(previous, now) : distance;
   const duration = clamp(interval, 1000, 90000), delta = distance - from;
   if (hold && previous && !reduced && !stale && delta < 0 && delta >= -350) return {from, to: from, startedAt: now, duration: 0};
   // One path contains its whole service order. A wrap/branch correction must not race backwards.
-  const reset = !previous || reduced || stale || delta < -30 || Math.abs(delta) > Math.max(350, duration / 1000 * 28);
+  const reset = !previous || reduced || stale || delta < -30 || (!along && Math.abs(delta) > Math.max(350, duration / 1000 * 28));
   return {from: reset ? distance : from, to: distance, startedAt: now, duration: reset ? 0 : duration};
 }
 
