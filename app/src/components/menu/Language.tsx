@@ -1,5 +1,5 @@
 // 언어 고르기(2026-12-09 추가 요청 · 계획서 Progress 13:30): 자동(폰 언어 · 기본) / 한국어 / English / 日本語 / 简体中文 / 繁體中文.
-// 고르면 기기에 적고 앱을 바로 다시 띄운다(i18n/choice.ts) — 아래 안내 줄로 미리 알린다. 줄 모양은 Device.tsx 의 단추 줄과 같다.
+// 고르면 기기에 적고 앱을 바로 다시 띄운다(i18n/choice.ts) — 아래 안내 줄로 미리 알린다.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { chooseLang } from '../../i18n/choice';
 import { LANG_NAMES, LANGS, type Lang } from '../../i18n/lang';

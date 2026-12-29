@@ -55,7 +55,7 @@ globalThis.fetch = async (url, init) => {
 const settle = () => new Promise(resolve => setTimeout(resolve, 5));
 const consentRequests = () => sent.filter(item => item.path === '/api/me/location-consent');
 
-const { LOCATION_TERMS_VERSION, answerConsent, ensureLocationConsent, hasConsent, withdrawConsent } = await import('../src/map/locationConsent.ts');
+const { LOCATION_TERMS_VERSION, answerConsent, ensureLocationConsent, hasConsent, subscribeConsent, withdrawConsent } = await import('../src/map/locationConsent.ts');
 const { applyLogin, signOut } = await import('../src/account/session.ts');
 
 test('약관 판 상수는 공통 스펙 값(웹과 같은 이름 · 같은 값)', () => {
@@ -134,4 +134,17 @@ test('로그아웃 뒤에는 다시 보내지 않는다', async () => {
   withdrawConsent();
   await settle();
   assert.equal(consentRequests().length, 0);
+});
+
+test('철회 · 다시 동의하면 보고 있는 화면에 바로 알린다(메뉴의 철회 줄이 사라지고 나타난다)', async () => {
+  if (!hasConsent()) { const first = ensureLocationConsent(); answerConsent(true); await first; }
+  const seen = [];
+  const stop = subscribeConsent(() => seen.push(hasConsent()));
+  withdrawConsent();
+  assert.deepEqual(seen, [false]);
+  const asking = ensureLocationConsent();
+  answerConsent(true);
+  await asking;
+  assert.equal(seen.at(-1), true);
+  stop();
 });

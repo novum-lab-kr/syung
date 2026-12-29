@@ -90,7 +90,8 @@ export interface BusSelection { kind: string; id: string }
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export interface ThemeState { choice: ThemeChoice; theme: 'light' | 'dark'; note: string }
 // events 는 행사 층을 아는 지도만 준다(옛 지도에는 없다 — 스위치를 숨긴다) · funPlaces 는 즐길 곳 층을 아는 지도만(2026-12-22 더하기만 · 같은 규칙) · crowd 는 혼잡도 층을 아는 지도만(2026-12-01 더하기만 · 같은 규칙) · shadows 는 해 그림자 켜고 끄기를 아는 지도만(2026-12-13 더하기만 · 같은 규칙)
-export interface PrefsState { prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean; funPlaces?: boolean; crowd?: boolean; shadows?: boolean }
+// devTools: 개발자 회원의 값인가(2026-12-29 더하기만) — rideLogDeveloper on 뒤 저장된 절전 · 미리 짓기를 적용하고 true. false · 없음(옛 지도)이면 일반 값이고 지도가 setPref prebuild · saver 를 듣지 않는다
+export interface PrefsState { devTools?: boolean; prebuild: boolean; saver: boolean; speed: number; speedNote: string; events?: boolean; funPlaces?: boolean; crowd?: boolean; shadows?: boolean }
 export interface SkyMotion { clouds: string | null; fall: string | null; trainSpeed: number }
 export interface SkyState { layers: { back: string; sun: string; front: string }; temp: string | null; sunset: string; sunrise: string; night: boolean; label: string | null; motion: SkyMotion }
 
@@ -229,13 +230,14 @@ function themeOf(value: unknown): ThemeState | null {
 }
 function prefsOf(value: unknown): PrefsState | null {
   if (!isRecord(value)) return null;
-  const { prebuild, saver, speed, speedNote, events, funPlaces, crowd, shadows } = value;
+  const { devTools, prebuild, saver, speed, speedNote, events, funPlaces, crowd, shadows } = value;
   if (typeof prebuild !== 'boolean' || typeof saver !== 'boolean' || !isNumber(speed) || !isString(speedNote)) return null;
+  if (devTools !== undefined && typeof devTools !== 'boolean') return null;
   if (events !== undefined && typeof events !== 'boolean') return null;
   if (funPlaces !== undefined && typeof funPlaces !== 'boolean') return null;
   if (crowd !== undefined && typeof crowd !== 'boolean') return null;
   if (shadows !== undefined && typeof shadows !== 'boolean') return null;
-  return { prebuild, saver, speed, speedNote, ...(events === undefined ? {} : { events }), ...(funPlaces === undefined ? {} : { funPlaces }), ...(crowd === undefined ? {} : { crowd }), ...(shadows === undefined ? {} : { shadows }) };
+  return { prebuild, saver, speed, speedNote, ...(devTools === undefined ? {} : { devTools }), ...(events === undefined ? {} : { events }), ...(funPlaces === undefined ? {} : { funPlaces }), ...(crowd === undefined ? {} : { crowd }), ...(shadows === undefined ? {} : { shadows }) };
 }
 function skyOf(value: Record<string, unknown>): SkyState | null {
   const { layers, temp, sunset, sunrise, night, label, motion } = value;

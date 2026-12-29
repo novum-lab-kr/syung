@@ -1,5 +1,5 @@
 // 메뉴 서랍: web/index.html #settingsPanel + 본체 setOpen · showPage + syung.css .settings-panel(오른쪽 폭 min(340, 86%) · 0.26초).
-// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 세 묶음(선 + 머리 글씨): 지도(지도 모드 · 지도 위 정보) · 설정(하차 알림(앱만) · 배터리 · 성능 · 언어) · 도움말(버그 신고 · 정보 출처) → (개발자 회원만) 개발자 모드. 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
+// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 세 묶음(위에 가는 선): 지도(테마(지도 모드) · 표시 정보) · 설정(하차 알림(앱만) · 언어 · 위치 동의 · (개발자 회원만) 개발 도구) · 머리 글씨 없이 버그 신고 · 정보 출처. 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
 import { t } from '../../i18n/t';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -8,28 +8,31 @@ import { AvatarFace } from '../../account/ui';
 import { bootSession, useSession } from '../../account/session';
 import { useDiagScreen } from '../../diag/screen';
 import { diag } from '../../diag/store';
+import { useDevMode } from '../../map/devMode';
+import { useLocationConsent } from '../../map/locationConsent';
 import { stopAlertHere } from '../../map/stopAlarm';
+import { askMyLocation } from '../../map/useMyLocation';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LoginGoIcon, SimcityIcon, ReportIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LocationIcon, LocationOffIcon, LoginGoIcon, SimcityIcon, ReportIcon, SourcesIcon, TicketsIcon } from '../Icons';
 import { Alerts } from './Alerts';
-import { Device } from './Device';
 import { Language } from './Language';
-import { DevMode } from './DevMode';
+import { DevTools } from './DevTools';
+import { LocationWithdraw } from './LocationWithdraw';
 import { MapLayers } from './MapLayers';
 import { Modes } from './Modes';
 import { Sources } from './Sources';
 import { ThemePick } from './ThemePick';
 
-type Page = 'modes' | 'layers' | 'device' | 'alerts' | 'sources' | 'language';
-const TITLES: Record<Page, string> = { modes: t('menu.modes'), layers: t('menu.layers'), device: t('menu.device'), alerts: t('menu.alerts'), sources: t('menu.sources'), language: t('menu.language') };
+type Page = 'modes' | 'layers' | 'devTools' | 'alerts' | 'sources' | 'language' | 'location';
+const TITLES: Record<Page, string> = { modes: t('menu.modes'), layers: t('menu.layers'), devTools: t('menu.devTools'), alerts: t('menu.alerts'), sources: t('menu.sources'), language: t('menu.language'), location: t('menu.locationWithdraw') };
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
 interface Props {
   open: boolean; covered: boolean; aside: boolean; onClose(): void; wantedMode: string; onPickMode(mode: string): void; onAccount(): void; onTickets(): void; onReport(): void;
-  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'events' | 'crowd' | 'shadows' | 'speed', value: boolean | number): void;
+  themeState: ThemeState | null; sky: SkyState | null; prefs: PrefsState | null; onTheme(choice: ThemeChoice): void; onPref(key: 'prebuild' | 'saver' | 'crowd' | 'shadows' | 'speed', value: boolean | number): void;
 }
 
 export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, onAccount, onTickets, onReport, themeState, sky, prefs, onTheme, onPref }: Props) {
@@ -52,6 +55,14 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
     setLastOpen(open);
     if (open) { setMounted(true); setPage(null); }
   }
+
+  // 개발 도구 쪽을 연 채 로그아웃 · 만료되면 첫 단계로
+  const developer = useDevMode().allowed;
+  if (page === 'devTools' && !developer) setPage(null);
+
+  // 위치 동의(이 기기 기록 · 로그인과 무관): 철회 쪽을 연 채 동의가 거둬지면 첫 단계로
+  const agreed = useLocationConsent();
+  if (page === 'location' && !agreed) setPage(null);
 
   useDiagScreen(open && page ? `menu.${page}` : null);   // 진단 기록 — 메뉴 안 쪽(서랍 자체는 지도 화면이 남긴다)
 
@@ -143,10 +154,11 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
           <Animated.View style={[styles.content, { opacity: pageSlide, transform: [{ translateX: contentX }] }]}>
             {page === 'modes' ? <Modes wanted={wantedMode} onPick={onPickMode} prefs={prefs} onSpeed={(speed) => onPref('speed', speed)} /> : null}
             {page === 'layers' ? <MapLayers prefs={prefs} onPref={onPref} /> : null}
-            {page === 'device' ? <Device prefs={prefs} onPref={onPref} /> : null}
+            {page === 'devTools' ? <DevTools prefs={prefs} onPref={onPref} /> : null}
             {page === 'alerts' ? <Alerts /> : null}
             {page === 'sources' ? <Sources /> : null}
             {page === 'language' ? <Language /> : null}
+            {page === 'location' ? <LocationWithdraw onDone={() => go(null)} /> : null}
             {page === null ? (
               <View>
                 <ThemePick sky={sky} state={themeState} onChoose={onTheme} />
@@ -168,21 +180,23 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                 <View style={[styles.section, rule]}>
                   {groupName(t('menu.groupMap'))}
                   {row(TITLES.modes, icon(<SimcityIcon size={18} color={iconColor} />), () => go('modes'))}
-                  {prefs?.events === undefined && prefs?.crowd === undefined && prefs?.shadows === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
+                  {prefs?.crowd === undefined && prefs?.shadows === undefined ? null : row(TITLES.layers, icon(<EventsIcon size={18} color={iconColor} />), () => go('layers'))}
                 </View>
                 <View style={[styles.section, rule]}>
                   {groupName(t('menu.groupSettings'))}
                   {stopAlertHere() ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
-                  {row(TITLES.device, icon(<DeviceIcon size={18} color={iconColor} />), () => go('device'))}
                   {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}
+                  {/* 위치 동의(2026-12-29 사용자 — 「언어」와 같은 줄): 동의한 동안만 철회 쪽을 여는 줄, 아직이면 「위치 동의하기」(앱에만 · 2026-12-03 ⑥) — 동의 시트 → OS 권한(거절 뒤면 설정 앱 안내) → 내 위치 한 번 받기 */}
+                  {agreed
+                    ? row(TITLES.location, icon(<LocationOffIcon size={18} color={iconColor} />), () => go('location'))
+                    : row(t('menu.locationAgree'), icon(<LocationIcon size={18} color={iconColor} />), () => void askMyLocation())}
+                  {developer ? row(TITLES.devTools, icon(<DeviceIcon size={18} color={iconColor} />), () => go('devTools')) : null}
                 </View>
                 <View style={[styles.section, rule]}>
-                  {groupName(t('menu.groupHelp'))}
                   {/* 버그 신고(모든 사용자 · 로그인 없이도) — 회원 화면 묶음의 /account/report */}
                   {row(t('report.title'), icon(<ReportIcon size={18} color={iconColor} />), onReport)}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
                 </View>
-                <DevMode sectionStyle={[styles.section, rule]} />
               </View>
             ) : null}
           </Animated.View>
