@@ -3,9 +3,17 @@ var BUS_REGIONS = [{
 	id: "gyeonggi",
 	prefix: "g",
 	base: "/data/bus/gyeonggi",
-	staleMs: 24e4
+	staleMs: 24e4,
+	stopMs: 51e3,
+	meterMs: 67
 }];
 var busRegionOf = (routeId) => BUS_REGIONS.find((region) => routeId.startsWith(region.prefix)) ?? null;
+var REGION_SHORT_M = 20;
+var regionLimit = (mark, next) => Math.max(mark, (next ?? mark) - REGION_SHORT_M);
+function regionLead({ stopMs, meterMs }, mark, next, since, at) {
+	const length = Math.max(0, (next ?? mark) - mark);
+	return Math.min(regionLimit(mark, next), mark + length * Math.max(0, at - since) / (stopMs + length * meterMs));
+}
 function readRegionIndex(raw) {
 	const index = raw;
 	if (index?.schemaVersion !== 1 || !Array.isArray(index.routes) || !Array.isArray(index.cell) || !index.cells) throw new Error("Unsupported bus region index");
@@ -118,4 +126,4 @@ var BusRegionFeed = class {
 		if (this.files.size > FILES_KEEP) this.files.delete(this.files.keys().next().value);
 	}
 };
-export { BUS_REGIONS, BusRegionFeed, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates, regionRouteRank };
+export { BUS_REGIONS, BusRegionFeed, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates, regionLead, regionLimit, regionRouteRank };

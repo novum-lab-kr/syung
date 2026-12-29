@@ -5,7 +5,7 @@ import { createChangedTiles } from "../map/tile_stamp.mjs";
 import { BusRenderer, busMercator, busModelScale, busPostScale, busStopGrowFrom, projectBusPoint } from "./mesh.mjs";
 import { buildBusPath, busFade, busKstHour, busLeadDistance, busMotionDistance, busPaceLead, busPathPasses, busPathSlice, busPointAt, contains, followBusPace, intersects, nextBusMotion, retimeBusMotion, snapBusToPath, validCoordinate, withBusFade } from "./motion.mjs";
 import { BusRoadNetwork, busLinePointAt, busMetresPerPixel } from "./roads.mjs";
-import { BUS_REGIONS, BusRegionFeed, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates } from "./regions.mjs";
+import { BUS_REGIONS, BusRegionFeed, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates, regionLead, regionLimit } from "./regions.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "../lib/journey_map_style.mjs";
 // web/bus/layer.mts
 var UNIT_LOOK = {
@@ -740,7 +740,7 @@ var BusLayer = class {
 		};
 		this.motionChanged = () => {
 			if (this.reduced.matches) {
-				for (const bus of this.fleet.values()) if (bus.motion.track) this.stand(bus);
+				for (const bus of this.fleet.values()) if (bus.motion.track || busRegionOf(bus.route.id)) this.stand(bus);
 			}
 			this.stopAnimation();
 			this.draw();
@@ -1463,17 +1463,12 @@ var BusLayer = class {
 				"deferred",
 				"unavailable"
 			].includes(state.status) || age > STALE_MS);
-			if (row.precision === "stop") {
+			if (feed && row.precision === "stop") {
 				const mark = Number.isInteger(row.stopSequence) ? route.marks?.[row.stopSequence - 1] : void 0;
 				if (mark == null) continue;
 				seen.add(row.id);
 				const interval = (busRouteRefreshMs(state) ?? pollMs) + rtt + MOTION_SLACK_MS;
-				const motion = previous && !stale && Math.abs(previous.snapped - mark) < 1 ? previous.observed === observed ? retimeBusMotion(previous.motion, now, interval) : previous.motion : nextBusMotion(previous?.motion, mark, now, {
-					interval,
-					reduced: this.reduced.matches,
-					stale,
-					along: !previous?.stale
-				});
+				const { motion, since } = this.regionMotion(feed.region, previous, mark, route.marks[row.stopSequence], observed, stale, now, wall, interval);
 				const bus = {
 					row,
 					route,
@@ -1485,6 +1480,7 @@ var BusLayer = class {
 					stale,
 					receivedWall: wall,
 					snapped: mark,
+					since,
 					history: [],
 					mock: payload.mode === "mock" || row.mock === true,
 					status: state.status
@@ -1553,6 +1549,35 @@ var BusLayer = class {
 		this.updateStatus();
 		this.refreshDetail();
 		this.draw();
+	}
+	regionMotion(region, previous, mark, next, observed, stale, now, wall, interval) {
+		const same = !!previous && Math.abs(previous.snapped - mark) < 1, limit = regionLimit(mark, next), stand = (at) => ({
+			from: at,
+			to: at,
+			startedAt: now,
+			duration: 0
+		});
+		const since = same ? previous.since ?? observed : previous?.observed != null && observed != null && previous.snapped < mark ? (previous.observed + observed) / 2 : observed;
+		const shown = previous ? busMotionDistance(previous.motion, now) : mark;
+		if (this.reduced.matches || since == null || observed == null) return {
+			motion: stand(mark),
+			since
+		};
+		if (stale) return {
+			motion: stand(same ? Math.max(mark, Math.min(shown, limit)) : mark),
+			since
+		};
+		const lead = (at) => regionLead(region, mark, next, since, at), start = lead(wall);
+		const end = Math.max(interval, same && !previous.stale ? previous.motion.startedAt + previous.motion.duration - now : 0);
+		const target = Math.max(lead(Math.min(wall + Math.min(end, 9e4), observed + region.staleMs)), Math.min(shown, limit));
+		const from = !previous || shown > limit + 30 || previous.stale && Math.abs(start - shown) > 350 ? start : shown;
+		return {
+			motion: Math.abs(target - from) < 1 ? stand(from) : nextBusMotion(stand(from), target, now, {
+				interval: end,
+				along: true
+			}),
+			since
+		};
 	}
 	paceFor(id) {
 		const known = this.paces.get(id);
@@ -1629,7 +1654,7 @@ var BusLayer = class {
 		this.stand(bus);
 	}
 	stand(bus) {
-		const to = bus.motion.track ? busMotionDistance(bus.motion, performance.now()) : bus.motion.to;
+		const to = bus.motion.track || busRegionOf(bus.route.id) ? busMotionDistance(bus.motion, performance.now()) : bus.motion.to;
 		bus.motion = {
 			from: to,
 			to,
