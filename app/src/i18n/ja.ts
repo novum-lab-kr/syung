@@ -432,6 +432,8 @@ export const ja: Record<TextKey, string> = {
   'bus.number': '{name}番',
   'bus.nextStop': '次の停留所',
   'bus.byRoute': '経路基準',
+  'bus.seatsLeft': '残席',
+  'bus.seats': '{n}席',
   'bus.approx': '停留所をつないだおおよその経路です。',
   'station.coming': 'まもなく来る列車',
   'station.noArrivals': '現在、到着予定の列車情報はありません。',

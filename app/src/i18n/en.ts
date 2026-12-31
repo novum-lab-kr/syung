@@ -432,6 +432,8 @@ export const en: Record<TextKey, string> = {
   'bus.number': 'Bus {name}',
   'bus.nextStop': 'Next stop',
   'bus.byRoute': 'Along route',
+  'bus.seatsLeft': 'Seats left',
+  'bus.seats': '{n}',
   'bus.approx': 'An approximate path connecting the stops.',
   'station.coming': 'Trains arriving soon',
   'station.noArrivals': 'No upcoming train info right now.',

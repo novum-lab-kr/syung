@@ -304,6 +304,12 @@ function RouteSheet({ view }: { view: BusRouteSheetView }) {
               {view.grid.onPath ? <Text style={[styles.gridSmall, body, { color: theme.color.secondary }]}>{t('bus.byRoute')}</Text> : null}
             </View>
           </View>
+          {typeof view.grid.seats === 'number' ? (
+            <View style={styles.gridRow}>
+              <Text style={[styles.gridKey, body, { color: theme.color.secondary }]}>{t('bus.seatsLeft')}</Text>
+              <View style={styles.gridValueBox}><Text style={[styles.gridValue, body, { color: theme.color.ink }]}>{t('bus.seats', { n: view.grid.seats })}</Text></View>
+            </View>
+          ) : null}
           <View style={styles.gridRow}>
             <Text style={[styles.gridKey, body, { color: theme.color.secondary }]}>{view.grid.clockLabel}</Text>
             <View style={styles.gridValueBox}><Text style={[styles.gridValue, body, { color: theme.color.ink }]}>{view.grid.time}</Text></View>

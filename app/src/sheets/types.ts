@@ -24,7 +24,8 @@ export interface BusStopSheetView {
 }
 export interface BusRouteSheetView {
   kind: 'route'; typeName: string; typeColor: string; name: string; ko?: string; approx: boolean; note: string;
-  grid: { next: string; onPath: boolean; clockLabel: string; time: string } | null;
+  // seats: 남은 좌석 수(0 은 만석, null · 칸 없음은 모름 — 줄을 안 보인다)
+  grid: { next: string; onPath: boolean; clockLabel: string; time: string; seats?: number | null } | null;
 }
 export type BusSheetView = BusStopSheetView | BusRouteSheetView;
 

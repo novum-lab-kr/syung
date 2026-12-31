@@ -443,6 +443,8 @@ export const ko = {
   'bus.number': '{name}번',
   'bus.nextStop': '다음 정류장',
   'bus.byRoute': '경로 기준',
+  'bus.seatsLeft': '남은 좌석',
+  'bus.seats': '{n}석',
   'bus.approx': '정류장을 연결한 근사 경로예요.',
   'station.coming': '곧 오는 열차',
   'station.noArrivals': '지금 도착 예정 열차 정보가 없어요.',

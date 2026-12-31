@@ -432,6 +432,8 @@ export const zhHans: Record<TextKey, string> = {
   'bus.number': '{name}路',
   'bus.nextStop': '下一站',
   'bus.byRoute': '按路线',
+  'bus.seatsLeft': '剩余座位',
+  'bus.seats': '{n}个',
   'bus.approx': '这是连接各站的近似路线。',
   'station.coming': '即将到站的列车',
   'station.noArrivals': '目前没有列车到站信息。',
