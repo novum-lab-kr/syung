@@ -9,6 +9,7 @@ import { pickLang } from '../web/i18n/index.mts';
 
 const WEB = new URL('../web/', import.meta.url).pathname;
 const DOCS = ['terms.html', 'privacy.html', 'location-terms.html'];
+const DRAFTS = ['privacy.html', 'location-terms.html'];   // 아직 초안인 문서 — 이용약관은 2026-12-31 확정이라 초안 표시가 없다
 const LANGS = ['ko', 'en', 'ja', 'zh-Hans', 'zh-Hant'];
 
 // 머리 스크립트를 가짜 브라우저에서 돌린다 — 고른 언어 · 바뀐 제목 · 약관끼리 잇는 링크를 돌려준다
@@ -75,7 +76,7 @@ test('약관마다 다섯 언어 본문이 있고 조 · 확인 필요 칸 · �
   }
 });
 
-// 번역판 맨 위(초안 상자 바로 아래)에 「한국어판 우선」 한 줄 — 사용자 결정 2026-12-10(r-20261210-000417-90e9) · 한국어판에는 없다
+// 번역판 맨 위(초안 문서는 초안 상자 바로 아래)에 「한국어판 우선」 한 줄 — 사용자 결정 2026-12-10(r-20261210-000417-90e9) · 한국어판에는 없다
 const PREVAILS = {
   en: 'This document is a translation of the Korean version. If the translation and the Korean version differ, the Korean version prevails.',
   ja: 'この文書は韓国語版を翻訳したものです。翻訳文と韓国語版の内容が異なる場合は、韓国語版が優先します。',
@@ -83,14 +84,19 @@ const PREVAILS = {
   'zh-Hant': '本文件為韓文版的譯文。譯文與韓文版內容不一致時，以韓文版為準。',
 };
 
-test('번역판마다 초안 상자 바로 아래 그 언어의 「한국어판 우선」 문장이 있고 한국어판에는 없다', () => {
+test('번역판마다 맨 위(초안 문서는 초안 상자 바로 아래) 그 언어의 「한국어판 우선」 문장이 있고 한국어판에는 없다', () => {
   for (const file of DOCS) {
     const html = fs.readFileSync(path.join(WEB, file), 'utf8');
     for (const [, lang, body] of html.matchAll(/<main lang="([\w-]+)" data-title="[^"]+">([\s\S]*?)<\/main>/g)) {
       const lines = body.trim().split('\n');
-      assert.match(lines[0], /^<p class="draft">/, `${file} ${lang}`);
+      if (DRAFTS.includes(file)) assert.match(lines.shift(), /^<p class="draft">/, `${file} ${lang}`);
       if (lang === 'ko') assert.ok(!body.includes('class="prevail"'), `${file} 한국어판에는 넣지 않는다`);
-      else assert.equal(lines[1], `<p class="prevail">${PREVAILS[lang]}</p>`, `${file} ${lang}`);
+      else assert.equal(lines[0], `<p class="prevail">${PREVAILS[lang]}</p>`, `${file} ${lang}`);
     }
   }
+});
+
+test('이용약관은 확정판이다 — 다섯 언어 모두 초안 띠 · 제목의 초안 · 확인 필요 칸이 없다', () => {
+  const html = fs.readFileSync(path.join(WEB, 'terms.html'), 'utf8');
+  assert.doesNotMatch(html, /class="(?:draft|todo)"|초안|\bdraft\b|草案|확인 필요|To be confirmed|要確認|待确认|待確認/i);
 });
