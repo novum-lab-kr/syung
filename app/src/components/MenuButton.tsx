@@ -30,12 +30,13 @@ export function TopFade() {
   );
 }
 
-export function MenuButton({ top, open, onPress }: { top: number; open: boolean; onPress(): void }) {
+// raised: 타고 가는 동안 — 탄 동안의 정보 화면(RideCard info 18) 위, 안내 종료 · 위치 공유 단추와 같은 층
+export function MenuButton({ top, right = 10, raised = false, open, onPress }: { top: number; right?: number; raised?: boolean; open: boolean; onPress(): void }) {
   const theme = useTheme();
   const glass = glassOf(theme);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('menu.open')} accessibilityState={{ expanded: open }}
-      style={({ pressed }) => [styles.button, { top, backgroundColor: glass.fill, borderColor: glass.edge }, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.button, raised && styles.raised, { top, right, backgroundColor: glass.fill, borderColor: glass.edge }, pressed && styles.pressed]}>
       <MenuIcon size={24} color={theme.color.ink} halo={{ color: glass.halo, width: 6 }} />
     </Pressable>
   );
@@ -43,6 +44,7 @@ export function MenuButton({ top, open, onPress }: { top: number; open: boolean;
 
 const styles = StyleSheet.create({
   fade: { position: 'absolute', zIndex: 1, top: 0, left: 0, right: 0 },
-  button: { position: 'absolute', zIndex: 8, right: 10, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: tokens.radius[16] },
+  button: { position: 'absolute', zIndex: 8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: tokens.radius[16] },
+  raised: { zIndex: 22 },
   pressed: { transform: [{ scale: 0.94 }] },
 });

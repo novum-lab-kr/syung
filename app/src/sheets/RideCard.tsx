@@ -1,5 +1,5 @@
 // 타고 가기 카드: 웹 components/ride_card.tsx + syung.css .rg-*. 엔진은 지도(웹)가 돌리고 글(RideCardView)만 받아 그린다 — 단추는 rideAct 로 돌려보낸다.
-// 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
+// 말풍선(큰 글 · 한마디 · 작은 글 · 바로잡기 · ✕ 접기) + 캐릭터 + 오른쪽 위 메뉴 단추 아래 「안내 종료」 아이콘 단추(누르면 말풍선이 「끝낼까요?」로 묻는다). 지하철 · 버스를 탄 동안엔 지도 대신 여정 전체 역 목록(정보 화면)이 깔린다.
 // 색연필 질감 · 풍경 · 승강장 · 목록 그림은 Crayon.tsx · RideArt.tsx · RideList.tsx · RideScenery.tsx 가 웹 그대로 그린다.
 import { usePlaceNames } from '../data/placeBook';
 import { endLabel } from '../i18n/placeName';
@@ -13,7 +13,7 @@ import { RIDE_END_LABEL, rideEndAsk, rideSwapAsk, type RideCardView, type RideFi
 import { SHARE_ASK, SHARE_LABEL, SHARE_LOGIN, SHARE_ON_LABEL, SHARE_ON_TICKET, SHARE_TICKET, shareUntil } from '../../../web/lib/ride-share-send.mts';
 import type { ShareState } from '../../../web/ui/ride_share_send.mts';
 import { sessionNow } from '../account/session';
-import { topRowOf } from '../components/edges';
+import { BUTTON_STEP, rideColumnOf, rideTwoRowsOf } from '../components/edges';
 import { glassOf } from '../components/glass';
 import { CloseIcon, RideEndIcon, ShareIcon } from '../components/Icons';
 import type { RideAct, WeatherTalk } from '../map/bridge';
@@ -32,10 +32,6 @@ const CHARACTERS: Record<string, ImageSourcePropType> = {
   'seonbi-right.webp': require('../../assets/characters/seonbi-right.webp') as number,
   'visitor-left.webp': require('../../assets/characters/visitor-left.webp') as number,
 };
-// 걷는 동안 = 지도 메뉴 단추 자리(첫 줄 topRowOf · 웹 .rg-end-map right 10) · 탄 동안 = 풍경 그림 오른쪽 맨 위 · 안전 영역 아래 12 · right 12(2026-12-29 사용자 · 웹 .rg-end)
-const END_RIGHT_MAP = 10, END_TOP_SCENERY = 12, END_RIGHT_RIDE = 12;
-// 위치 공유 단추: 탄 동안(2026-12-29 사용자) · 걷는 동안 모두 끝내기 단추 바로 아래 같은 크기 · 사이 8(옆에 붙이지 않는다 — 사용자 「안내종료 아이콘 아래로」)
-const SHARE_BELOW_END = 8;
 const CARD_BOTTOM = 116;   // 웹 .rg-stack bottom: 카드는 화면 아래에서 116px 위 — 그 밑에 캐릭터가 선다
 
 export interface SkyReport { at: [number, number]; talk: WeatherTalk | null }
@@ -55,7 +51,7 @@ export interface RideCardProps {
 export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEnding }: RideCardProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [stackHeight, setStackHeight] = useState(0);
   const [asking, setAsking] = useState<RideMark | null>(null);
   // 말풍선 접기(2026-11-30 사용자 「캐릭터 클릭하면 숨기고 말풍선 아주 작게해서 …만 보여주고 다시 캐릭터 누르면 노출」):
@@ -102,7 +98,8 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
   const onStack = (event: LayoutChangeEvent) => setStackHeight(Math.round(event.nativeEvent.layout.height));
   const skyHere = info?.sky && sky?.talk && sky.at.join() === info.sky.at.join() ? { spot: info.sky, talk: sky.talk } : null;
   const platformRight = Math.max(6, (width - cardWidth) / 2 - 6 + 6) + 48 - 400;   // 웹 .rg-platform right: max(6px, 50% - 286px) + 48px - 400px
-  const endTop = info ? insets.top + END_TOP_SCENERY : topRowOf(insets), endRight = info ? END_RIGHT_RIDE : END_RIGHT_MAP;
+  // 오른쪽 위 세로줄: 첫 칸은 메뉴 단추(index.tsx 가 그린다) · 둘째 끝내기 · 셋째 위치 공유(2026-12-30 사용자). 탄 동안은 풍경 그림 아래 · 걷는 동안 작은 화면만 공유가 끝내기 왼쪽에 선다(edges.ts)
+  const twoRows = !info && rideTwoRowsOf(width, height), column = rideColumnOf(insets, !!info, width, height), endTop = column.top + BUTTON_STEP;
 
   return (
     <>
@@ -113,15 +110,15 @@ export function RideCard({ view, sky, onAct, onDetour, onHeight, ending, onEndin
           <RideList list={info.list} bottomSpace={stackHeight + bottom + 22} onPick={(mark) => setAsking(mark)} />
         </View>
       ) : null}
-      {/* 끝내기 단추: 오른쪽 위 구석 — 탄 동안은 풍경 그림 위 오른쪽 맨 위(2026-12-29 사용자),
-          걷는 동안은 지도 단추(내 위치 · 문화행사) 자리(타고 가기 중엔 그 단추들을 숨긴다 — index.tsx · 웹). 바탕 · 테두리는 첫 화면 단추와 같다(반투명 · 1px · 그림자 없음 — 2026-12-29 사용자). 말풍선을 접어도 남고, 묻는 동안만 감춘다 */}
+      {/* 끝내기 단추: 오른쪽 위 메뉴 단추 바로 아래(2026-12-30 사용자) — 탄 동안은 풍경 그림 아래 역 목록 오른쪽(2026-12-31 사용자),
+          걷는 동안은 지도 단추(내 위치) 자리(타고 가기 중엔 그 단추를 숨긴다 — 웹). 바탕 · 테두리는 첫 화면 단추와 같다(반투명 · 1px · 그림자 없음 — 2026-12-29 사용자). 말풍선을 접어도 남고, 묻는 동안만 감춘다 */}
       {!ending ? (
         <Pressable accessibilityRole="button" accessibilityLabel={RIDE_END_LABEL} onPress={() => onEnding(true)} hitSlop={4}
-          style={({ pressed }) => [styles.end, { top: endTop, right: endRight }, { backgroundColor: glassOf(theme).fill, borderColor: glassOf(theme).edge }, pressed && styles.pressed]}>
+          style={({ pressed }) => [styles.end, { top: endTop, right: column.right }, { backgroundColor: glassOf(theme).fill, borderColor: glassOf(theme).edge }, pressed && styles.pressed]}>
           <RideEndIcon size={20} color={theme.color.ink} />
         </Pressable>
       ) : null}
-      {!ending ? <ShareButton top={endTop + 44 + SHARE_BELOW_END} right={endRight} /> : null}
+      {!ending ? <ShareButton top={twoRows ? endTop : endTop + BUTTON_STEP} right={twoRows ? column.right + BUTTON_STEP : column.right} /> : null}
       <View pointerEvents="box-none" style={[styles.stack, { bottom }]} onLayout={onStack}>
         <View pointerEvents="box-none" style={{ width: cardWidth, alignSelf: 'center' }}>
           {/* 접어 둔 동안은 「다시 따라가기」도 숨긴다(펼치면 다시 · 끝내기 물음 때는 보인다 — 2026-12-17 사용자 · 웹 ride_card.tsx 와 같다) */}

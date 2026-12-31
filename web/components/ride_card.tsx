@@ -420,10 +420,10 @@ function RideInfoCard({ view, actions, share }:{ view:RideCardView; actions:Ride
   const info = view.info, pick = actions.pick;
   const [asking, setAsking] = useState<RideMark | null>(null), [ending, setEnding] = useState(false);
   const yes = () => { const id = asking?.id; setAsking(null); if (id) pick?.(id); };
-  // 끝내기 단추 자리: 탄 동안(정보 화면) = 풍경 그림 오른쪽 맨 위(2026-12-29 사용자) · 걷는 동안 = 지도 오른쪽 위(숨긴 지도 단추 — 내 위치 · 문화행사 — 자리, syung.css)
+  // 끝내기 단추 자리: 메뉴 단추 바로 아래(2026-12-30 사용자) — 탄 동안(정보 화면) = 풍경 그림 아래 역 목록 오른쪽(2026-12-31 사용자) · 걷는 동안 = 지도 오른쪽 위(숨긴 지도 단추 — 내 위치 — 자리 · 메뉴 한 칸은 syung.css 가 내린다, 넓은 화면은 메뉴가 머리줄이라 첫 칸)
   // 묻는 동안엔 단추를 감춘다(앱 RideCard 와 같다 — 리뷰)
   // 보기 전용(view.watch — 위치 공유 받는 화면 ui/ride_watch)은 끝낼 타고 가기가 없어 단추를 그리지 않는다
-  // 위치 공유 단추(share — 웹만 · 본체가 넘긴다): 탄 동안 · 걷는 동안 모두 끝내기 단추 바로 아래(components/ride_share · 2026-12-29 사용자)
+  // 위치 공유 단추(share — 웹만 · 본체가 넘긴다): 탄 동안 · 걷는 동안 모두 끝내기 단추 바로 아래(components/ride_share · 2026-12-29 사용자) — 낮은 화면(걷는 동안 700 이하 · 탄 동안 660 이하)만 끝내기 왼쪽(syung.css)
   const ask = () => setEnding(true), arrived = !!view.arrival;
   const mapTop = info || arrived ? 0 : document.getElementById('map')?.getBoundingClientRect().top ?? 0;
   const corner = ending || view.watch ? null : <><RideEnd ask={ask} />{share && <RideShare sender={share} />}</>;

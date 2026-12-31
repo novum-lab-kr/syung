@@ -22,7 +22,7 @@ function useShare(sender:RideShareSend):ShareState {
   return state;
 }
 
-// top: 걷는 동안(지도 위) — 끝내기 단추 아래에 화면에 붙인다(부르는 쪽이 잰 값) · 없으면 정보 화면 풍경 그림 구석(CSS 자리)
+// top: 걷는 동안(지도 위) — 끝내기 단추 아래에 화면에 붙인다(부르는 쪽이 잰 값) · 없으면 정보 화면 풍경 그림 아래 역 목록 오른쪽(CSS 자리)
 export function RideShare({ sender, top }:{ sender:RideShareSend; top?:number }) {
   const state = useShare(sender);
   if (!state.shown) return null;

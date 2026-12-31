@@ -8,9 +8,9 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Appearance, BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Appearance, BackHandler, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { topRowOf } from '../components/edges';
+import { BUTTON_STEP, rideColumnOf, rideTwoRowsOf, topRowOf } from '../components/edges';
 import { MenuButton, TopFade } from '../components/MenuButton';
 import { HeadingButton } from '../components/HeadingButton';
 import { ZoomChip } from '../components/ZoomChip';
@@ -85,8 +85,8 @@ const SEARCH_CENTER = { lat: 37.5645695, lng: 126.976262 };
 const FUN_PLACE_ZOOM = 15;   // 즐길 곳 핀이 보이기 시작하는 줌(웹 map/fun_places.mts FUN_PLACE_ZOOM)
 // 상단 줄(행사 + 가게 종류) · 메뉴 단추(right 10 · 44)는 같은 높이(components/edges.ts topRowOf) · 안내 줄은 그 아래 52
 const TOP_BAR_RIGHT = 10 + 44 + 8;
-// 폰 방향 단추: 메뉴 · 내 위치 단추(44 + 8 씩) 아래 · 타고 가는 동안은 같은 자리의 끝내기 · 위치 공유 단추 아래
-const HEADING_BELOW = 2 * (44 + 8);
+// 폰 방향 단추: 메뉴 · 내 위치 단추 아래 셋째 칸 · 타고 가는 동안은 메뉴 · 끝내기 · 위치 공유 단추 아래 넷째 칸(작은 화면은 공유가 끝내기 옆이라 셋째)
+const headingBelow = (riding: boolean, twoRows: boolean) => (riding && !twoRows ? 3 : 2) * BUTTON_STEP;
 // 행사 시트 높이: 다른 시트를 닫은 뒤 · 앱을 다시 켰을 때 그 높이로(저장이 막혀도 이번 실행 동안은 상태에 있다)
 function readEventPlace(): EventSheetPlace { try { return storedPlace(SecureStore.getItem(EVENT_PLACE_KEY)); } catch { return 'head'; } }
 function writeEventPlace(place: EventSheetPlace): void { try { SecureStore.setItem(EVENT_PLACE_KEY, String(place)); } catch { /* 못 적으면 다음 실행은 머리 높이 */ } }
@@ -467,6 +467,7 @@ export default function MapScreen() {
     send({ type: 'focusPoint', lat, lng, zoom });
   }, [send]);
   const riding = rideCard !== null;
+  const screen = useWindowDimensions(), twoRows = rideTwoRowsOf(screen.width, screen.height);
   useEffect(() => {
     if (riding && refitTimer.current) { clearTimeout(refitTimer.current); refitTimer.current = null; }   // 타기 직전에 걸어 둔 맞추기도 버린다
     if (!ready) { sentHeight.current = 0; return; }
@@ -696,23 +697,23 @@ export default function MapScreen() {
         ) : null}
 
         <TopFade />
-        {/* 타는 동안은 그 자리에 끝내기 · 위치 공유 단추가 서서 숨긴다(웹과 같다) */}
-        {!ride && !riding ? <MenuButton top={topRowOf(insets)} open={menuOpen} onPress={() => { diag({ k: 'tap', id: 'menu.open' }); openMenu(true); }} /> : null}
+        {/* 타고 가는 동안도 남는다 — 그 아래로 끝내기 · 위치 공유(RideCard · 2026-12-30 사용자). 롤코 등 열차 타기 동안만 숨긴다 */}
+        {!ride ? <MenuButton {...rideColumnOf(insets, !!rideCard?.info, screen.width, screen.height)} raised={riding} open={menuOpen} onPress={() => { diag({ k: 'tap', id: 'menu.open' }); openMenu(true); }} /> : null}
         {/* 행사를 꺼도 칸은 안 고른 모양으로 남는다. 열차 타기 · 타고 가기 동안은 줄째 숨긴다 */}
         {ready && !ride && !riding ? (
           <TopBar top={topRowOf(insets)} right={TOP_BAR_RIGHT} events={prefs?.events === undefined ? null : eventsOn} under={underTopBar()} shopKind={shopKind} onEvents={toggleEvents} onShopKind={pickShopKind} />
         ) : null}
-        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: topRowOf(insets) + 52 }]} onPress={() => setNotice(null)}>{notice}</Text> : null}
+        {notice ? <Text style={[styles.notice, body, { backgroundColor: theme.color.paper, top: topRowOf(insets) + 52 }, riding && twoRows && styles.noticeTwoRows]} onPress={() => setNotice(null)}>{notice}</Text> : null}
 
-        {/* 폰 방향으로 지도 돌리기: 내 위치 단추 아래, 타고 가는 동안은 끝내기 · 위치 공유 단추 아래(웹 .heading-ctrl 과 같은 자리). 방향을 받은 뒤에만 보인다 */}
+        {/* 폰 방향으로 지도 돌리기: 내 위치 단추 아래, 타고 가는 동안은 메뉴 · 끝내기 · 위치 공유 단추 아래(웹 .heading-ctrl 과 같은 자리). 방향을 받은 뒤에만 보인다 */}
         {headingShown ? (
-          <HeadingButton on={headingUp} point={headingPoint} top={topRowOf(insets) + HEADING_BELOW} onPress={() => { diag({ k: 'tap', id: 'headingUp' }); send({ type: 'headingUp', on: !headingUp }); }} />
+          <HeadingButton on={headingUp} point={headingPoint} top={topRowOf(insets) + headingBelow(riding, twoRows)} onPress={() => { diag({ k: 'tap', id: 'headingUp' }); send({ type: 'headingUp', on: !headingUp }); }} />
         ) : null}
 
         {/* 개발자 회원: 지금 줌 — 그때 서 있는 단추 · 막대 바로 아래(components/zoomTop). 롤코 · 타고 가는 동안도 남는다(탄 동안의 정보 화면은 지도째 덮는다) */}
         {ready && rideLogDeveloper === true ? (
           <ZoomChip top={zoomChipTop({ firstRow: topRowOf(insets), heading: headingShown, coasterBarBottom: ride ? rideBarTopOf(insets) + rideBarHeight : null,
-            ride: rideCard?.arrival ? 'arrived' : rideCard && !rideCard.info ? 'walking' : 'none', share: shareShown })} />
+            ride: rideCard?.arrival ? 'arrived' : rideCard && !rideCard.info ? 'walking' : 'none', share: shareShown, twoRows })} />
         ) : null}
 
         {ride ? <RideBar text={ride.text} color={ride.train ? colors[ride.train.line] : undefined} onLeave={leaveRide} onHeight={setRideBarHeight} /> : null}
@@ -778,5 +779,6 @@ const styles = StyleSheet.create({
   coverText: { fontSize: tokens.text[15], textAlign: 'center' },
   coverButton: { flexDirection: 'row', width: 160 },
   navBand: { position: 'absolute', zIndex: 15, left: 0, right: 0, bottom: 0 },
+  noticeTwoRows: { right: 62 + BUTTON_STEP },   // 작은 화면에서 타고 가는 동안: 같은 줄의 끝내기 · 위치 공유 단추를 비킨다
   notice: { position: 'absolute', zIndex: 7, left: 10, right: 62, padding: tokens.space[2], borderRadius: tokens.radius[8], fontSize: tokens.text[12] },
 });
