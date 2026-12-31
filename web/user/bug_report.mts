@@ -4,7 +4,7 @@
 import { tr, withLang } from '../i18n/index.mts';
 import { serverUrl } from '../lib/server_url.mts';
 
-export const PRIVACY_VERSION = '2026-12-29';   // web/privacy.html 시행일(고치면 같이 올린다 — tests/bug_report.test.mjs 가 맞춰 본다)
+export const PRIVACY_VERSION = '2027-01-08';   // web/privacy.html 시행일(고치면 같이 올린다 — tests/bug_report.test.mjs 가 맞춰 본다)
 export const REPORT_TEXT_MAX = 2000;   // 서버 한도와 같다(server/services/bug_reports.py TEXT_MOST)
 
 // 빌드가 넣는 소스 커밋 앞 12자(vite.config.mts define). 시험 · 스토리북처럼 빌드를 안 거치면 없다
