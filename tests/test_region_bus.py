@@ -12,7 +12,7 @@ from server.config import BusConfig
 from server.errors import BusError
 from server.routes import bus as bus_routes
 from server.services.bus import BusLiveService
-from server.services.region_bus import GyeonggiLiveService, stop_positions
+from server.services.region_bus import SEAT_ROUTE_TYPES, GyeonggiLiveService, stop_positions
 from server.services.runtime import Services
 from server.sources import gyeonggi_bus
 
@@ -62,13 +62,27 @@ class RegionBusTest(unittest.TestCase):
         self.assertEqual(body["buses"], [{
             "id": f"{G1}:7", "vehicleId": "7", "routeId": G1, "lng": 127.0, "lat": 37.5, "heading": None, "speedKph": None,
             "stopSequence": 1, "atStop": False, "lastBus": False, "receivedAt": None, "mock": False,
-            "precision": "stop", "nextStopMeters": 176}])
+            "precision": "stop", "nextStopMeters": 176, "remainingSeats": None}])
         self.assertNotIn("1234", json.dumps(body, ensure_ascii=False), "번호판은 내보내지 않는다")
 
     def test_arrived_at_the_last_stop(self):
         route = {**LINE, "id": G1, "path": [(127.0, 37.5), (127.001, 37.5), (127.002, 37.5), (127.003, 37.5)]}
         buses, unmatched = stop_positions([{**ROW, "stationSeq": "3", "stationId": "33", "stateCd": "1"}], route)
         self.assertEqual((buses[0]["lng"], buses[0]["atStop"], buses[0]["nextStopMeters"], unmatched), (127.003, True, None, 0))
+
+    def test_remaining_seats_tell_full_from_unknown(self):
+        cases = [({"routeTypeCd": 11, "remainSeatCnt": 24}, 24), ({"routeTypeCd": "11", "remainSeatCnt": "24"}, 24),
+                 ({"routeTypeCd": 11, "remainSeatCnt": 0}, 0), ({"routeTypeCd": 11, "remainSeatCnt": -1}, None),
+                 ({"routeTypeCd": 11}, None), ({"remainSeatCnt": 24}, None),
+                 ({"routeTypeCd": 13, "remainSeatCnt": 0}, None), ({"routeTypeCd": 13, "remainSeatCnt": 5}, None),
+                 *(({"routeTypeCd": 11, "remainSeatCnt": odd}, None) for odd in (None, "", "만석", 3.5, True, [])),
+                 *(({"routeTypeCd": int(kind), "remainSeatCnt": 7}, 7) for kind in SEAT_ROUTE_TYPES)]
+        for extra, seats in cases:
+            with self.subTest(extra=extra):
+                self.rows, self.now = [{**ROW, **extra}], self.now + 60
+                bus = self.ask(G1)[0]["buses"][0]
+                self.assertIs(type(bus["remainingSeats"]), type(seats))
+                self.assertEqual(bus["remainingSeats"], seats)
 
     def test_rows_that_do_not_fit_the_route_file_are_counted_not_shown(self):
         self.rows = [ROW, {**ROW, "vehId": 8, "stationId": 99}, {**ROW, "vehId": 9, "stationSeq": 4}, {**ROW, "vehId": 10, "stationSeq": None},
@@ -133,13 +147,15 @@ class RegionBusTest(unittest.TestCase):
         service = GyeonggiLiveService(BusConfig(key="test-secret", quota_file=self.root / "q.json",
                                                 routes_file=BusConfig.gyeonggi_from_env().routes_file), fetch=self.fetch)
         answers = json.loads((Path(__file__).parent / "fixtures/gyeonggi_bus_locations.json").read_text())
-        seen = {}
+        seen, seats = {}, {}
         for rid, answer in answers.items():
             rows = gyeonggi_bus.parse_payload(json.dumps(answer).encode(), "busLocationList")
             buses, unmatched = stop_positions(rows, service._route(rid))
             self.assertEqual(unmatched, 0, rid)
             seen[rid] = sorted(bus["stopSequence"] for bus in buses)
+            seats[rid] = [bus["remainingSeats"] for bus in sorted(buses, key=lambda bus: bus["stopSequence"])]
         self.assertEqual(seen, {"g200000104": [30, 52], "g229000071": [148], "g229000294": [33, 48], "g232000105": []})
+        self.assertEqual(seats, {"g200000104": [24, 24], "g229000071": [None], "g229000294": [44, 36], "g232000105": []})
 
     def test_a_slow_answer_does_not_hold_the_other_routes(self):
         self.ask(G2)

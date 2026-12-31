@@ -30,7 +30,7 @@ export interface BusRoute {
 }
 export interface BusData { routeById:Map<string, BusRoute>; stopById:Map<string, BusStop>; routesByStop:Map<string, BusRoute[]>; source?:unknown }
 // 실시간 응답(/api/bus/live?routes=…)
-interface LiveRow { id:string; routeId:string; lng:number; lat:number; heading?:number | null; receivedAt?:unknown; stopSequence?:unknown; mock?:boolean; precision?:string }
+interface LiveRow { id:string; routeId:string; lng:number; lat:number; heading?:number | null; receivedAt?:unknown; stopSequence?:unknown; mock?:boolean; precision?:string; remainingSeats?:unknown }
 interface RouteState { status?:string; retryAfterSeconds?:number; refreshSeconds?:number; fetchedAt?:unknown; ageSeconds?:unknown }
 interface LivePayload { schemaVersion?:number; mode?:string; buses:LiveRow[]; routes?:Record<string, RouteState>; fetchedAt?:unknown; pollAfterSeconds?:unknown }
 // 도착 정보 응답(/api/bus/live?stop=…)의 줄 · 버스(etaAt 은 이 화면이 붙인다)
@@ -58,6 +58,8 @@ interface FleetBus {
 interface Passed { t:number; d:number }
 interface Pace { bin:number; hours:Record<string, unknown> }
 type Selection = { kind:string; id:string };
+// 남은 좌석 수: 0 은 만석. 모르거나(null) 칸이 없는 응답이면 null
+const seatsLeft = (value:unknown):number | null => typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 
 // 아래 시트 몸통(정류장 · 노선 · 버스)의 그릴 거리 — 고르기 · 셈은 여기(시험이 본다), 그리기는 bus/sheet_view.tsx(Preact)
 // 글자 칸은 옛 HTML 에서 한 덩어리였던 글자 그대로(Preact 가 글자 노드를 둘로 가르면 글자 간격이 달라진다)
@@ -77,7 +79,7 @@ export interface BusStopSheetView {
 }
 export interface BusRouteSheetView {
   kind:'route'; typeName:string; typeColor:string; name:string; ko:string; approx:boolean; note:string;
-  grid:{ next:string; onPath:boolean; clockLabel:string; time:string } | null;   // 버스를 골랐고 위치가 있을 때만
+  grid:{ next:string; onPath:boolean; clockLabel:string; time:string; seats:number | null } | null;   // 버스를 골랐고 위치가 있을 때만 · seats: 남은 좌석 수(0 은 만석, null 은 모름 — 줄을 안 보인다)
 }
 export type BusSheetView = BusStopSheetView | BusRouteSheetView;
 type Rect = [number, number, number, number];
@@ -1717,7 +1719,7 @@ class BusLayer {
     const clock = bus.received ?? bus.fetched;
     const time = clock == null ? tr('확인되지 않음') : new Date(clock).toLocaleTimeString(locale(), {hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Seoul'});
     const state = bus.mock ? tr('예시 데이터 · 실제 운행 정보 아님') : bus.stale ? tr('위치 갱신 지연 · 마지막 위치') : tr('마지막 수신 위치를 연결해 보여요');
-    return {...head, grid: {next: next ? placeLabel(next.name) : tr('정보 없음'), onPath: !!next, clockLabel: bus.received ? tr('수신 시각') : tr('조회 시각'), time}, note: state};
+    return {...head, grid: {next: next ? placeLabel(next.name) : tr('정보 없음'), onPath: !!next, clockLabel: bus.received ? tr('수신 시각') : tr('조회 시각'), time, seats: seatsLeft(bus.row.remainingSeats)}, note: state};
   }
 
   updateStatus() {

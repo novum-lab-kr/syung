@@ -75,7 +75,7 @@ function StopSheet({ view }:{ view:BusStopSheetView }) {
 function RouteSheet({ view }:{ view:BusRouteSheetView }) {
   return <>
     <h3 tabIndex={-1}><span class="bus-type" style={`--bus-color:${view.typeColor}`}>{view.typeName}</span>{` ${tr('{line}번', { line: view.name })}`}<KoName ko={view.ko} /></h3>
-    {view.grid && <dl class="bus-detail-grid"><dt>{tr('다음 정류장')}</dt><dd>{view.grid.next}{view.grid.onPath && <small>{tr('경로 기준')}</small>}</dd><dt>{view.grid.clockLabel}</dt><dd>{view.grid.time}</dd></dl>}
+    {view.grid && <dl class="bus-detail-grid"><dt>{tr('다음 정류장')}</dt><dd>{view.grid.next}{view.grid.onPath && <small>{tr('경로 기준')}</small>}</dd>{view.grid.seats !== null && <><dt>{tr('남은 좌석')}</dt><dd>{tr('{n}석', { n: view.grid.seats })}</dd></>}<dt>{view.grid.clockLabel}</dt><dd>{view.grid.time}</dd></dl>}
     <p class="bus-detail-note">{view.note}</p>
     {view.approx && <p class="bus-detail-note">{tr('정류장을 연결한 근사 경로예요.')}</p>}
   </>;

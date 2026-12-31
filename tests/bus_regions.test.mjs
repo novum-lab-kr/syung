@@ -302,3 +302,15 @@ test('지나온 동네의 경기 노선은 노선 표에서 빼고, 고른 노�
   layer.selectedRoute = null; layer.fleet.clear();
   layer.forgetRegionRoutes(feed, []); assert.deepEqual(ids(), [SEOUL], '서울 노선은 건드리지 않는다');
 }));
+
+test('남은 좌석: 0(만석)과 모름을 가르고, 시트를 연 채 새 위치가 오면 같이 바뀐다', () => withRegion({}, async ({layer, feed}) => {
+  const receive = seats => layer.setLiveData(reply('g1', [{...bus('g1', 2), ...seats}]), ['g1'], feed);
+  receive({remainingSeats: 24});
+  layer.selection = {kind: 'bus', id: 'g1-1'}; layer.selectedRoute = 'g1';
+  let shown = layer.detailView(); layer.updateDetail = view => { shown = view; };
+  assert.equal(shown.grid.seats, 24);
+  for (const [seats, expected] of [[{remainingSeats: 0}, 0], [{remainingSeats: 7}, 7], [{remainingSeats: null}, null], [{}, null], [{remainingSeats: -1}, null], [{remainingSeats: '3'}, null]]) {
+    receive(seats);
+    assert.equal(shown.grid.seats, expected, JSON.stringify(seats));
+  }
+}));

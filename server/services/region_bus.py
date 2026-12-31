@@ -25,6 +25,10 @@ if TYPE_CHECKING:   # 타입만
     from server.services.bus import Caller, Row
     from server.store.bus_quota import Lane
 
+# 남은 좌석(remainSeatCnt)을 주는 노선유형: 직행좌석 · 좌석 · 광역급행 · 경기순환 · 준공영제직행좌석 · 직행좌석형농어촌 · 좌석형농어촌
+# (data.go.kr 15080648 명세). 다른 유형은 주지 않는데도 0 이 온다(2026-12-29 실제 응답 유형 13) — 만석이 아니다
+SEAT_ROUTE_TYPES = frozenset(("11", "12", "14", "16", "17", "21", "22"))
+
 MOCK_GAP, MOCK_SECONDS = 12, 30   # 예시 버스: 정류소 12개마다 한 대, 30초마다 한 정류소씩
 
 
@@ -36,6 +40,14 @@ ANSWER_WAIT = 3.0
 def meters(a: tuple[float, float], b: tuple[float, float]) -> float:
     """가까운 두 점(경도, 위도) 사이 거리(m)."""
     return math.hypot((b[0] - a[0]) * math.cos(math.radians((a[1] + b[1]) / 2)), b[1] - a[1]) * 111_195
+
+
+def remaining_seats(row: Row) -> int | None:
+    """남은 좌석 수. 0 은 만석, None 은 모름(-1 · 빠짐 · 이상한 값 · 좌석 수를 주지 않는 노선유형)."""
+    seats = str(row.get("remainSeatCnt"))
+    if str(row.get("routeTypeCd")) not in SEAT_ROUTE_TYPES or not re.fullmatch(r"[0-9]{1,9}", seats):
+        return None
+    return int(seats)
 
 
 def stop_positions(items: list[Row], route: Row) -> tuple[list[Row], int]:
@@ -60,7 +72,8 @@ def stop_positions(items: list[Row], route: Row) -> tuple[list[Row], int]:
                       "lng": path[at][0], "lat": path[at][1], "heading": None, "speedKph": None,
                       "stopSequence": int(seq), "atStop": str(row.get("stateCd")) == "1", "lastBus": False,
                       "receivedAt": None, "mock": False, "precision": "stop",
-                      "nextStopMeters": round(sum(meters(a, b) for a, b in zip(ahead, ahead[1:]))) if ahead else None}
+                      "nextStopMeters": round(sum(meters(a, b) for a, b in zip(ahead, ahead[1:]))) if ahead else None,
+                      "remainingSeats": remaining_seats(row)}
     return sorted(buses.values(), key=lambda bus: bus["id"]), unmatched
 
 

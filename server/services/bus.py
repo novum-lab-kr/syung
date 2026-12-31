@@ -146,7 +146,8 @@ def normalize_positions(items: list[Row], route_id: str) -> list[Row]:
                "stopSequence": int(seq) if seq is not None and seq >= 1 and seq.is_integer() else None,
                "atStop": str(row.get("stopFlag", "0")) == "1",
                "lastBus": str(row.get("islastyn", "0")).upper() in ("1", "Y"),
-               "receivedAt": measurement_time(row.get("dataTm")), "mock": False}
+               "receivedAt": measurement_time(row.get("dataTm")), "mock": False,
+               "remainingSeats": None}   # 서울은 아직 모름(경기만 준다 — region_bus.remaining_seats)
         previous = vehicles.get(vid)
         if not previous or (bus["receivedAt"] or "") >= (previous["receivedAt"] or ""):
             vehicles[vid] = bus
@@ -505,7 +506,7 @@ class BusLiveService:
         return [{"id": f"mock:{rid}:1", "vehicleId": f"mock:{rid}:1", "routeId": rid,
                  "lng": round(lng, 6), "lat": round(lat, 6), "heading": None, "speedKph": None,
                  "stopSequence": None, "atStop": False, "lastBus": False,
-                 "receivedAt": iso(now), "mock": True}]
+                 "receivedAt": iso(now), "mock": True, "remainingSeats": None}]
 
 
 class BusArrivalService:
