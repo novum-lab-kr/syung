@@ -8,6 +8,7 @@ import { BusRoadNetwork, busLinePointAt, busMetresPerPixel } from "./roads.mjs";
 import { BUS_REGIONS, BusRegionFeed, busRegionOf, pickRegionRoutes, readRegionIndex, readRegionRoute, regionCandidates, regionLead, regionLimit } from "./regions.mjs";
 import { journeyCasingPaint, journeyRidePaint, journeyStopPaint } from "../lib/journey_map_style.mjs";
 // web/bus/layer.mts
+var seatsLeft = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 var UNIT_LOOK = {
 	widthK: 1.12,
 	halfWidth: .56,
@@ -2706,7 +2707,8 @@ var BusLayer = class {
 				next: next ? placeLabel(next.name) : tr("정보 없음"),
 				onPath: !!next,
 				clockLabel: bus.received ? tr("수신 시각") : tr("조회 시각"),
-				time
+				time,
+				seats: seatsLeft(bus.row.remainingSeats)
 			},
 			note: state
 		};

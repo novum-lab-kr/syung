@@ -277,6 +277,7 @@ function RouteSheet({ view }) {
 			children: [
 				/* @__PURE__ */ a("dt", { children: tr("다음 정류장") }),
 				/* @__PURE__ */ a("dd", { children: [view.grid.next, view.grid.onPath && /* @__PURE__ */ a("small", { children: tr("경로 기준") })] }),
+				view.grid.seats !== null && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a("dt", { children: tr("남은 좌석") }), /* @__PURE__ */ a("dd", { children: tr("{n}석", { n: view.grid.seats }) })] }),
 				/* @__PURE__ */ a("dt", { children: view.grid.clockLabel }),
 				/* @__PURE__ */ a("dd", { children: view.grid.time })
 			]

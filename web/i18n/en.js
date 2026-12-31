@@ -75,6 +75,8 @@ globalThis.__syungI18n = { lang: 'en', words: {
   "도착 정보 새로 받기": "Refresh arrivals",
   "운행 종료": "Not running",
   "경로 기준": "Route-based",
+  "남은 좌석": "Seats left",
+  "{n}석": "{n}",
   "정류장을 연결한 근사 경로예요.": "An approximate path joining the stops.",
   "개인정보처리방침": "Privacy Policy",
   "이용약관": "Terms of Service",
