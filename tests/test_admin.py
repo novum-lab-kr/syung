@@ -324,6 +324,28 @@ class AdminStatusTest(unittest.TestCase):
                          [("subway", 1, 42), ("position", 1, None), ("bus", 2, None), ("arrival", 0, None)])
         self.assertEqual([p["key"] for p in body["problems"]], ["quota:arrival", "live:7호선"])
 
+    def test_gyeonggi_ledgers_follow_the_old_rows_and_off_ones_are_left_out(self):
+        def service(used, limit, key="k", mode="auto", broken=False):
+            return SimpleNamespace(ledger=FakeLedger(used, limit, broken=broken), cache={"a": 1},
+                                   config=SimpleNamespace(daily_limit=limit, key=key, mode=mode))
+
+        def status(*three):
+            return AdminService(MemberStore("", Path("/nonexistent/members.sqlite3")), bus=lambda: service(1, 950), clock=lambda: NOW,
+                                gyeonggi=tuple((lambda one=one: one) for one in three)).status()
+        body = status(service(10, 9500), service(0, 9500, broken=True), service(30, 1900))
+        self.assertEqual([(c["key"], c["used"], c["limit"]) for c in body["calls"]],
+                         [("bus", 1, 950), ("gyeonggiBus", 10, 9500), ("gyeonggiArrival", None, 9500), ("gyeonggiSamples", 30, 1900)])
+        self.assertEqual(len({c["label"] for c in body["calls"]}), 4)
+        self.assertEqual([c["key"] for c in body["caches"]], ["bus"])
+        self.assertEqual([p["key"] for p in body["problems"]], ["quota:gyeonggiArrival"])
+        body = status(service(0, 0, mode="disabled"), service(0, 9500, key=""), service(0, 1900, mode="mock"))
+        self.assertEqual([c["key"] for c in body["calls"]], ["bus"])
+
+    def test_services_come_from_the_usage_record(self):
+        usage = SimpleNamespace(view=lambda: {"since": "2027-01-15T09:00:00+09:00", "services": [{"key": "kakao"}]})
+        body = AdminService(MemberStore("", Path("/nonexistent/members.sqlite3")), clock=lambda: NOW, usage=lambda: usage).status()
+        self.assertEqual((body["calls"], body["services"], body["servicesSince"]), ([], [{"key": "kakao"}], "2027-01-15T09:00:00+09:00"))
+
 
 if __name__ == "__main__":
     unittest.main()

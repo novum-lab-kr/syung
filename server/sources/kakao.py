@@ -7,6 +7,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, cast
 
+from server.sources.api_usage import BAD_RESPONSE, track
+
 
 def search_places(key: str, query: str, near: tuple[float, float] | None = None) -> list[dict[str, Any]]:
     """Kakao keyword search, then address search: [{name, address, lat, lng, kind}].
@@ -21,7 +23,7 @@ def search_places(key: str, query: str, near: tuple[float, float] | None = None)
             params.update(y=near[0], x=near[1], sort="accuracy")
         req = urllib.request.Request(f"https://dapi.kakao.com/v2/local/search/{kind}.json?{urllib.parse.urlencode(params)}",
                                      headers={"Authorization": f"KakaoAK {key}"})
-        with urllib.request.urlopen(req, timeout=8) as r:
+        with track("kakao"), urllib.request.urlopen(req, timeout=8) as r:
             docs: list[dict[str, Any]] = json.load(r).get("documents") or []
         for d in docs:
             out.append({"name": d.get("place_name") or d.get("address_name"),
@@ -42,8 +44,10 @@ def address_at(key: str, lat: float, lng: float) -> tuple[str, str] | None:
     req = urllib.request.Request(f"https://dapi.kakao.com/v2/local/geo/coord2address.json?{urllib.parse.urlencode(params)}",
                                  headers={"Authorization": f"KakaoAK {key}"})
     try:
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with track("kakao") as call, urllib.request.urlopen(req, timeout=5) as r:
             body: object = json.load(r)
+            if not isinstance(body, dict) or not isinstance(cast("dict[str, Any]", body).get("documents"), list):
+                call.fail(BAD_RESPONSE)
     except http.client.HTTPException as error:   # 응답이 중간에 끊겨도(IncompleteRead) 통신 실패로 — 받는 쪽은 OSError 만 본다(juso.py 와 같다)
         raise OSError(f"kakao: {type(error).__name__}") from error
     docs: object = cast("dict[str, Any]", body).get("documents") if isinstance(body, dict) else None
@@ -69,5 +73,5 @@ def category_places(key: str, code: str, lat: float, lng: float, radius: int) ->
     params: dict[str, str | float | int] = {"category_group_code": code, "x": lng, "y": lat, "radius": radius, "size": 15}
     req = urllib.request.Request(f"https://dapi.kakao.com/v2/local/search/category.json?{urllib.parse.urlencode(params)}",
                                  headers={"Authorization": f"KakaoAK {key}"})
-    with urllib.request.urlopen(req, timeout=8) as r:
+    with track("kakao"), urllib.request.urlopen(req, timeout=8) as r:
         return list(json.load(r).get("documents") or [])

@@ -14,6 +14,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, cast
 
+from server.sources.api_usage import BAD_RESPONSE, REJECTED, track
+
 BASE = "http://openapi.seoul.go.kr:8088"
 PAGE = 1000   # 한 번에 받는 최대 건수
 OK, NO_DATA = "INFO-000", "INFO-200"
@@ -32,15 +34,17 @@ def fetch(key: str, service: str, start: int, end: int, *filters: str) -> tuple[
     if not key:
         raise SeoulOpenError("NO_KEY")
     parts = [urllib.parse.quote(part, safe="") for part in (key, "json", service, str(start), str(end), *filters)]
-    with urllib.request.urlopen(f"{BASE}/{'/'.join(parts)}/", timeout=20) as response:
-        body: dict[str, Any] = json.load(response)
-    block = cast("dict[str, Any]", body.get(service) or body)
-    result = cast("dict[str, Any]", block.get("RESULT") or {})
-    code = str(result.get("CODE") or "")
-    if code == NO_DATA:
-        return 0, []
-    if code != OK:
-        raise SeoulOpenError(code or "UNKNOWN")
+    with track("seoulOpen") as call:
+        with urllib.request.urlopen(f"{BASE}/{'/'.join(parts)}/", timeout=20) as response:
+            body: dict[str, Any] = json.load(response)
+        block = cast("dict[str, Any]", body.get(service) or body)
+        result = cast("dict[str, Any]", block.get("RESULT") or {})
+        code = str(result.get("CODE") or "")
+        if code == NO_DATA:
+            return 0, []
+        if code != OK:
+            call.fail(REJECTED if code else BAD_RESPONSE)
+            raise SeoulOpenError(code or "UNKNOWN")
     return int(block.get("list_total_count") or 0), list(block.get("row") or [])
 
 
@@ -70,22 +74,24 @@ def fetch_ppltn(key: str, code: str) -> dict[str, Any] | None:
     if not key:
         raise SeoulOpenError("NO_KEY")
     parts = [urllib.parse.quote(part, safe="") for part in (key, "json", PPLTN, "1", "5", code)]
-    with urllib.request.urlopen(f"{BASE}/{'/'.join(parts)}/", timeout=10) as response:
-        raw = response.read()
-    try:
-        body = json.loads(raw)
-    except ValueError:
-        raise SeoulOpenError("NOT_JSON") from None
-    if not isinstance(body, dict):
-        raise SeoulOpenError("NOT_JSON")
-    body = cast("dict[str, Any]", body)
-    result = body.get("RESULT")
-    code_text = str(cast("dict[str, Any]", result).get("RESULT.CODE") or "") if isinstance(result, dict) else ""
-    if code_text == NO_DATA:
-        return None
-    if code_text != OK:
-        # 평문 http 라 중간에서 바뀐 글자가 로그로 가지 않게 코드 모양(INFO-100 · ERROR-500 …)만 그대로 둔다
-        raise SeoulOpenError(code_text if _CODE_SHAPE.fullmatch(code_text) else "UNKNOWN")
+    with track("seoulOpen") as call:
+        with urllib.request.urlopen(f"{BASE}/{'/'.join(parts)}/", timeout=10) as response:
+            raw = response.read()
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            raise SeoulOpenError("NOT_JSON") from None
+        if not isinstance(body, dict):
+            raise SeoulOpenError("NOT_JSON")
+        body = cast("dict[str, Any]", body)
+        result = body.get("RESULT")
+        code_text = str(cast("dict[str, Any]", result).get("RESULT.CODE") or "") if isinstance(result, dict) else ""
+        if code_text == NO_DATA:
+            return None
+        if code_text != OK:
+            call.fail(REJECTED if code_text else BAD_RESPONSE)
+            # 평문 http 라 중간에서 바뀐 글자가 로그로 가지 않게 코드 모양(INFO-100 · ERROR-500 …)만 그대로 둔다
+            raise SeoulOpenError(code_text if _CODE_SHAPE.fullmatch(code_text) else "UNKNOWN")
     rows = body.get(f"SeoulRtd.{PPLTN}")
     if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
         return None

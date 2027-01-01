@@ -10,6 +10,7 @@ import time
 
 from server.config import BugReportConfig, DebugConfig
 from server.services.admin import AdminService
+from server.services.api_usage import ApiUsageService
 from server.services.bug_reports import BugReportService
 from server.services.buildings import BuildingTileService
 from server.services.bus import BusArrivalService, BusLiveService, GyeonggiArrivalService, RegionArrivals
@@ -61,6 +62,8 @@ class Services:
         self._bug_reports = bug_reports
         self._fun_places = fun_places
         self._gyeonggi_samples: GyeonggiSamples | None = None
+        self._gyeonggi_arrivals: GyeonggiArrivalService | None = None
+        self._api_usage: ApiUsageService | None = None
         self.started_at = time.time()   # 관리 화면 '서버 시작 시각'
 
     @property
@@ -102,11 +105,27 @@ class Services:
             return self._arrivals
 
     @property
+    def gyeonggi_arrivals(self) -> GyeonggiArrivalService:
+        """경기 버스 도착(길찾기가 쓰고 관리 화면이 장부를 본다)."""
+        with self._lock:
+            if self._gyeonggi_arrivals is None:
+                self._gyeonggi_arrivals = GyeonggiArrivalService()
+            return self._gyeonggi_arrivals
+
+    @property
+    def api_usage(self) -> ApiUsageService:
+        """장부가 없는 바깥 API 의 오늘 호출 · 실패(관리 화면)."""
+        with self._lock:
+            if self._api_usage is None:
+                self._api_usage = ApiUsageService()
+            return self._api_usage
+
+    @property
     def journey(self) -> JourneyPlanner:
         """길찾기(탐색 자료는 warm() 이나 첫 길찾기 때 읽는다)."""
         with self._lock:
             if self._journey is None:
-                self._journey = JourneyPlanner(live=self.live, arrivals=RegionArrivals(self.arrivals, GyeonggiArrivalService()))
+                self._journey = JourneyPlanner(live=self.live, arrivals=RegionArrivals(self.arrivals, self.gyeonggi_arrivals))
             return self._journey
 
     @property
@@ -252,6 +271,8 @@ class Services:
             if self._admin is None:
                 self._admin = AdminService(self.members.store, developer_ids=self.members.config.developer_ids, live=lambda: self.live, health=lambda: self.health,
                                            bus=lambda: self.bus, arrivals=lambda: self.arrivals, started_at=self.started_at,
+                                           gyeonggi=(lambda: self.gyeonggi_bus, lambda: self.gyeonggi_arrivals, lambda: self.gyeonggi_samples),
+                                           usage=lambda: self.api_usage,
                                            forget_reports=self._forget_reports)
             return self._admin
 

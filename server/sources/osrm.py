@@ -5,13 +5,15 @@ import json
 import urllib.request
 from typing import Any
 
+from server.sources.api_usage import track
+
 
 class OsrmSource:
     def __init__(self, base_url: str):
         self.base_url = base_url
 
     def _get(self, url: str) -> dict[str, Any]:
-        with urllib.request.urlopen(url, timeout=6) as r:
+        with track("osrm"), urllib.request.urlopen(url, timeout=6) as r:
             return json.load(r)
 
     def table(self, coords: list[str], query: str) -> dict[str, Any]:

@@ -12,6 +12,7 @@ from http.server import ThreadingHTTPServer
 from typing import TYPE_CHECKING
 
 from server.config import BusServerConfig, SubwayConfig
+from server.jobs.api_usage import api_usage_loop
 from server.jobs.burst import burst_loop
 from server.jobs.crowd import crowd_loop
 from server.jobs.debug_prune import prune_loop
@@ -49,6 +50,8 @@ def main() -> None:
     config = SubwayConfig.from_env()
     services = default_services()
     services.live.load_quota()
+    services.api_usage.restore()   # 바깥을 부르기 전에 — 앞 프로세스가 센 오늘 수에서 이어 센다
+    threading.Thread(target=api_usage_loop, args=(services.api_usage,), daemon=True).start()
     services.fun_places.ensure_fresh()   # 즐길 곳: 파일을 읽고 오래됐으면 배경에서 받는다(첫 사람이 빈 지도를 보지 않게)
     threading.Thread(target=warm_journey, args=(services,), daemon=True).start()   # 길찾기 미리 준비(배경)
     if config.burst_every > 0:

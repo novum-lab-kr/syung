@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+from functools import cached_property
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, call, patch
@@ -19,6 +20,7 @@ from server.routes.errors import api_error
 from server.routes import http as http_routes
 from server.services.gyeonggi_samples import GyeonggiSamples
 from server.services.region_bus import GyeonggiLiveService
+from server.services.runtime import Services
 from server.sources import gyeonggi_bus
 from server.store.bus_quota import ARRIVAL
 
@@ -268,6 +270,7 @@ class AppTest(unittest.TestCase):
         config = SubwayConfig(host="127.0.0.1", port=38199, burst_every=every, response_seconds=1.75)
         services = SimpleNamespace(
             live=SimpleNamespace(load_quota=Mock(side_effect=lambda: events.append("load"))),
+            api_usage=SimpleNamespace(restore=Mock(side_effect=lambda: events.append("restore"))),   # 바깥 API 사용 기록 이어 세기
             journey=object(), bus=object(), gyeonggi_bus=object(), health=object(), debug=object(), crowd=object(),
             fun_places=SimpleNamespace(ensure_fresh=Mock()),   # 즐길 곳 미리 받기
             ride_activity=SimpleNamespace(ready=push),   # 길찾기 Live Activity 차례(APNs · FCM 가운데 하나라도 있으면)
@@ -313,8 +316,9 @@ class AppTest(unittest.TestCase):
 
     def test_main_loads_quota_then_starts_warm_burst_bus_then_server(self):
         events, threads, services = self.run_main(7200)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
-        self.assertEqual(threads, [(app.warm_journey, (services,), True),
+        self.assertEqual(events, ["load", "restore"] + ["thread", "start"] * 9 + ["handler", "server", "serve"])
+        self.assertEqual(threads, [(app.api_usage_loop, (services.api_usage,), True),
+                                   (app.warm_journey, (services,), True),
                                    (app.burst_loop, (services.live,), True),
                                    (app._bus_samples, (services,), True),
                                    (app._gyeonggi_buses, (services,), True),
@@ -325,36 +329,44 @@ class AppTest(unittest.TestCase):
 
     def test_main_without_burst_starts_only_warm_and_bus_threads(self):
         events, threads, services = self.run_main(0)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 7 + ["handler", "server", "serve"])
-        self.assertEqual(threads, [(app.warm_journey, (services,), True), (app._bus_samples, (services,), True),
+        self.assertEqual(events, ["load", "restore"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
+        self.assertEqual(threads, [(app.api_usage_loop, (services.api_usage,), True),
+                                   (app.warm_journey, (services,), True), (app._bus_samples, (services,), True),
                                    (app._gyeonggi_buses, (services,), True),
                                    (app.baseline_loop, (services.health,), True), (app.prune_loop, ("debug",), True),
                                    (app.crowd_loop, (services.crowd,), True), (app.probe_loop, (services.live, 30), True)])
 
-        # 푸시가 켜지면 꺼진 때(7개)보다 일꾼이 하나 더 — 마지막이 Live Activity 푸시
+        # 푸시가 켜지면 꺼진 때(8개)보다 일꾼이 하나 더 — 마지막이 Live Activity 푸시
     def test_main_starts_ride_activity_loop_only_when_push_is_on(self):
         events, threads, services = self.run_main(0, push=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load", "restore"] + ["thread", "start"] * 9 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_activity_loop, (services.ride_activity,), True))
 
     def test_main_starts_gyeonggi_samples_loop_only_when_it_is_on(self):
         events, threads, services = self.run_main(0, gyeonggi=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load", "restore"] + ["thread", "start"] * 9 + ["handler", "server", "serve"])
         self.assertIn((app.gyeonggi_samples_loop, (services.gyeonggi_samples,), True), threads)
         self.assertIn((app._gyeonggi_buses, (services,), True), threads, "기록 모으기가 켜져도 지도 위치 받기는 그대로 뜬다")
 
     def test_main_starts_ride_share_loop_only_when_share_is_on(self):
         events, threads, services = self.run_main(0, share=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load", "restore"] + ["thread", "start"] * 9 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.ride_share_loop, (services.ride_share,), True))
 
     def test_main_starts_commute_alert_loop_even_when_sending_is_off(self):
         events, threads, services = self.run_main(0, commute=True)
-        self.assertEqual(events, ["load"] + ["thread", "start"] * 8 + ["handler", "server", "serve"])
+        self.assertEqual(events, ["load", "restore"] + ["thread", "start"] * 9 + ["handler", "server", "serve"])
         self.assertEqual(threads[-1], (app.commute_alert_loop, (services.commute_alert,), True))
 
     def test_main_continues_after_journey_creation_fails_in_warm_thread(self):
         events = []
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        # 사용 기록은 진짜 조립으로: 길찾기 설정이 틀려도 본 스레드에서 만들다 서버를 못 띄우면 안 된다
+        with patch.dict("os.environ", {"JOURNEY_WORKERS": "abc", "SYUNG_API_USAGE_DIR": folder.name}):
+            self.run_with_broken_journey(events)
+
+    def run_with_broken_journey(self, events):
 
         class BrokenServices:
             fun_places = SimpleNamespace(ensure_fresh=Mock())
@@ -365,6 +377,10 @@ class AppTest(unittest.TestCase):
             ride_share = SimpleNamespace(enabled=False)
             commute_alert = SimpleNamespace(running=False, ready=False)
             crowd = object()
+
+            @cached_property
+            def api_usage(self):
+                return Services().api_usage
 
             @property
             def journey(self):
@@ -379,7 +395,7 @@ class AppTest(unittest.TestCase):
                     events.append("warm-start")
                     # 가짜 start 안에서 warm을 실행해, 잡은 예외가 main으로 새지 않는지 확인한다.
                     target(*args)
-                elif target in (app.baseline_loop, app.prune_loop, app.crowd_loop, app.probe_loop):
+                elif target in (app.api_usage_loop, app.baseline_loop, app.prune_loop, app.crowd_loop, app.probe_loop):
                     pass
                 elif target is app._gyeonggi_buses:
                     events.append("gyeonggi-start")
@@ -402,7 +418,8 @@ class AppTest(unittest.TestCase):
         self.assertEqual(events, ["load", "warm-start", "journey", "log", "bus-start", "gyeonggi-start", "serve"])
         output.assert_called_once_with("journey warm-up failed: invalid JOURNEY_WORKERS", flush=True)
         self.assertEqual(threads.call_args_list,
-                         [call(target=app.warm_journey, args=(services,), daemon=True),
+                         [call(target=app.api_usage_loop, args=(services.api_usage,), daemon=True),
+                          call(target=app.warm_journey, args=(services,), daemon=True),
                           call(target=app._bus_samples, args=(services,), daemon=True),
                           call(target=app._gyeonggi_buses, args=(services,), daemon=True),
                           call(target=app.baseline_loop, args=(services.health,), daemon=True),

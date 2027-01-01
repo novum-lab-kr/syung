@@ -24,6 +24,8 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
+from server.sources.api_usage import NETWORK, status_kind, track
+
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
 
@@ -439,7 +441,8 @@ PRODUCTION_HOST = "api.push.apple.com"
 SANDBOX_HOST = "api.sandbox.push.apple.com"
 PAYLOAD_MAX = 4096                       # Live Activity 알림 몸통 한도
 DEVICE_TOKEN = re.compile(r"(?:[0-9a-f]{2}){16,200}")   # 기기가 준 푸시 토큰(hex)
-GONE_REASONS = frozenset({"BadDeviceToken", "Unregistered", "ExpiredToken"})
+ENDED_REASONS = frozenset({"Unregistered", "ExpiredToken"})   # 앱이 지워졌거나 Live Activity 가 끝났다
+GONE_REASONS = ENDED_REASONS | {"BadDeviceToken"}
 
 
 @dataclass(frozen=True)
@@ -505,7 +508,18 @@ class ApnsClient:
         for attempt in range(3):
             fields = [("authorization", f"bearer {self.token.bearer()}"), *kind]
             try:
-                status, data = self._request(encode_request_headers(path, self.host, fields), body)
+                header_block = encode_request_headers(path, self.host, fields)
+                with track("apns") as call:
+                    try:
+                        status, data = self._request(header_block, body)
+                    except _Retry:
+                        if attempt:
+                            call.fail(NETWORK)
+                        else:
+                            call.skip()   # 쉬던 연결이 끊긴 것 — 서버가 처리하지 않았고 아래에서 바로 다시 보낸다
+                        raise
+                    if status != 200 and status != 410 and _reason(data) not in ENDED_REASONS:   # 끝난 토큰은 APNs 가 제대로 답한 것이다
+                        call.fail(status_kind(status))
             except _Retry:
                 if attempt:
                     return PushResult(0, "unreachable")

@@ -25,9 +25,13 @@ class CourseCache:
     def write(self, name: str, body: dict[str, Any]) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.cache_dir, prefix=f".{name}.", suffix=".json")
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            json.dump(body, out, ensure_ascii=False)
-        os.replace(tmp, self.cache_dir / f"{name}.json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as out:
+                json.dump(body, out, ensure_ascii=False)
+            os.replace(tmp, self.cache_dir / f"{name}.json")
+        except BaseException:   # 되풀이해 쓰는 곳에서 실패할 때마다 임시 파일이 쌓이지 않게 — 오류는 그대로 올린다
+            Path(tmp).unlink(missing_ok=True)
+            raise
 
 
 def read_curated(path: Path) -> list[dict[str, Any]]:

@@ -25,10 +25,19 @@ from server.store.members import MemberStore
 if TYPE_CHECKING:   # 타입만(실행 때 지하철 · 버스 서비스를 부르지 않는다 — 늦게 꺼낸다)
     from collections.abc import Callable
 
-    from server.services.bus import BusArrivalService, BusLiveService
+    from server.services.api_usage import ApiUsageService
+    from server.services.bus import BusArrivalService, BusLiveService, GyeonggiArrivalService
+    from server.services.gyeonggi_samples import GyeonggiSamples
     from server.services.health import HealthService
     from server.services.live import SubwayLiveService
+    from server.services.region_bus import GyeonggiLiveService
 
+    # 경기 버스 장부 셋을 꺼내는 함수: 위치(지도) · 도착(길찾기) · 운행 기록 모으기
+    Gyeonggi = tuple[Callable[[], GyeonggiLiveService], Callable[[], GyeonggiArrivalService], Callable[[], GyeonggiSamples]]
+
+# 경기 버스 줄의 이름(AdminService gyeonggi 차례). 뒤의 둘은 같은 포털 자료(버스도착정보)라 그 하루 한도를 나눠 쓴다
+GYEONGGI_CALLS = (("gyeonggiBus", "경기 버스 위치"), ("gyeonggiArrival", "경기 버스 도착(길찾기)"),
+                  ("gyeonggiSamples", "경기 버스 도착(운행 기록)"))
 PAGE_SIZE = 50
 DAILY_DAYS = 30   # 날짜별 가입 수를 보여 줄 날 수(오늘 포함)
 REASON_MAX = 200
@@ -84,7 +93,7 @@ RESET_NAME = "슝 회원"   # 로그인 방법을 모를 때(연결이 없는 �
 
 class AdminService:
     """store: 회원 DB(MemberService 의 것을 같이 쓴다). developer_ids: 서버 설정으로 정한 개발자 회원번호(MemberConfig 의 것).
-    live · health · bus · arrivals: 서버 상태를 읽을 서비스를 꺼내는
+    live · health · bus · arrivals · gyeonggi · usage: 서버 상태를 읽을 서비스를 꺼내는
     인자 없는 함수(없으면 그 칸을 빼고) — 회원 화면만 쓰는 시험 · 개발 서버가 지하철 · 버스 서비스를 만들지 않게 늦게 꺼낸다."""
 
     def __init__(self, store: MemberStore, *, developer_ids: frozenset[int] = frozenset(),
@@ -92,11 +101,13 @@ class AdminService:
                  health: Callable[[], HealthService] | None = None, bus: Callable[[], BusLiveService] | None = None,
                  arrivals: Callable[[], BusArrivalService] | None = None,
                  started_at: float | None = None, clock: Callable[[], float] = time.time,
-                 forget_reports: Callable[[int], int] | None = None):
+                 forget_reports: Callable[[int], int] | None = None,
+                 gyeonggi: Gyeonggi | None = None, usage: Callable[[], ApiUsageService] | None = None):
         self.store, self.clock, self.developer_ids = store, clock, developer_ids
         self.forget_reports = forget_reports   # 탈퇴 처리 때 그 회원의 버그 신고 지우기(runtime 이 잇는다)
         self.avatars = AvatarFiles(avatar_dir(store.path))   # 회원 서비스와 같은 사진 폴더(회원 DB 옆)
         self._live, self._health, self._bus, self._arrivals = live, health, bus, arrivals
+        self._gyeonggi, self._usage = gyeonggi, usage
         self.started_at = started_at if started_at is not None else clock()
 
     # ---- 회원 ----
@@ -238,15 +249,28 @@ class AdminService:
             if not getter:
                 continue
             service = getter()
-            try:
-                quota = service.ledger.view(now)
-                body["calls"].append({"key": key, "label": label, "used": quota["used"], "limit": quota["limit"], "day": quota["day"]})
-            except BusError:
-                body["calls"].append({"key": key, "label": label, "used": None, "limit": service.config.daily_limit, "day": None})
-                body["problems"].append({"key": f"quota:{key}", "text": f"{label} 호출 장부 파일을 읽지 못했어요"})
+            self._ledger_row(body, key, label, service, now)
             body["caches"].append({"key": key, "label": label, "entries": len(service.cache), "ageSeconds": None})
+        for (key, label), getter in zip(GYEONGGI_CALLS, self._gyeonggi or ()):
+            service = getter()
+            if service.config.key and service.config.mode in ("auto", "live"):   # 꺼진 것은 줄을 내지 않는다
+                self._ledger_row(body, key, label, service, now)
+        if self._usage:
+            usage = self._usage().view()
+            body["services"], body["servicesSince"] = usage["services"], usage["since"]
         if self._health:
             report = self._health().report()
             body["problems"] += [{"key": check["key"], "text": check["text"]} for check in report["checks"] if not check["ok"]]
             body["healthCheckedAt"] = report["checkedAt"]
         return body
+
+    @staticmethod
+    def _ledger_row(body: dict[str, Any], key: str, label: str,
+                    service: BusLiveService | BusArrivalService | GyeonggiSamples, now: float) -> None:
+        """버스 호출 장부 하나를 calls 한 줄로(못 읽으면 used 는 null 이고 problems 에도 적는다)."""
+        try:
+            quota = service.ledger.view(now)
+            body["calls"].append({"key": key, "label": label, "used": quota["used"], "limit": quota["limit"], "day": quota["day"]})
+        except BusError:
+            body["calls"].append({"key": key, "label": label, "used": None, "limit": service.config.daily_limit, "day": None})
+            body["problems"].append({"key": f"quota:{key}", "text": f"{label} 호출 장부 파일을 읽지 못했어요"})

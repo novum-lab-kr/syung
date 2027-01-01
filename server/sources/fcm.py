@@ -22,6 +22,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
+from server.sources.api_usage import status_kind, track
+
 if TYPE_CHECKING:   # 타입만
     from collections.abc import Callable
 
@@ -48,7 +50,8 @@ REGISTRATION_TOKEN = re.compile(r"[A-Za-z0-9_:-]{32,1024}")  # 앱이 준 FCM �
 REASON = re.compile(r"[A-Z_]{1,64}")
 # 이 토큰으로는 다시 보내지 않는다 — 앱이 지워졌거나(UNREGISTERED) 토큰이 틀렸거나(INVALID_ARGUMENT · 보내는 몸통은 서버가 정한 꼴이라
 # 이 까닭은 토큰 탓이다) 다른 Firebase 프로젝트의 토큰이다(SENDER_ID_MISMATCH)
-GONE_REASONS = frozenset({"UNREGISTERED", "INVALID_ARGUMENT", "SENDER_ID_MISMATCH"})
+UNREGISTERED = "UNREGISTERED"
+GONE_REASONS = frozenset({UNREGISTERED, "INVALID_ARGUMENT", "SENDER_ID_MISMATCH"})
 RSA_ALGORITHM = bytes.fromhex("06092a864886f70d010101" "0500")   # rsaEncryption + NULL
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")   # DigestInfo(SHA-256) 앞부분 — RFC 8017 9.2 주석 1
 PEM_LABEL = "PRIVATE" + " KEY"   # 머리글 글자를 이어 쓰지 않는다(커밋 검사가 진짜 개인키로 본다)
@@ -175,15 +178,18 @@ class AccessToken:
             if now < self._until:
                 return self._token
             form = urllib.parse.urlencode({"grant_type": GRANT_TYPE, "assertion": assertion(self._account, int(now))}).encode("ascii")
-            status, data = self._post(TOKEN_URL, form, {"Content-Type": "application/x-www-form-urlencoded"}, self._timeout)
-            try:
-                body: object = json.loads(data) if status == 200 else None
-            except ValueError:
-                body = None
-            row = cast("dict[str, Any]", body) if isinstance(body, dict) else {}
-            token, life = row.get("access_token"), row.get("expires_in")
-            if not isinstance(token, str) or not 0 < len(token) <= 4096 or not isinstance(life, int) or isinstance(life, bool) or life <= 0:
-                raise FcmError("token exchange")
+            with track("fcm") as call:   # 접근 토큰 받기도 구글을 부르는 것이라 같이 센다
+                status, data = self._post(TOKEN_URL, form, {"Content-Type": "application/x-www-form-urlencoded"}, self._timeout)
+                if status != 200:
+                    call.fail(status_kind(status))
+                try:
+                    body: object = json.loads(data) if status == 200 else None
+                except ValueError:
+                    body = None
+                row = cast("dict[str, Any]", body) if isinstance(body, dict) else {}
+                token, life = row.get("access_token"), row.get("expires_in")
+                if not isinstance(token, str) or not 0 < len(token) <= 4096 or not isinstance(life, int) or isinstance(life, bool) or life <= 0:
+                    raise FcmError("token exchange")
             self._token, self._until = token, now + min(life, ASSERTION_LIFE) - TOKEN_MARGIN
             return token
 
@@ -242,7 +248,10 @@ class FcmClient:
                     return FcmResult(0, "auth")
                 headers = {"Authorization": f"Bearer {bearer}", "Content-Type": "application/json; charset=utf-8"}
                 try:
-                    status, answer = self._post(self.url, body, headers, self._timeout)
+                    with track("fcm") as call:
+                        status, answer = self._post(self.url, body, headers, self._timeout)
+                        if status != 200 and _reason(answer) != UNREGISTERED:   # 지워진 앱은 FCM 이 제대로 답한 것이다
+                            call.fail(status_kind(status))
                 except OSError:
                     return FcmResult(0, "unreachable")
                 if status == 401 and not attempt and self.token.expire():

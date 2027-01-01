@@ -15,6 +15,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, cast
 
+from server.sources.api_usage import REJECTED, track
+
 URL = "https://business.juso.go.kr/addrlink/addrEngApi.do"
 NOT_KEYWORD = re.compile(r"[^가-힣0-9 \-]")
 
@@ -36,18 +38,20 @@ def english_address(key: str, address: str, timeout: float = 3.0) -> str | None:
     form = urllib.parse.urlencode({"confmKey": key, "currentPage": 1, "countPerPage": 5,
                                    "keyword": word, "resultType": "json"}).encode()
     req = urllib.request.Request(URL, data=form, headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            body: object = json.load(r)
-    except http.client.HTTPException as error:   # 응답이 중간에 끊겨도(IncompleteRead) 통신 실패로 — 받는 쪽은 OSError 만 본다
-        raise OSError(f"juso: {type(error).__name__}") from error
-    results: object = cast("dict[str, Any]", body).get("results") if isinstance(body, dict) else None
-    common: object = cast("dict[str, Any]", results).get("common") if isinstance(results, dict) else None
-    if not isinstance(results, dict) or not isinstance(common, dict):
-        raise ValueError("juso: unexpected body")
-    code: object = cast("dict[str, Any]", common).get("errorCode")
-    if str(code) != "0":
-        raise ValueError(f"juso errorCode {code}")   # 사용자에게 안 보이는 글(places 가 받아 한국어 주소로 둔다)
+    with track("juso") as call:
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                body: object = json.load(r)
+        except http.client.HTTPException as error:   # 응답이 중간에 끊겨도(IncompleteRead) 통신 실패로 — 받는 쪽은 OSError 만 본다
+            raise OSError(f"juso: {type(error).__name__}") from error
+        results: object = cast("dict[str, Any]", body).get("results") if isinstance(body, dict) else None
+        common: object = cast("dict[str, Any]", results).get("common") if isinstance(results, dict) else None
+        if not isinstance(results, dict) or not isinstance(common, dict):
+            raise ValueError("juso: unexpected body")
+        code: object = cast("dict[str, Any]", common).get("errorCode")
+        if str(code) != "0":
+            call.fail(REJECTED)
+            raise ValueError(f"juso errorCode {code}")   # 사용자에게 안 보이는 글(places 가 받아 한국어 주소로 둔다)
     rows: object = cast("dict[str, Any]", results).get("juso") or []
     found: set[str] = set()
     exact: set[str] = set()

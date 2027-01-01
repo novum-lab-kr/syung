@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, cast
 
+from server.sources.api_usage import track
+
 PAGE = 500          # 한 번에 받는 최대 건수(계약)
 MAX_PLACES = 10000  # 이보다 많다고 하면 받지 않는다(잘못된 답에 끝없이 돌지 않게)
 
@@ -29,14 +31,15 @@ def fetch_page(api_url: str, box: tuple[float, float, float, float], offset: int
     south, north, west, east = box
     query = urllib.parse.urlencode({"minLat": south, "maxLat": north, "minLng": west, "maxLng": east, "limit": PAGE, "offset": offset})
     request = urllib.request.Request(f"{api_url}/v1/heritage/map?{query}", headers={"User-Agent": "syung-fun-places/1.0"})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        raw: object = json.load(response)
-    if not isinstance(raw, dict):
-        raise NaruError("BAD_BODY")
-    body = cast("dict[str, Any]", raw)
-    total, items = body.get("total"), body.get("items")
-    if not isinstance(total, int) or not isinstance(items, list):
-        raise NaruError("BAD_BODY")
+    with track("naru"):
+        with urllib.request.urlopen(request, timeout=20) as response:
+            raw: object = json.load(response)
+        if not isinstance(raw, dict):
+            raise NaruError("BAD_BODY")
+        body = cast("dict[str, Any]", raw)
+        total, items = body.get("total"), body.get("items")
+        if not isinstance(total, int) or not isinstance(items, list):
+            raise NaruError("BAD_BODY")
     return total, [cast("dict[str, Any]", item) for item in cast("list[Any]", items) if isinstance(item, dict)]
 
 

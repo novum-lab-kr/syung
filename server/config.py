@@ -511,6 +511,16 @@ class FcmConfig:
 
 
 @dataclass
+class ApiUsageConfig:
+    """바깥 API 사용 기록(관리 화면 '서버 상태')을 둘 폴더 — 안에 api-usage.json 하나."""
+    state_dir: Path = Path("/var/lib/subway-live")
+
+    @classmethod
+    def from_env(cls) -> ApiUsageConfig:
+        return cls(state_dir=Path(_env("SYUNG_API_USAGE_DIR", "/var/lib/subway-live")))
+
+
+@dataclass
 class CrowdConfig:
     """서울 실시간 혼잡도(/api/crowd, 2026-12-01): 열린데이터광장 citydata_ppltn(OA-21778 · 한 번에 한 장소) 121곳 +
     장소 영역(data/crowd/areas.json ← pipeline/build_crowd_areas.py). 키는 문화행사와 같은 SEOUL_OPENAPI_KEY(「일반 인증키」) —
