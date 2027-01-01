@@ -21,6 +21,8 @@
   .basis{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
   table{width:100%;border-collapse:collapse;font-size:14px}
   th,td{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+  /* 폰 폭 — 첫 칸이 글자 하나 폭으로 눌리지 않게 폭을 준다(영어는 원래 정상이라 두었다) */
+  @media (max-width:600px){main:not(:lang(en)) :is(th,td):first-child{width:28%}}
   a{color:inherit;text-underline-offset:2px}
   .prevail{margin:0 0 20px;font-size:14px;color:var(--muted)}
   /* 언어별 본문 — 고른 언어 하나만 보인다(스크립트가 꺼지면 한국어) */
@@ -46,7 +48,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <main lang="ko" data-title="슝 위치기반서비스 이용약관">
 <h1>슝 위치기반서비스 이용약관</h1>
 <p>이 약관은 슝(<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 과 슝 앱)이 이용자의 위치를 쓰는 서비스에 대해 정합니다.
-슝이 지금 코드로 위치를 어떻게 쓰는지 사실만 적었습니다.</p>
+슝이 위치를 어떻게 쓰는지 사실만 적었습니다.</p>
 
 <h2>1. 사업자</h2>
 <p>상호: 노붐랩(Novum Lab) · 대표자: 김은주 · 주소: 서울특별시 중랑구 묵동 60-8 · 연락처: mcsung@novum-lab.com</p>
@@ -98,7 +100,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <p class="prevail">This document is a translation of the Korean version. If the translation and the Korean version differ, the Korean version prevails.</p>
 <h1>슝 Location-Based Service Terms</h1>
 <p>These terms cover the services in which 슝 (<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> and the 슝 app) uses the user's location.
-They state only the facts of how 슝 currently uses location in its code.</p>
+They state only the facts of how 슝 currently uses location.</p>
 
 <h2>1. Business operator</h2>
 <p>Business name: 노붐랩 (Novum Lab) · Representative: 김은주 · Address: 60-8 Muk-dong, Jungnang-gu, Seoul, Republic of Korea · Contact: mcsung@novum-lab.com</p>
@@ -150,7 +152,7 @@ Location · station names · start points · destinations are not sent to the ma
 <p class="prevail">この文書は韓国語版を翻訳したものです。翻訳文と韓国語版の内容が異なる場合は、韓国語版が優先します。</p>
 <h1>슝 位置情報サービス利用規約</h1>
 <p>この規約は、슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> と 슝 アプリ）が利用者の位置を使うサービスについて定めます。
-슝 が現在のコードで位置をどのように使っているか、事実だけを記載しました。</p>
+슝 が現在、位置をどのように使っているか、事実だけを記載しました。</p>
 
 <h2>1. 事業者</h2>
 <p>商号：노붐랩（Novum Lab）・代表者：김은주・住所：ソウル特別市中浪区墨洞60-8・連絡先：mcsung@novum-lab.com</p>
@@ -202,7 +204,7 @@ Location · station names · start points · destinations are not sent to the ma
 <p class="prevail">本文件是韩语版的译文。译文与韩语版内容不一致时，以韩语版为准。</p>
 <h1>슝 位置服务条款</h1>
 <p>本条款规定 슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 及 슝 应用）使用用户位置的服务。
-仅如实记载 슝 当前代码如何使用位置。</p>
+仅如实记载 슝 当前如何使用位置。</p>
 
 <h2>1. 经营者</h2>
 <p>商号：노붐랩（Novum Lab）· 代表人：김은주 · 地址：首尔特别市中浪区墨洞60-8 · 联系方式：mcsung@novum-lab.com</p>
@@ -254,7 +256,7 @@ Location · station names · start points · destinations are not sent to the ma
 <p class="prevail">本文件為韓文版的譯文。譯文與韓文版內容不一致時，以韓文版為準。</p>
 <h1>슝 定位服務條款</h1>
 <p>本條款規定 슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 及 슝 App）使用使用者位置的服務。
-僅如實記載 슝 目前程式碼如何使用位置。</p>
+僅如實記載 슝 目前如何使用位置。</p>
 
 <h2>1. 業者</h2>
 <p>商號：노붐랩（Novum Lab）· 代表人：김은주 · 地址：首爾特別市中浪區墨洞60-8 · 聯絡方式：mcsung@novum-lab.com</p>
