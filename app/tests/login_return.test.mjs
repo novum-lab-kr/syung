@@ -13,7 +13,7 @@ const CODE = 'c'.repeat(43);   // 서버 일회용 코드(secrets.token_urlsafe(
 const STUBS = {
   'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
   'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined;',   // 설정에서 고른 언어 없음(i18n/t.ts) → 기기 언어
-  'expo-apple-authentication': 'export const isAvailableAsync = async () => true; export const signInAsync = async (options) => { globalThis.__asked = options; return { identityToken: "apple-token", fullName: { givenName: "민", familyName: null } }; }; export const AppleAuthenticationScope = { FULL_NAME: 0, EMAIL: 1 };',
+  'expo-apple-authentication': 'export const isAvailableAsync = async () => true; export const signInAsync = async (options) => { globalThis.__asked = options; return { identityToken: "apple-token", fullName: { givenName: "민", familyName: null }, ...globalThis.__appleMore }; }; export const AppleAuthenticationScope = { FULL_NAME: 0, EMAIL: 1 };',
   'expo-crypto': 'export const CryptoDigestAlgorithm = {}; export const digestStringAsync = async () => "";',
   'expo-web-browser': 'export const openAuthSessionAsync = async () => globalThis.__opened;',
   'react-native': "export const Platform = { OS: 'ios' };",
@@ -75,4 +75,25 @@ test('기본 Apple 로그인은 이름만 묻고 · 받은 이름은 그대로 �
   assert.equal(result.kind, 'ok');
   assert.deepEqual(globalThis.__asked.requestedScopes, [0], 'FULL_NAME 만');
   assert.deepEqual(globalThis.__calls, [{ method: 'POST', path: '/api/auth/apple/native', body: { identityToken: 'apple-token', nonce: VERIFIER, fullName: { givenName: '민' } } }]);
+});
+
+// 2027-01-01: 탈퇴할 때 Apple 연결을 끊게 서버가 쓸 코드(한 번 · 5분) — 선택 칸이라 없으면 칸째 뺀다
+test('Apple 이 준 authorizationCode 를 그대로 서버에 보내고 · 없으면 칸을 빼고 로그인한다', async () => {
+  const base = { identityToken: 'apple-token', nonce: VERIFIER, fullName: { givenName: '민' } };
+  for (const [given, sent] of [
+    [{ authorizationCode: 'apple-code' }, { ...base, authorizationCode: 'apple-code' }],
+    [{ authorizationCode: null }, base],
+    [{ authorizationCode: '' }, base],
+    [{}, base],
+  ]) {
+    globalThis.__calls = [];
+    globalThis.__appleMore = given;
+    const result = await startLogin({ provider: 'apple', browser: true, native: true });
+    assert.equal(result.kind, 'ok');
+    assert.equal(globalThis.__calls.length, 1);
+    assert.deepEqual(globalThis.__calls[0].body, sent);
+    assert.equal('authorizationCode' in globalThis.__calls[0].body, 'authorizationCode' in sent);
+    assert.ok(!JSON.stringify(result).includes('apple-code'), '코드는 로그인 결과에 남기지 않는다');
+  }
+  delete globalThis.__appleMore;
 });

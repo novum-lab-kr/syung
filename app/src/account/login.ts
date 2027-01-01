@@ -143,11 +143,12 @@ async function nativeApple(): Promise<LoginResult | 'browser'> {
     return { kind: 'error', message: LOGIN_FAILED };
   }
   if (!credential.identityToken) return { kind: 'error', message: LOGIN_FAILED };
-  // authorizationCode 는 보내지 않는다(계약)
+  // 탈퇴할 때 서버가 Apple 연결을 끊는 데 쓰는 코드(한 번 · 5분) — 받은 그대로 보내기만 하고 저장 · 기록하지 않는다. 없으면 칸을 뺀다
+  const { authorizationCode } = credential;
   const fullName = fullNameOf(credential.fullName);
   let reply: Reply;
   try {
-    reply = await call('POST', '/api/auth/apple/native', { identityToken: credential.identityToken, nonce, ...(fullName ? { fullName } : {}) }, { auth: false });
+    reply = await call('POST', '/api/auth/apple/native', { identityToken: credential.identityToken, nonce, ...(fullName ? { fullName } : {}), ...(authorizationCode ? { authorizationCode } : {}) }, { auth: false });
   } catch {
     return { kind: 'error', message: t('login.offline') };
   }
