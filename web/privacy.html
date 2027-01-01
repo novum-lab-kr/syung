@@ -72,7 +72,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <h2>2. 처리하는 항목과 보유 기간</h2>
 <table>
   <tr><th>언제</th><th>항목</th><th>보유 기간</th></tr>
-  <tr><td>가입 · 로그인(카카오 · 구글 · Apple 중 고른 것)</td><td>로그인 서비스 종류, 그 서비스의 회원번호, 닉네임(카카오 닉네임 · 구글 이름, Apple 은 받지 않음 — 이용자가 내 정보에서 고칠 수 있음), 가입 시각</td><td>탈퇴할 때까지</td></tr>
+  <tr><td>가입 · 로그인(카카오 · 구글 · Apple 중 고른 것)</td><td>로그인 서비스 종류, 그 서비스의 회원번호, 닉네임(카카오 닉네임 · 구글 이름, Apple 이름(슝 앱에서 처음 가입할 때 Apple 이 알려 준 경우만 · 웹에서는 받지 않음) — 이용자가 내 정보에서 고칠 수 있음), 가입 시각</td><td>탈퇴할 때까지</td></tr>
   <tr><td>로그인 유지</td><td>로그인 표(쿠키)의 해시값, 만든 시각 · 끝나는 시각, 마지막으로 쓴 시각(1시간 단위로만 고쳐 씀)</td><td>30일 또는 로그아웃 · 탈퇴할 때까지</td></tr>
   <tr><td>내 통계(로그인한 동안)</td><td>날짜(한국 날짜)별 · 종류별 사용 횟수만 — 슝을 연 번, 길찾기 결과를 받은 번, 승차권 뒷면을 본 번. 위치 · 검색어 · 출발지 · 도착지 · 시각은 저장하지 않음</td><td>1년(1년 지난 날짜의 기록은 매일 지움) 또는 탈퇴할 때까지</td></tr>
   <tr><td>위치 동의 기록(로그인한 동안)</td><td>위치 이용에 동의하거나 철회한 시각, 동의한 약관 판, 웹인지 앱인지, 서버가 받은 시각 — 위치는 담지 않음. 로그인하기 전에 이 기기에서 한 동의는 로그인할 때 보냄(그 회원의 기록이 없을 때만 남김)</td><td>탈퇴할 때까지(회원마다 최근 100번까지)</td></tr>
@@ -231,7 +231,7 @@ If you use the map · trains · buses · directions without logging in, no membe
 <h2>2. Items processed and retention periods</h2>
 <table>
   <tr><th>When</th><th>Items</th><th>Retention period</th></tr>
-  <tr><td>Sign-up · login (whichever of Kakao · Google · Apple is chosen)</td><td>Type of login service, the member number of that service, nickname (Kakao nickname · Google name, not received from Apple — the user can change it in My info), sign-up time</td><td>Until account deletion</td></tr>
+  <tr><td>Sign-up · login (whichever of Kakao · Google · Apple is chosen)</td><td>Type of login service, the member number of that service, nickname (Kakao nickname · Google name, Apple name (only if Apple provides it at first sign-up in the 슝 app · not received on the web) — the user can change it in My info), sign-up time</td><td>Until account deletion</td></tr>
   <tr><td>Keeping logged in</td><td>Hash of the login token (cookie), creation time · expiry time, last used time (updated only in 1-hour units)</td><td>30 days or until logout · account deletion</td></tr>
   <tr><td>My stats (while logged in)</td><td>Only usage counts per date (Korean date) · per type — times 슝 was opened, times directions results were received, times the back of a ticket was viewed. Location · search terms · start points · destinations · times are not stored</td><td>1 year (records for dates more than 1 year old are deleted daily) or until account deletion</td></tr>
   <tr><td>Location consent records (while logged in)</td><td>Time you consented to or withdrew consent for location use, version of the terms consented to, whether it was web or app, time the server received it — no location is included. Consent given on this device before login is sent when you log in (kept only if the member has no record yet)</td><td>Until account deletion (up to the latest 100 per member)</td></tr>
@@ -390,7 +390,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <h2>2. 処理する項目と保有期間</h2>
 <table>
   <tr><th>いつ</th><th>項目</th><th>保有期間</th></tr>
-  <tr><td>登録・ログイン（カカオ・Google・Apple のうち選んだもの）</td><td>ログインサービスの種類、そのサービスの会員番号、ニックネーム（カカオのニックネーム・Google の名前、Apple からは受け取らない — 利用者がマイ情報で変更可能）、登録時刻</td><td>退会するまで</td></tr>
+  <tr><td>登録・ログイン（カカオ・Google・Apple のうち選んだもの）</td><td>ログインサービスの種類、そのサービスの会員番号、ニックネーム（カカオのニックネーム・Google の名前、Apple の名前（슝 アプリで初めて登録するときに Apple が知らせた場合のみ・ウェブでは受け取らない）— 利用者がマイ情報で変更可能）、登録時刻</td><td>退会するまで</td></tr>
   <tr><td>ログインの維持</td><td>ログイン票（Cookie）のハッシュ値、作成時刻・終了時刻、最後に使った時刻（1時間単位でのみ更新）</td><td>30日またはログアウト・退会するまで</td></tr>
   <tr><td>マイ統計（ログインしている間）</td><td>日付（韓国の日付）別・種類別の利用回数のみ — 슝 を開いた回数、経路検索の結果を受け取った回数、乗車券の裏面を見た回数。位置・検索語・出発地・到着地・時刻は保存しない</td><td>1年（1年を過ぎた日付の記録は毎日削除）または退会するまで</td></tr>
   <tr><td>位置情報の同意記録（ログインしている間）</td><td>位置情報の利用に同意または撤回した時刻、同意した規約の版、ウェブかアプリか、サーバーが受け取った時刻 — 位置は含まない。ログイン前にこの端末で行った同意はログイン時に送信（その会員の記録がない場合のみ残す）</td><td>退会するまで（会員ごとに直近100回まで）</td></tr>
@@ -549,7 +549,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <h2>2. 处理的项目和保存期限</h2>
 <table>
   <tr><th>何时</th><th>项目</th><th>保存期限</th></tr>
-  <tr><td>注册 · 登录（Kakao · Google · Apple 中所选的一种）</td><td>登录服务类型、该服务的会员编号、昵称（Kakao 昵称 · Google 名字，不从 Apple 获取 — 用户可在我的信息中修改）、注册时间</td><td>至注销为止</td></tr>
+  <tr><td>注册 · 登录（Kakao · Google · Apple 中所选的一种）</td><td>登录服务类型、该服务的会员编号、昵称（Kakao 昵称 · Google 名字 · Apple 姓名（仅限在 슝 应用首次注册时 Apple 提供的情况 · 网页版不获取） — 用户可在我的信息中修改）、注册时间</td><td>至注销为止</td></tr>
   <tr><td>保持登录</td><td>登录凭证（Cookie）的哈希值、创建时间 · 结束时间、最后使用时间（仅以1小时为单位更新）</td><td>30天或至退出登录 · 注销为止</td></tr>
   <tr><td>我的统计（登录期间）</td><td>仅按日期（韩国日期）· 按类型统计的使用次数 — 打开 슝 的次数、获取路线查询结果的次数、查看乘车券背面的次数。不保存位置 · 搜索词 · 起点 · 终点 · 时间</td><td>1年（超过1年的日期记录每天删除）或至注销为止</td></tr>
   <tr><td>位置同意记录（登录期间）</td><td>同意或撤回使用位置的时间、所同意的条款版本、网页还是应用、服务器收到的时间 — 不包含位置。登录前在本设备上作出的同意会在登录时发送（仅在该会员没有记录时保存）</td><td>至注销为止（每位会员最多保留最近100次）</td></tr>
@@ -708,7 +708,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <h2>2. 處理的項目和保存期間</h2>
 <table>
   <tr><th>何時</th><th>項目</th><th>保存期間</th></tr>
-  <tr><td>註冊 · 登入（Kakao · Google · Apple 中所選的一種）</td><td>登入服務類型、該服務的會員編號、暱稱（Kakao 暱稱 · Google 名字，不從 Apple 取得 — 使用者可在我的資訊中修改）、註冊時間</td><td>至刪除帳號為止</td></tr>
+  <tr><td>註冊 · 登入（Kakao · Google · Apple 中所選的一種）</td><td>登入服務類型、該服務的會員編號、暱稱（Kakao 暱稱 · Google 名字 · Apple 姓名（僅限在 슝 App 首次註冊時 Apple 提供的情況 · 網頁版不取得） — 使用者可在我的資訊中修改）、註冊時間</td><td>至刪除帳號為止</td></tr>
   <tr><td>保持登入</td><td>登入憑證（Cookie）的雜湊值、建立時間 · 結束時間、最後使用時間（僅以1小時為單位更新）</td><td>30天或至登出 · 刪除帳號為止</td></tr>
   <tr><td>我的統計（登入期間）</td><td>僅按日期（韓國日期）· 按類型統計的使用次數 — 開啟 슝 的次數、取得路線查詢結果的次數、查看乘車券背面的次數。不儲存位置 · 搜尋字詞 · 起點 · 終點 · 時間</td><td>1年（超過1年的日期紀錄每天刪除）或至刪除帳號為止</td></tr>
   <tr><td>位置同意紀錄（登入期間）</td><td>同意或撤回使用位置的時間、所同意的條款版本、網頁還是 App、伺服器收到的時間 — 不包含位置。登入前在此裝置上作出的同意會在登入時傳送（僅在該會員沒有紀錄時儲存）</td><td>至刪除帳號為止（每位會員最多保留最近100次）</td></tr>
