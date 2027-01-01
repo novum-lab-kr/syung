@@ -44,7 +44,12 @@ globalThis.require = (name) => (name === 'expo-task-manager' ? taskManager : loc
 
 const STUBS = {
   'expo-localization': "export const getLocales = () => [{ languageTag: 'ko-KR' }];",   // 화면 글은 한국어(i18n/t.ts)
-  'expo-secure-store': 'export const getItem = () => null; export const setItem = () => undefined;',   // 설정에서 고른 언어 없음(i18n/t.ts) → 기기 언어
+  // 설정에서 고른 언어 없음(i18n/t.ts) → 기기 언어 · 위치 동의는 이미 한 기기(실제 locationConsent.ts 가 읽는다)
+  'expo-secure-store': `const box = new Map([['syung.location-consent', '2026-12-01T00:00:00.000Z']]);
+export const getItem = (key) => box.get(key) ?? null; export const setItem = (key, value) => { box.set(key, value); };
+export const setItemAsync = async (key, value) => { box.set(key, value); }; export const deleteItemAsync = async (key) => { box.delete(key); };`,
+  react: 'export const useSyncExternalStore = () => undefined;',
+  '../account/session': 'export const recordLocationConsent = () => undefined; export const whenSignedIn = () => undefined;',
   expo: 'export const requireOptionalNativeModule = () => ({});',
   'react-native': `export const AppState = { get currentState() { return globalThis.fakeBackground.appState; }, addEventListener: (_event, listener) => { globalThis.fakeBackground.appListeners.push(listener); return { remove() {} }; } };
 export const Platform = { get OS() { return globalThis.fakeBackground.os; } };`,
@@ -75,6 +80,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 mock.timers.enable({ apis: ['Date'], now: 1_000_000_000 });
 const background = await import('../src/map/rideBackground.ts');
+const consent = await import('../src/map/locationConsent.ts');
 
 const settle = async () => { for (let round = 0; round < 8; round++) await new Promise((resolve) => setImmediate(resolve)); };
 const shareOn = (on) => { fake.share.state = { stage: on ? 'on' : 'off' }; for (const listener of fake.share.listeners) listener(); };
@@ -167,6 +173,59 @@ test('끄기에 실패하면 꺼졌다고 적지 않고 다음 위치가 올 때
   await settle();
   assert.equal(fake.stops, 2, '다시 끈다');
   assert.equal(fake.running, false);
+  await reset();
+});
+
+// 2026-12-31 이슈: 타고 가는 중에 위치 동의를 철회해도 그 타고 가기가 끝날 때까지 잠금 중 위치를 받았다
+const agreeAgain = async () => { const asked = consent.ensureLocationConsent(); consent.answerConsent(true); await asked; };
+for (const os of ['ios', 'android']) {
+  for (const [name, follow] of [['공유 중', shareOn], ['잠금 화면 활동', activity]]) {
+    test(`${os} · ${name}: 위치 동의를 철회하면 바로 끄고 · 다시 동의하면 이어서 받는다`, async () => {
+      await reset();
+      fake.os = os;
+      background.setRideBackground(plan());
+      follow(true);
+      await settle();
+      assert.equal(fake.running, true, '동의한 상태에서는 받는다');
+      try {
+        consent.withdrawConsent();
+        await settle();
+        assert.equal(fake.running, false, '철회하면 바로 끈다');
+        fake.appState = 'background';
+        for (const listener of fake.appListeners) listener('background');
+        fake.appState = 'active';
+        for (const listener of fake.appListeners) listener('active');
+        await settle();
+        assert.equal(fake.started, 1, '잠갔다 열어도 동의 없이는 다시 켜지 않는다');
+      } finally { await agreeAgain(); }
+      await settle();
+      assert.equal(fake.running, true, '다시 동의하면 같은 타고 가기를 이어 받는다');
+      assert.equal(fake.started, 2);
+      fake.os = 'android';
+      await reset();
+    });
+  }
+}
+
+test('철회 때 끄기에 실패해도 그 뒤 온 위치는 쓰지 않고 다시 끈다', async () => {
+  await reset();
+  const heard = [];
+  const stopHearing = background.onRideFix((spot) => heard.push(spot));
+  background.setRideBackground(plan());
+  shareOn(true);
+  await settle();
+  await fix();
+  assert.equal(heard.length, 1, '동의한 상태에서는 판정에 넘긴다');
+  try {
+    fake.stopFails = 1;
+    consent.withdrawConsent();
+    await settle();
+    assert.equal(fake.running, true, '한 번 실패');
+    await fix();
+    await settle();
+    assert.equal(heard.length, 1, '철회 뒤 위치는 버린다');
+    assert.equal(fake.running, false, '다시 끈다');
+  } finally { stopHearing(); await agreeAgain(); }
   await reset();
 });
 

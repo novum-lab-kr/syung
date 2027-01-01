@@ -84,19 +84,23 @@ export function rideShareBegin(from: string | null) {
 // 길은 잠금 화면 맡김과 같이 서버가 남기는 칸만 보낸다(그림 자리 좌표는 안 실음 · liveActivity planForServer). 같은 길이면 같은 legs 를 넘긴다 — 웹 모듈이 legs 가 바뀌었을 때만 PUT 한다
 // 버스 정류장 이름이 새로 오면(rideBusStops — 버스 자료가 늦게 옴) 추린 길을 다시 만들어 한 번 PUT 한다
 const trimmed = new WeakMap<RoutePlan, { plan: { arrives: string; legs: readonly unknown[] }; stops: ReturnType<typeof rideBusStops> }>();
+let rideNow: Parameters<typeof sender.ride>[0] = null;   // 지금 넘겨 둔 길(철회 뒤 단추를 되살릴 때 쓴다)
 export function rideShareFollow(plan: RoutePlan | null, to: string) {
-  if (!plan || !to || typeof plan.arrives !== 'string') { sender.ride(null); return; }
+  if (!plan || !to || typeof plan.arrives !== 'string') { rideNow = null; sender.ride(null); return; }
   let kept = trimmed.get(plan);
   if (!kept || kept.stops !== rideBusStops()) { kept = { plan: { arrives: plan.arrives, legs: planForServer(plan).legs }, stops: rideBusStops() }; trimmed.set(plan, kept); }
-  sender.ride({ plan: kept.plan, toName: to, fromName, startedMs });
+  rideNow = { plan: kept.plan, toName: to, fromName, startedMs };
+  sender.ride(rideNow);
 }
 
 // 지금 자리(다리 rideLeg — 바뀔 때만 · null = 그만둠 · 도착)
 let lastSpot: RideLegState | null = null;   // 마지막으로 안 자리 — 도착 때 붙들기를 풀 자리(웹은 도착 카드보다 rideLeg null 을 먼저 보낸다)
+let spotNow: RideLegState | null = null;    // 지금 넘겨 둔 자리(도착 · 그만둠이면 null)
 let arrivalSent = false;   // 이번 타고 가기에서 도착으로 붙들기를 풀었다(다시 보여 연기를 붙인 도착 카드에 또 보내지 않게)
 export function rideShareLeg(now: RideLeg | null) {
   const state: RideLegState | null = now;   // 다리 RideLeg 는 웹 RideLegState 와 같은 칸
   if (state) lastSpot = state;
+  spotNow = state;
   sender.leg(state);
 }
 
@@ -108,6 +112,7 @@ export function rideShareArrived() {
   arrivalSent = true;
   if (lastSpot) sender.leg(lastSpot);   // 이미 rideLeg null 로 비운 자리를 잠깐 되살려 그 자리로 푼다(같은 자리라 hold PUT 은 다시 안 나간다)
   sender.arrived();
+  spotNow = null;
   sender.leg(null);   // 앞에 올 때 다시 붙들어도(rideLock holding(true)) 옛 자리로 hold PUT 이 나가지 않게
 }
 
@@ -116,11 +121,20 @@ export function rideShareEnded(arrived: boolean) {
   sender.ended(arrived);
   sender.holding(true);   // 도착으로 풀었던 붙들기를 다음 타고 가기를 위해 기본으로(공유가 꺼진 뒤라 PUT 은 안 나간다)
   lastSpot = null;
+  rideNow = null;
+  spotNow = null;
   arrivalSent = false;
   fromName = null;
   saveKept(FROM_KEY, null);
   startedMs = undefined;
   saveKept(STARTED_KEY, null);
+}
+
+// 위치 동의 철회: 공유를 바로 끈다(만드는 중 · 이어 갈 것도 — 서버에는 DELETE). 타고 가기는 이어지니 길 · 자리는 다시 넘겨 공유 단추를 남긴다(다시 켜는 것은 사용자가 누를 때만)
+export function rideShareWithdrawn() {
+  sender.ended(false);
+  sender.ride(rideNow);
+  sender.leg(spotNow);
 }
 
 // 지도 카드(다리 rideCard)마다: 타는 동안은 길 · 목적지를 넘기고(도착 카드면 붙들기도 풀고), 카드가 없어지면 끝 — 도착 카드 뒤의 끝이면 끄지 않는다(받는 쪽 「도착했어요」).

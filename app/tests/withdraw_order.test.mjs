@@ -84,6 +84,7 @@ function open() {
     run(SCREEN, {
       useEffect: parent.useEffect, whenWithdrawn: consent.whenWithdrawn, forgetHere, map, readyNow: { current: true },
       setJourney: () => undefined, setSelected: () => undefined, forgetLiveMemory: () => null,
+      rideShareWithdrawn: () => undefined, forgetLockFix: () => undefined,
     });
     const onFollowing = run(`return (${ON_FOLLOWING});`, { setFollowing });
     geo = run(`${WEB_MAP}\nreturn geo;`, { useRef: child.useRef, useEffect: child.useEffect, createGeoAnswer, webView, onFollowing });

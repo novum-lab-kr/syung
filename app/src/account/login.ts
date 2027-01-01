@@ -135,7 +135,7 @@ async function nativeApple(): Promise<LoginResult | 'browser'> {
     // Apple 에는 sha256 소문자 hex 를 넘기고 서버에는 원래 값을 보낸다(서버가 토큰 nonce 와 대조 · 한 번만)
     const hashed = (await digestStringAsync(CryptoDigestAlgorithm.SHA256, nonce)).toLowerCase();
     credential = await AppleAuthentication.signInAsync({
-      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME],   // 이름만 — 이메일은 쓰지 않으니 묻지 않는다
       nonce: hashed,
     });
   } catch (error) {
@@ -143,7 +143,7 @@ async function nativeApple(): Promise<LoginResult | 'browser'> {
     return { kind: 'error', message: LOGIN_FAILED };
   }
   if (!credential.identityToken) return { kind: 'error', message: LOGIN_FAILED };
-  // email · authorizationCode 는 보내지 않는다(계약)
+  // authorizationCode 는 보내지 않는다(계약)
   const fullName = fullNameOf(credential.fullName);
   let reply: Reply;
   try {

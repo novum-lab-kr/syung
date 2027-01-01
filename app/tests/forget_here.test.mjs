@@ -63,6 +63,7 @@ async function launch() {
     const names = {
       useEffect, ready, readyNow, map, send, ...forget, whenWithdrawn: consent.whenWithdrawn,
       setJourney: () => undefined, setSelected: () => undefined, forgetLiveMemory: () => null,
+      rideShareWithdrawn: () => undefined, forgetLockFix: () => undefined,
       useSession: () => ({ status: 'in' }), rideLogDeveloperOf: () => true, bootSession: () => undefined,
     };
     new Function(...Object.keys(names), body)(...Object.values(names));

@@ -55,13 +55,14 @@ globalThis.fetch = async (url, init = {}) => {
   calls.push({ url: String(url), method, headers: { ...init.headers }, body: init.body ? JSON.parse(init.body) : undefined });
   const queued = method === 'GET' ? firstGets.shift() : undefined;
   if (queued === 'offline') throw new TypeError('Network request failed');
+  if (answers[method] === 'offline') throw new TypeError('Network request failed');
   const [status, body] = queued ?? answers[method];
   return new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 };
 const settle = async () => { for (let turn = 0; turn < 5; turn += 1) await new Promise((done) => setTimeout(done, 0)); };
 
 globalThis.__keychain.set('syung.session', 'tok-test');   // 가짜 토큰(이 시험 안에서만)
-const { rideShare, rideShareBegin, rideShareEnded, rideShareFollow, rideShareLeg, shareLink } = await import('../src/map/rideShare.ts');
+const { rideShare, rideShareBegin, rideShareEnded, rideShareFollow, rideShareLeg, rideShareWithdrawn, shareLink } = await import('../src/map/rideShare.ts');
 
 const PLAN = { arrives: '18:40', legs: [
   { type: 'walk', seconds: 300, path: [[127.0, 37.5], [127.01, 37.51]], from: '집', to: '강남' },
@@ -194,6 +195,51 @@ test('도착 전에 끝내면 DELETE · 다음 길은 출발 이름 없이(null)
   const stopped = calls.shift();
   assert.equal(stopped.method, 'DELETE');
   assert.equal(stopped.headers['X-Requested-With'], 'syung');
+});
+
+test('위치 동의를 철회하면 공유를 바로 끄고(DELETE) 더 보내지 않는다 · 같은 타고 가기에서 다시 공유할 수 있다', async () => {
+  rideShareBegin(null);
+  rideShareFollow(PLAN, '잠실');
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  rideShare.press();
+  await rideShare.start();
+  assert.equal(rideShare.state.stage, 'on');
+  calls.length = 0;
+  answers.DELETE = 'offline';   // 끊겨 있어도 앱은 바로 멈춘다
+  try {
+    rideShareWithdrawn();
+    assert.equal(rideShare.state.stage, 'off', '답을 기다리지 않고 꺼진다');
+    await settle();
+  } finally { answers.DELETE = [204, null]; }
+  rideShareLeg({ leg: 1, step: 'ride', trainNo: '2231' });
+  await settle();
+  assert.deepEqual(calls.map((call) => call.method), ['DELETE'], '철회 뒤 자리가 바뀌어도 보내지 않는다');
+  assert.equal(rideShare.state.shown, true, '공유 단추는 남는다');
+  rideShare.press();
+  await rideShare.start();
+  assert.equal(rideShare.state.stage, 'on', '다시 공유');
+  assert.equal(calls.at(-1).method, 'POST');
+  rideShareEnded(false);
+  await settle();
+});
+
+test('공유를 만드는 중에 철회하면 만들어진 공유를 지우고 켜지 않는다', async () => {
+  rideShareBegin(null);
+  rideShareFollow(PLAN, '잠실');
+  rideShareLeg({ leg: 0, step: 'walk', trainNo: null });
+  await settle();
+  calls.length = 0;
+  rideShare.press();
+  const making = rideShare.start();
+  while (!calls.some((call) => call.method === 'POST')) await Promise.resolve();
+  rideShareWithdrawn();
+  await making;
+  await settle();
+  assert.equal(rideShare.state.stage, 'off');
+  assert.deepEqual(calls.map((call) => call.method), ['POST', 'DELETE'], '만들어진 공유를 지운다');
+  rideShareEnded(false);
+  await settle();
 });
 
 test('로그인이 안 됐으면 창에 로그인 안내 → [로그인] 은 회원 화면 · 로그인하고 돌아오면(back) 묻는 표를 다시 연다', async () => {

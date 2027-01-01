@@ -26,8 +26,8 @@ import { BRIDGE_VERSION, rideBeginCommand, type AppCommand, type MapMessage, typ
 import { endRideActivity, followRideCard, forgetServerArrival, onServerArrival, resumeRideActivity, rideCardArrived, serverArrivalRefused, setRideBusStops } from '../map/liveActivity';
 import { MapWebView, type MapWebViewHandle } from '../map/MapWebView';
 import { setRideBackground } from '../map/rideBackground';
-import { followWebLeg, setLockRide } from '../map/rideLock';
-import { rideShareBegin, rideShareCard, rideShareEnded, rideShareFollow, useRideShareShown } from '../map/rideShare';
+import { followWebLeg, forgetLockFix, setLockRide } from '../map/rideLock';
+import { rideShareBegin, rideShareCard, rideShareEnded, rideShareFollow, rideShareWithdrawn, useRideShareShown } from '../map/rideShare';
 import { BusSheet } from '../sheets/BusSheet';
 import { EventListSheet, type EventListState, type ListTab, type SightListState } from '../sheets/EventListSheet';
 import { funPlaceRows } from '../data/funPlaceRead';
@@ -406,6 +406,8 @@ export default function MapScreen() {
 
   // 위치 동의를 철회하면 길찾기 시트가 닫혀 있는 동안(역 시트 · 가게 목록이 가림 · 타고 가는 중) 들고 있던 것에서도 기기에서 받은 좌표를 비운다(열린 시트는 스스로 비운다)
   useEffect(() => whenWithdrawn(() => {
+    rideShareWithdrawn();   // 타고 가는 중이면 위치 공유도 바로 끈다(잠금 중 위치 받기는 rideBackground 가 스스로 멈춘다)
+    forgetLockFix();
     setJourney(forgetLiveMemory);
     setSelected((current) => (current?.kind === 'shops' && current.half?.place.live ? { kind: 'shops', half: null } : current));
     forgetHere(readyNow.current ? (command) => map.current?.send(command) : null);
