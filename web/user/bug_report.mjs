@@ -3,7 +3,7 @@ import { serverUrl } from "../lib/server_url.mjs";
 // web/user/bug_report.mts
 var PRIVACY_VERSION = "2027-01-08";
 var REPORT_TEXT_MAX = 2e3;
-var webVersion = () => "5f5ab5f83f02";
+var webVersion = () => "08a277cf055e";
 function reportBody(text, version = webVersion()) {
 	return {
 		text: text.trim(),

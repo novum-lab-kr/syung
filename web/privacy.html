@@ -76,6 +76,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <table>
   <tr><th>언제</th><th>항목</th><th>보유 기간</th></tr>
   <tr><td>가입 · 로그인(카카오 · 구글 · Apple 중 고른 것)</td><td>로그인 서비스 종류, 그 서비스의 회원번호, 닉네임(카카오 닉네임 · 구글 이름, Apple 이름(슝 앱에서 처음 가입할 때 Apple 이 알려 준 경우만 · 웹에서는 받지 않음) — 이용자가 내 정보에서 고칠 수 있음), 가입 시각</td><td>탈퇴할 때까지</td></tr>
+  <tr><td>Apple 로그인 연결(슝 앱에서 Apple 로 로그인할 때만)</td><td>Apple 이 준 로그인 연결 토큰(회원마다 마지막으로 받은 것 하나), 어느 앱이 받았는지, 받은 시각. 탈퇴할 때 Apple 연결을 끊는 데에만 씀</td><td>회원 데이터베이스에 탈퇴할 때까지 저장. 탈퇴하면 지우고, 그 토큰으로 Apple 에 연결 끊기를 요청함(요청은 실패할 수 있음). 지운 뒤에도 백업에는 최대 14일 남음(4절)</td></tr>
   <tr><td>로그인 유지</td><td>로그인 표(쿠키)의 해시값, 만든 시각 · 끝나는 시각, 마지막으로 쓴 시각(1시간 단위로만 고쳐 씀)</td><td>30일 또는 로그아웃 · 탈퇴할 때까지</td></tr>
   <tr><td>내 통계(로그인한 동안)</td><td>날짜(한국 날짜)별 · 종류별 사용 횟수만 — 슝을 연 번, 길찾기 결과를 받은 번, 승차권 뒷면을 본 번. 위치 · 검색어 · 출발지 · 도착지 · 시각은 저장하지 않음</td><td>1년(1년 지난 날짜의 기록은 매일 지움) 또는 탈퇴할 때까지</td></tr>
   <tr><td>위치 동의 기록(로그인한 동안)</td><td>위치 이용에 동의하거나 철회한 시각, 동의한 약관 판, 웹인지 앱인지, 서버가 받은 시각 — 위치는 담지 않음. 로그인하기 전에 이 기기에서 한 동의는 로그인할 때 보냄(그 회원의 기록이 없을 때만 남김)</td><td>탈퇴할 때까지(회원마다 최근 100번까지)</td></tr>
@@ -108,7 +109,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <tr><th>보유 기간</th><td>2절의 항목별 기간. 백업은 최대 14일(4절). 웹 서버 기록은 6절</td></tr>
 <tr><th>거부 방법</th><td>회원 정보: 가입하지 않거나 탈퇴함(승차권 · 출발 전 알림 · 내 통계 · 위치 공유를 못 씀)<br>버그 신고: 보내지 않음<br>잠금 화면 길찾기 · 내리기 전 알림: 「이 길로 출발」을 누르지 않거나 아래 표의 방법으로 끔<br>길찾기 · 장소 검색 · 고른 자리의 주소 찾기 · 날씨: 쓰지 않으면 좌표와 검색어가 가지 않음<br>웹 서버 기록: 슝에 접속하면 남으므로, 거부하려면 슝을 쓰지 않아야 함</td></tr>
 </table>
-<p>로그인은 이용자가 고른 서비스(카카오 · 구글 · Apple)의 화면에서 그 서비스에 직접 합니다. 슝은 그 서비스에서 위 2절의 회원번호 · 닉네임만 받습니다.
+<p>로그인은 이용자가 고른 서비스(카카오 · 구글 · Apple)의 화면에서 그 서비스에 직접 합니다. 슝은 그 서비스에서 위 2절의 회원번호 · 닉네임만 받습니다. 슝 앱에서 Apple 로 로그인할 때는 여기에 더해 Apple 로그인 연결 토큰을 받습니다(2절).
 장소 검색어는 결과를 찾기 위해 카카오 로컬 검색에 보내며, 키워드 검색에는 지도 화면 가운데 좌표(내 위치가 아닐 수 있음)도 함께 보냅니다(회원 정보는 함께 보내지 않습니다).
 지도를 길게 누르거나 「지도에서 고르기」로 자리를 고르면, 주소를 찾기 위해 그 자리의 좌표(내 위치가 아닐 수 있음)를 카카오 로컬에 보냅니다(회원 정보는 함께 보내지 않습니다).
 한국어가 아닌 화면에서는 장소 검색 결과의 주소와 고른 자리의 주소를 영문으로 바꾸기 위해 행정안전부 도로명주소 서비스(business.juso.go.kr)에 보냅니다. 좌표 · 검색어 · 회원 정보는 함께 보내지 않습니다.</p>
@@ -150,11 +151,11 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 
 <h2>4. 파기 절차와 방법</h2>
 <p>잠금 화면 길찾기에 맡긴 길은 회원 정보가 아니라 탈퇴로 지워지지 않습니다. 앱이 끝내기를 요청하거나, 만료 · 도착 때 Apple 에 마침을 알리는 데 성공하면(iPhone), 만료되거나 도착하고 5분이 지나면(Android) 서버 메모리에서 지우며(2절), 파일 · 백업에는 남지 않습니다.
-탈퇴하면(카카오 쪽에서 연결을 끊거나 관리자가 탈퇴 처리한 경우도 같음) 그 즉시 회원 정보 · 로그인 연결 · 로그인 유지 기록 · 승차권 · 출발 전 알림의 기기 정보 · 날짜별 사용 횟수 · 위치 동의 기록 · 위치 공유 기록을 데이터베이스에서 한 번에 지우고, 올린 프로필 사진 파일도 지웁니다(실패하면 같은 정리가 다시 지웁니다). 그 회원번호가 붙은 버그 신고도 지웁니다(지우다 실패하면 받은 날부터 90일 뒤 정리 때 지워집니다).
+탈퇴하면(카카오 쪽에서 연결을 끊거나 관리자가 탈퇴 처리한 경우도 같음) 그 즉시 회원 정보 · 로그인 연결 · 로그인 유지 기록 · 승차권 · 출발 전 알림의 기기 정보 · 날짜별 사용 횟수 · 위치 동의 기록 · 위치 공유 기록 · Apple 로그인 연결 토큰을 데이터베이스에서 한 번에 지우고, 올린 프로필 사진 파일도 지웁니다(실패하면 같은 정리가 다시 지웁니다). 그 회원번호가 붙은 버그 신고도 지웁니다(지우다 실패하면 받은 날부터 90일 뒤 정리 때 지워집니다). Apple 로그인 연결 토큰이 있으면 지운 뒤 그 토큰으로 Apple 에 연결 끊기를 요청합니다(요청은 실패할 수 있으며, 실패해도 탈퇴는 그대로 됩니다).
 사진을 바꾸거나 기본으로 되돌리면 앞 사진 파일을 지웁니다(지우다 실패하면 하루 한 번 백업 전 정리가 다시 지웁니다). 끝난 로그인 유지 기록은 새 로그인 때 함께 지웁니다.
 1년 지난 날짜별 사용 횟수는 매일 한 번 지웁니다. 받은 지 90일 지난 버그 신고는 매일 지웁니다.
 다른 법령에 따라 따로 보관하는 개인정보는 없습니다.</p>
-<p>백업: 장애에 대비해 회원 데이터베이스(출발 전 알림의 기기 정보 포함)와 올린 프로필 사진을 하루 한 번 같은 서버 안에 백업하고(서버 운영 계정만 읽을 수 있음), 백업은 이름의 날짜가 14일보다 오래되면 지웁니다.
+<p>백업: 장애에 대비해 회원 데이터베이스(출발 전 알림의 기기 정보 · Apple 로그인 연결 토큰 포함)와 올린 프로필 사진을 하루 한 번 같은 서버 안에 백업하고(서버 운영 계정만 읽을 수 있음), 백업은 이름의 날짜가 14일보다 오래되면 지웁니다.
 그래서 탈퇴하거나 알림을 꺼서 지운 정보는 백업에 최대 14일 남았다가 지워집니다.
 관리 기록(8절 — 회원 조치의 시각 · 한 일 · 회원번호 · 이유, 버그 신고를 열어 보거나 지운 시각 · 한 일 · 신고 번호 · 회원번호)은 회원을 지워도 남습니다. 1년 지난 줄은 관리자가 회원 관리 화면을 열거나 다음 관리 기록을 쓸 때 지웁니다(그동안 둘 다 없으면 그 뒤까지 남을 수 있음).</p>
 <span class="basis">근거: 제30조제1항제3호의2(파기절차 · 방법), 제21조(개인정보의 파기)</span>
@@ -164,7 +165,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
   <li>열람: 메뉴 → 내 정보에서 저장된 닉네임 · 프로필 · 내 통계를, 메뉴 → 승차권에서 승차권을 볼 수 있습니다.
     그 밖에 저장된 정보의 열람은 7절 연락처로 요청할 수 있습니다.</li>
   <li>정정 · 삭제: 메뉴 → 내 정보에서 닉네임 · 프로필 사진을, 메뉴 → 승차권에서 승차권을 고치거나 지울 수 있습니다.</li>
-  <li>처리정지 · 동의 철회: 내 정보 → 탈퇴를 누르면 회원으로 처리하는 정보(2절의 가입 · 로그인, 로그인 유지, 내 통계, 승차권, 출발 전 알림, 위치 공유 링크, 프로필 사진과 회원번호가 붙은 버그 신고)의 처리를 멈추고 모두 지웁니다. 위치 이용 동의(위치기반서비스 이용약관 4절)는 기기에 저장되어 탈퇴로 지워지지 않으며, 메뉴 「설정」의 「위치 동의 철회」로 지웁니다(웹 · 앱 같음 · 업데이트 전 앱은 「배터리 · 성능」). 로그인했으면 철회한 때도 서버 기록에 남기고, 서버의 위치 동의 기록은 탈퇴하면 모두 지웁니다. 로그인 없이 맡긴 잠금 화면 길찾기는 회원과 이어 두지 않아 탈퇴로 지워지지 않으며, 2절 기간 안에 끝납니다. 출발 전 알림은 탈퇴하지 않아도 슝 앱의 메뉴 → 승차권에서 끌 수 있습니다.</li>
+  <li>처리정지 · 동의 철회: 내 정보 → 탈퇴를 누르면 회원으로 처리하는 정보(2절의 가입 · 로그인, Apple 로그인 연결 토큰, 로그인 유지, 내 통계, 승차권, 출발 전 알림, 위치 공유 링크, 프로필 사진과 회원번호가 붙은 버그 신고)의 처리를 멈추고 모두 지웁니다. 위치 이용 동의(위치기반서비스 이용약관 4절)는 기기에 저장되어 탈퇴로 지워지지 않으며, 메뉴 「설정」의 「위치 동의 철회」로 지웁니다(웹 · 앱 같음 · 업데이트 전 앱은 「배터리 · 성능」). 로그인했으면 철회한 때도 서버 기록에 남기고, 서버의 위치 동의 기록은 탈퇴하면 모두 지웁니다. 로그인 없이 맡긴 잠금 화면 길찾기는 회원과 이어 두지 않아 탈퇴로 지워지지 않으며, 2절 기간 안에 끝납니다. 출발 전 알림은 탈퇴하지 않아도 슝 앱의 메뉴 → 승차권에서 끌 수 있습니다.</li>
   <li>그 밖의 요청은 7절 연락처로 하실 수 있고, 법정대리인을 통해서도 할 수 있습니다.</li>
 </ul>
 <p>로그인 서비스 쪽 연결(예: 카카오 계정의 '연결된 서비스')은 그 서비스의 설정에서 끊을 수 있습니다.</p>
@@ -235,6 +236,7 @@ If you use the map · trains · buses · directions without logging in, no membe
 <table>
   <tr><th>When</th><th>Items</th><th>Retention period</th></tr>
   <tr><td>Sign-up · login (whichever of Kakao · Google · Apple is chosen)</td><td>Type of login service, the member number of that service, nickname (Kakao nickname · Google name, Apple name (only if Apple provides it at first sign-up in the 슝 app · not received on the web) — the user can change it in My info), sign-up time</td><td>Until account deletion</td></tr>
+  <tr><td>Apple login connection (only when you log in with Apple in the 슝 app)</td><td>The login connection token issued by Apple (only the last one received for each member), which app received it, and when it was received. Used only to disconnect from Apple when you delete your account</td><td>Stored in the member database until account deletion. On account deletion it is deleted and 슝 uses it to ask Apple to disconnect (the request can fail). After deletion it may remain in backups for up to 14 days (Section 4)</td></tr>
   <tr><td>Keeping logged in</td><td>Hash of the login token (cookie), creation time · expiry time, last used time (updated only in 1-hour units)</td><td>30 days or until logout · account deletion</td></tr>
   <tr><td>My stats (while logged in)</td><td>Only usage counts per date (Korean date) · per type — times 슝 was opened, times directions results were received, times the back of a ticket was viewed. Location · search terms · start points · destinations · times are not stored</td><td>1 year (records for dates more than 1 year old are deleted daily) or until account deletion</td></tr>
   <tr><td>Location consent records (while logged in)</td><td>Time you consented to or withdrew consent for location use, version of the terms consented to, whether it was web or app, time the server received it — no location is included. Consent given on this device before login is sent when you log in (kept only if the member has no record yet)</td><td>Until account deletion (up to the latest 100 per member)</td></tr>
@@ -267,7 +269,7 @@ Push tokens for lock screen directions are not left in logs or files. Push token
 <tr><th>Retention period</th><td>The period for each item in Section 2. Backups for up to 14 days (Section 4). For web server records, see Section 6</td></tr>
 <tr><th>How to refuse</th><td>Member information: do not sign up, or delete your account (tickets · departure alerts · My stats · location sharing cannot be used)<br>Bug reports: do not send them<br>Lock screen directions · alert before getting off: do not tap "Go this way", or turn them off as described in the table below<br>Directions · place search · picked spot addresses · weather: if you do not use them, coordinates and search terms are not sent<br>Web server records: these are kept whenever you access 슝, so to refuse you must not use 슝</td></tr>
 </table>
-<p>Login is done directly with the service chosen by the user (Kakao · Google · Apple) on that service's screen. 슝 receives only the member number · nickname in Section 2 above from that service.
+<p>Login is done directly with the service chosen by the user (Kakao · Google · Apple) on that service's screen. 슝 receives only the member number · nickname in Section 2 above from that service. When you log in with Apple in the 슝 app, it additionally receives an Apple login connection token (Section 2).
 Place search terms are sent to Kakao Local search to find results, and keyword searches also send the coordinates of the center of the map screen (may not be your location) (member information is not sent).
 When you pick a spot by pressing and holding the map or with "Pick on map", the coordinates of that spot (may not be your location) are sent to Kakao Local to find its address (member information is not sent).
 On screens in a language other than Korean, the addresses in place search results and the address of the picked spot are sent to the road name address service of the Ministry of the Interior and Safety of Korea (business.juso.go.kr) to convert them into English. Coordinates · search terms · member information are not sent with them.</p>
@@ -309,11 +311,11 @@ On screens in a language other than Korean, the addresses in place search result
 
 <h2>4. Destruction procedures and methods</h2>
 <p>Routes entrusted for lock screen directions are not member information and are not deleted by account deletion. They are deleted from server memory when the app requests ending, when notifying Apple of the end at expiry · arrival succeeds (iPhone), or at expiry or 5 minutes after arrival (Android) (Section 2), and do not remain in files · backups.
-When you delete your account (the same applies when the connection is cut from the Kakao side or an administrator deletes the account), member information · login connections · login session records · tickets · departure alert device information · daily usage counts · location consent records · location sharing records are deleted from the database at once immediately, and uploaded profile photo files are also deleted (if this fails, the same cleanup deletes them again). Bug reports with that member number are also deleted (if deletion fails, they are deleted by the cleanup 90 days after the day received).
+When you delete your account (the same applies when the connection is cut from the Kakao side or an administrator deletes the account), member information · login connections · login session records · tickets · departure alert device information · daily usage counts · location consent records · location sharing records · the Apple login connection token are deleted from the database at once immediately, and uploaded profile photo files are also deleted (if this fails, the same cleanup deletes them again). Bug reports with that member number are also deleted (if deletion fails, they are deleted by the cleanup 90 days after the day received). If there was an Apple login connection token, after deleting it 슝 uses it to ask Apple to disconnect the connection (the request can fail; account deletion still goes through).
 When you change your photo or reset it to the default, the previous photo file is deleted (if deletion fails, the cleanup before the daily backup deletes it again). Expired login session records are deleted along with a new login.
 Daily usage counts more than 1 year old are deleted once a day. Bug reports more than 90 days old are deleted daily.
 No personal information is kept separately under other laws.</p>
-<p>Backups: To prepare for failures, the member database (including departure alert device information) and uploaded profile photos are backed up once a day within the same server (readable only by the server operating account), and backups whose name date is older than 14 days are deleted.
+<p>Backups: To prepare for failures, the member database (including departure alert device information and the Apple login connection token) and uploaded profile photos are backed up once a day within the same server (readable only by the server operating account), and backups whose name date is older than 14 days are deleted.
 So information deleted by deleting the account or turning off alerts remains in backups for up to 14 days and is then deleted.
 Administration records (Section 8 — time · action · member number · reason for actions on members, and time · action · report number · member number when a bug report is opened or deleted) remain even after the member is deleted. Rows older than 1 year are deleted when an administrator opens the member management screen or the next administration record is written (if neither happens in the meantime, they may remain longer).</p>
 <span class="basis">Basis: Article 30(1)3-2 (destruction procedures · methods), Article 21 (destruction of personal information)</span>
@@ -323,7 +325,7 @@ Administration records (Section 8 — time · action · member number · reason 
   <li>Access: You can view the stored nickname · profile · My stats in Menu → My info, and tickets in Menu → Tickets.
     Access to other stored information can be requested from the contact in Section 7.</li>
   <li>Correction · deletion: You can edit or delete your nickname · profile photo in Menu → My info, and tickets in Menu → Tickets.</li>
-  <li>Suspension of processing · withdrawal of consent: Tapping My info → Delete account stops processing of information handled as a member (sign-up · login, keeping logged in, My stats, tickets, departure alerts, location sharing links, profile photo in Section 2, and bug reports with a member number) and deletes it all. Consent to location use (Location-Based Service Terms Section 4) is stored on the device and is not deleted by account deletion; delete it with "Withdraw location consent" under "Settings" in the menu (same on web · app; "Battery · Performance" in app versions before the update). If you are logged in, the time you withdrew is also added to the server record, and all location consent records on the server are deleted when you delete your account. Lock screen directions entrusted without login are not linked to members and are not deleted by account deletion; they end within the period in Section 2. Departure alerts can be turned off in Menu → Tickets in the 슝 app without deleting the account.</li>
+  <li>Suspension of processing · withdrawal of consent: Tapping My info → Delete account stops processing of information handled as a member (sign-up · login, Apple login connection token, keeping logged in, My stats, tickets, departure alerts, location sharing links, profile photo in Section 2, and bug reports with a member number) and deletes it all. Consent to location use (Location-Based Service Terms Section 4) is stored on the device and is not deleted by account deletion; delete it with "Withdraw location consent" under "Settings" in the menu (same on web · app; "Battery · Performance" in app versions before the update). If you are logged in, the time you withdrew is also added to the server record, and all location consent records on the server are deleted when you delete your account. Lock screen directions entrusted without login are not linked to members and are not deleted by account deletion; they end within the period in Section 2. Departure alerts can be turned off in Menu → Tickets in the 슝 app without deleting the account.</li>
   <li>Other requests can be made to the contact in Section 7, and can also be made through a legal representative.</li>
 </ul>
 <p>The connection on the login service side (e.g. 'Connected services' of a Kakao account) can be cut in that service's settings.</p>
@@ -394,6 +396,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <table>
   <tr><th>いつ</th><th>項目</th><th>保有期間</th></tr>
   <tr><td>登録・ログイン（カカオ・Google・Apple のうち選んだもの）</td><td>ログインサービスの種類、そのサービスの会員番号、ニックネーム（カカオのニックネーム・Google の名前、Apple の名前（슝 アプリで初めて登録するときに Apple が知らせた場合のみ・ウェブでは受け取らない）— 利用者がマイ情報で変更可能）、登録時刻</td><td>退会するまで</td></tr>
+  <tr><td>Apple ログインの連携（슝 アプリで Apple でログインした場合のみ）</td><td>Apple が発行したログインの連携トークン（会員ごとに最後に受け取ったもの1つ）、どのアプリが受け取ったか、受け取った時刻。退会のときに Apple との連携を解除するためだけに使う</td><td>退会するまで会員データベースに保存。退会すると削除し、そのトークンで Apple に連携の解除をリクエストする（リクエストは失敗することがある）。削除後もバックアップには最大14日残る（第4節）</td></tr>
   <tr><td>ログインの維持</td><td>ログイン票（Cookie）のハッシュ値、作成時刻・終了時刻、最後に使った時刻（1時間単位でのみ更新）</td><td>30日またはログアウト・退会するまで</td></tr>
   <tr><td>マイ統計（ログインしている間）</td><td>日付（韓国の日付）別・種類別の利用回数のみ — 슝 を開いた回数、経路検索の結果を受け取った回数、乗車券の裏面を見た回数。位置・検索語・出発地・到着地・時刻は保存しない</td><td>1年（1年を過ぎた日付の記録は毎日削除）または退会するまで</td></tr>
   <tr><td>位置情報の同意記録（ログインしている間）</td><td>位置情報の利用に同意または撤回した時刻、同意した規約の版、ウェブかアプリか、サーバーが受け取った時刻 — 位置は含まない。ログイン前にこの端末で行った同意はログイン時に送信（その会員の記録がない場合のみ残す）</td><td>退会するまで（会員ごとに直近100回まで）</td></tr>
@@ -426,7 +429,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <tr><th>保有期間</th><td>第2節の項目ごとの期間。バックアップは最長14日（第4節）。ウェブサーバーの記録は第6節</td></tr>
 <tr><th>拒否する方法</th><td>会員情報：登録しない、または退会する（乗車券・出発前のお知らせ・マイ統計・位置共有が使えなくなる）<br>バグ報告：送らない<br>ロック画面の経路案内・降りる前のお知らせ：「このルートで出発」を押さない、または下の表の方法でオフにする<br>経路検索・場所検索・選んだ地点の住所検索・天気：使わなければ座標と検索語は送られない<br>ウェブサーバーの記録：슝 に接続すると残るため、拒否するには 슝 を使わないようにする必要がある</td></tr>
 </table>
-<p>ログインは利用者が選んだサービス（カカオ・Google・Apple）の画面で、そのサービスに直接行います。슝 はそのサービスから上記第2節の会員番号・ニックネームだけを受け取ります。
+<p>ログインは利用者が選んだサービス（カカオ・Google・Apple）の画面で、そのサービスに直接行います。슝 はそのサービスから上記第2節の会員番号・ニックネームだけを受け取ります。슝 アプリで Apple でログインするときは、これに加えて Apple ログインの連携トークンを受け取ります（第2節）。
 場所の検索語は結果を探すためにカカオのローカル検索に送り、キーワード検索では地図画面の中心座標（現在地ではない場合がある）も一緒に送ります（会員情報は一緒に送りません）。
 地図を長押しするか「地図で選ぶ」で地点を選ぶと、住所を探すためにその地点の座標（現在地ではない場合がある）をカカオのローカルに送ります（会員情報は一緒に送りません）。
 韓国語以外の画面では、場所検索の結果の住所と選んだ地点の住所を英語に変換するため、韓国行政安全部の道路名住所サービス（business.juso.go.kr）に送ります。座標・検索語・会員情報は一緒に送りません。</p>
@@ -468,11 +471,11 @@ Administration records (Section 8 — time · action · member number · reason 
 
 <h2>4. 破棄の手続きと方法</h2>
 <p>ロック画面の経路案内に預けた経路は会員情報ではないため、退会では削除されません。アプリが終了をリクエストするか、期限・到着時に Apple に終了を知らせることに成功するか（iPhone）、期限が来るか到着して5分が過ぎると（Android）サーバーのメモリから削除し（第2節）、ファイル・バックアップには残りません。
-退会すると（カカオ側で連携を解除した場合や管理者が退会処理した場合も同じ）、その時点で会員情報・ログイン連携・ログイン維持記録・乗車券・出発前のお知らせの端末情報・日付別利用回数・位置情報の同意記録・位置共有の記録をデータベースから一度に削除し、アップロードしたプロフィール写真のファイルも削除します（失敗した場合は同じ整理処理が再び削除します）。その会員番号が付いたバグ報告も削除します（削除に失敗した場合は受け取った日から90日後の整理で削除されます）。
+退会すると（カカオ側で連携を解除した場合や管理者が退会処理した場合も同じ）、その時点で会員情報・ログイン連携・ログイン維持記録・乗車券・出発前のお知らせの端末情報・日付別利用回数・位置情報の同意記録・位置共有の記録・Apple ログインの連携トークンをデータベースから一度に削除し、アップロードしたプロフィール写真のファイルも削除します（失敗した場合は同じ整理処理が再び削除します）。その会員番号が付いたバグ報告も削除します（削除に失敗した場合は受け取った日から90日後の整理で削除されます）。Apple ログインの連携トークンがあった場合は、削除した後にそのトークンで Apple に連携の解除をリクエストします（リクエストは失敗することがあり、失敗しても退会はそのまま完了します）。
 写真を変更したりデフォルトに戻したりすると、以前の写真ファイルを削除します（削除に失敗した場合は1日1回のバックアップ前の整理処理が再び削除します）。終了したログイン維持記録は新しいログインのときに一緒に削除します。
 1年を過ぎた日付別利用回数は毎日1回削除します。受け取ってから90日を過ぎたバグ報告は毎日削除します。
 他の法令に基づいて別途保管する個人情報はありません。</p>
-<p>バックアップ：障害に備えて会員データベース（出発前のお知らせの端末情報を含む）とアップロードしたプロフィール写真を1日1回同じサーバー内にバックアップし（サーバー運用アカウントのみ読み取り可能）、バックアップは名前の日付が14日より古くなると削除します。
+<p>バックアップ：障害に備えて会員データベース（出発前のお知らせの端末情報・Apple ログインの連携トークンを含む）とアップロードしたプロフィール写真を1日1回同じサーバー内にバックアップし（サーバー運用アカウントのみ読み取り可能）、バックアップは名前の日付が14日より古くなると削除します。
 そのため、退会やお知らせをオフにしたことで削除した情報はバックアップに最大14日残ったあと削除されます。
 管理記録（第8節 — 会員への措置の時刻・行ったこと・会員番号・理由、バグ報告を開いたり削除した時刻・行ったこと・報告番号・会員番号）は会員を削除しても残ります。1年を過ぎた行は、管理者が会員管理画面を開くか、次の管理記録を書くときに削除します（その間どちらもなければその後も残ることがあります）。</p>
 <span class="basis">根拠：第30条第1項第3号の2（破棄の手続き・方法）、第21条（個人情報の破棄）</span>
@@ -482,7 +485,7 @@ Administration records (Section 8 — time · action · member number · reason 
   <li>閲覧：メニュー → マイ情報で保存されたニックネーム・プロフィール・マイ統計を、メニュー → 乗車券で乗車券を見ることができます。
     その他に保存された情報の閲覧は第7節の連絡先に請求できます。</li>
   <li>訂正・削除：メニュー → マイ情報でニックネーム・プロフィール写真を、メニュー → 乗車券で乗車券を修正・削除できます。</li>
-  <li>処理停止・同意の撤回：マイ情報 → 退会を押すと、会員として処理する情報（第2節の登録・ログイン、ログインの維持、マイ統計、乗車券、出発前のお知らせ、位置共有リンク、プロフィール写真と、会員番号が付いたバグ報告）の処理を停止し、すべて削除します。位置情報の利用への同意（位置情報サービス利用規約第4節）は端末に保存されているため退会では削除されず、メニューの「設定」の「位置情報の同意を撤回」で削除します（ウェブ・アプリ共通、アップデート前のアプリは「バッテリー · 性能」）。ログインしている場合は撤回した時刻もサーバーの記録に残し、サーバーの位置情報の同意記録は退会するとすべて削除します。ログインなしで預けたロック画面の経路案内は会員と結びつけていないため退会では削除されず、第2節の期間内に終了します。出発前のお知らせは、退会しなくても 슝 アプリのメニュー → 乗車券でオフにできます。</li>
+  <li>処理停止・同意の撤回：マイ情報 → 退会を押すと、会員として処理する情報（第2節の登録・ログイン、Apple ログインの連携トークン、ログインの維持、マイ統計、乗車券、出発前のお知らせ、位置共有リンク、プロフィール写真と、会員番号が付いたバグ報告）の処理を停止し、すべて削除します。位置情報の利用への同意（位置情報サービス利用規約第4節）は端末に保存されているため退会では削除されず、メニューの「設定」の「位置情報の同意を撤回」で削除します（ウェブ・アプリ共通、アップデート前のアプリは「バッテリー · 性能」）。ログインしている場合は撤回した時刻もサーバーの記録に残し、サーバーの位置情報の同意記録は退会するとすべて削除します。ログインなしで預けたロック画面の経路案内は会員と結びつけていないため退会では削除されず、第2節の期間内に終了します。出発前のお知らせは、退会しなくても 슝 アプリのメニュー → 乗車券でオフにできます。</li>
   <li>その他の要請は第7節の連絡先に行うことができ、法定代理人を通じて行うこともできます。</li>
 </ul>
 <p>ログインサービス側の連携（例：カカオアカウントの「連携サービス」）は、そのサービスの設定で解除できます。</p>
@@ -553,6 +556,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <table>
   <tr><th>何时</th><th>项目</th><th>保存期限</th></tr>
   <tr><td>注册 · 登录（Kakao · Google · Apple 中所选的一种）</td><td>登录服务类型、该服务的会员编号、昵称（Kakao 昵称 · Google 名字 · Apple 姓名（仅限在 슝 应用首次注册时 Apple 提供的情况 · 网页版不获取） — 用户可在我的信息中修改）、注册时间</td><td>至注销为止</td></tr>
+  <tr><td>Apple 登录关联（仅在 슝 应用中使用 Apple 登录时）</td><td>Apple 提供的登录关联令牌（每位会员只保留最后获取的一个）、获取它的是哪个应用、获取时间。仅用于注销时解除与 Apple 的关联</td><td>保存在会员数据库中，直至注销。注销时删除，并用该令牌请求 Apple 解除关联（请求可能失败）。删除后在备份中最多保留14天（第4节）</td></tr>
   <tr><td>保持登录</td><td>登录凭证（Cookie）的哈希值、创建时间 · 结束时间、最后使用时间（仅以1小时为单位更新）</td><td>30天或至退出登录 · 注销为止</td></tr>
   <tr><td>我的统计（登录期间）</td><td>仅按日期（韩国日期）· 按类型统计的使用次数 — 打开 슝 的次数、获取路线查询结果的次数、查看乘车券背面的次数。不保存位置 · 搜索词 · 起点 · 终点 · 时间</td><td>1年（超过1年的日期记录每天删除）或至注销为止</td></tr>
   <tr><td>位置同意记录（登录期间）</td><td>同意或撤回使用位置的时间、所同意的条款版本、网页还是应用、服务器收到的时间 — 不包含位置。登录前在本设备上作出的同意会在登录时发送（仅在该会员没有记录时保存）</td><td>至注销为止（每位会员最多保留最近100次）</td></tr>
@@ -585,7 +589,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <tr><th>保存期限</th><td>第2节各项目的期限。备份最长14天（第4节）。网页服务器记录见第6节</td></tr>
 <tr><th>拒绝方法</th><td>会员信息：不注册或注销账号（将无法使用乘车券 · 出发前提醒 · 我的统计 · 位置分享）<br>问题报告：不发送<br>锁屏导航 · 下车前提醒：不点击“走这条路线”，或按下表的方法关闭<br>路线查询 · 地点搜索 · 所选位置的地址查找 · 天气：不使用则不会发送坐标和搜索词<br>网页服务器记录：访问 슝 就会留下，如要拒绝则需不使用 슝</td></tr>
 </table>
-<p>登录是在用户所选服务（Kakao · Google · Apple）的界面上直接向该服务进行。슝 仅从该服务获取上述第2节中的会员编号 · 昵称。
+<p>登录是在用户所选服务（Kakao · Google · Apple）的界面上直接向该服务进行。슝 仅从该服务获取上述第2节中的会员编号 · 昵称。在 슝 应用中使用 Apple 登录时，还会额外获取 Apple 登录关联令牌（第2节）。
 地点搜索词会发送到 Kakao 本地搜索以查找结果，关键词搜索时还会一并发送地图画面中心坐标（可能不是我的位置）（不会一并发送会员信息）。
 长按地图或通过“在地图上选”选定位置时，会将该位置的坐标（可能不是我的位置）发送到 Kakao 本地服务以查找地址（不会一并发送会员信息）。
 在非韩语界面中，会将地点搜索结果的地址和所选位置的地址发送到韩国行政安全部的道路名地址服务（business.juso.go.kr），以转换为英文。不会一并发送坐标 · 搜索词 · 会员信息。</p>
@@ -627,11 +631,11 @@ Administration records (Section 8 — time · action · member number · reason 
 
 <h2>4. 销毁程序和方法</h2>
 <p>托付给锁屏导航的路线不属于会员信息，不会因注销而删除。当应用请求结束，在到期 · 到达时成功通知 Apple 结束后（iPhone），或到期时及到达5分钟后（Android），会从服务器内存中删除（第2节），不会留在文件 · 备份中。
-注销后（在 Kakao 一方解除关联或管理员进行注销处理的情况相同），会立即从数据库中一次性删除会员信息 · 登录关联 · 登录保持记录 · 乘车券 · 出发前提醒的设备信息 · 按日期统计的使用次数 · 位置同意记录 · 位置分享记录，并删除上传的头像文件（如失败，同样的清理会再次删除）。附有该会员编号的问题报告也会删除（如删除失败，将在自收到之日起90天后的清理中删除）。
+注销后（在 Kakao 一方解除关联或管理员进行注销处理的情况相同），会立即从数据库中一次性删除会员信息 · 登录关联 · 登录保持记录 · 乘车券 · 出发前提醒的设备信息 · 按日期统计的使用次数 · 位置同意记录 · 位置分享记录 · Apple 登录关联令牌，并删除上传的头像文件（如失败，同样的清理会再次删除）。附有该会员编号的问题报告也会删除（如删除失败，将在自收到之日起90天后的清理中删除）。如有 Apple 登录关联令牌，删除后会用该令牌请求 Apple 解除关联（请求可能失败，即使失败，注销仍照常完成）。
 更换照片或恢复为默认时，会删除之前的照片文件（如删除失败，每天一次的备份前清理会再次删除）。已结束的登录保持记录会在新登录时一并删除。
 超过1年的按日期统计的使用次数每天删除一次。收到超过90天的问题报告每天删除。
 没有依据其他法律另行保存的个人信息。</p>
-<p>备份：为防备故障，每天一次在同一服务器内备份会员数据库（包括出发前提醒的设备信息）和上传的头像（仅服务器运营账号可读取），名称中的日期超过14天的备份会被删除。
+<p>备份：为防备故障，每天一次在同一服务器内备份会员数据库（包括出发前提醒的设备信息 · Apple 登录关联令牌）和上传的头像（仅服务器运营账号可读取），名称中的日期超过14天的备份会被删除。
 因此，因注销或关闭提醒而删除的信息最多在备份中保留14天后删除。
 管理记录（第8节 — 对会员所做处理的时间 · 所做操作 · 会员编号 · 理由，以及查看或删除问题报告的时间 · 所做操作 · 报告编号 · 会员编号）在删除会员后仍会保留。超过1年的行会在管理员打开会员管理页面或写入下一条管理记录时删除（如期间两者都没有，可能会保留更久）。</p>
 <span class="basis">依据：第30条第1款第3项之2（销毁程序 · 方法），第21条（个人信息的销毁）</span>
@@ -641,7 +645,7 @@ Administration records (Section 8 — time · action · member number · reason 
   <li>查阅：可在菜单 → 我的信息中查看已保存的昵称 · 个人资料 · 我的统计，在菜单 → 乘车券中查看乘车券。
     查阅其他已保存的信息，可通过第7节的联系方式提出请求。</li>
   <li>更正 · 删除：可在菜单 → 我的信息中修改或删除昵称 · 头像，在菜单 → 乘车券中修改或删除乘车券。</li>
-  <li>停止处理 · 撤回同意：点击我的信息 → 注销账号，将停止处理作为会员处理的信息（第2节的注册 · 登录、保持登录、我的统计、乘车券、出发前提醒、位置分享链接、头像，以及附有会员编号的问题报告）并全部删除。位置使用同意（位置服务条款第4节）保存在设备上，不会因注销而删除，可通过菜单“设置”中的“撤回位置授权”删除（网页 · 应用相同，更新前的应用为“电池 · 性能”）。已登录时，撤回的时间也会记录在服务器上，服务器上的位置同意记录会在注销时全部删除。未登录时托付的锁屏导航不与会员关联，不会因注销而删除，会在第2节的期限内结束。出发前提醒无需注销，也可在 슝 应用的菜单 → 乘车券中关闭。</li>
+  <li>停止处理 · 撤回同意：点击我的信息 → 注销账号，将停止处理作为会员处理的信息（第2节的注册 · 登录、Apple 登录关联令牌、保持登录、我的统计、乘车券、出发前提醒、位置分享链接、头像，以及附有会员编号的问题报告）并全部删除。位置使用同意（位置服务条款第4节）保存在设备上，不会因注销而删除，可通过菜单“设置”中的“撤回位置授权”删除（网页 · 应用相同，更新前的应用为“电池 · 性能”）。已登录时，撤回的时间也会记录在服务器上，服务器上的位置同意记录会在注销时全部删除。未登录时托付的锁屏导航不与会员关联，不会因注销而删除，会在第2节的期限内结束。出发前提醒无需注销，也可在 슝 应用的菜单 → 乘车券中关闭。</li>
   <li>其他请求可通过第7节的联系方式提出，也可通过法定代理人提出。</li>
 </ul>
 <p>登录服务一方的关联（例如 Kakao 账号的“已关联服务”）可在该服务的设置中解除。</p>
@@ -712,6 +716,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <table>
   <tr><th>何時</th><th>項目</th><th>保存期間</th></tr>
   <tr><td>註冊 · 登入（Kakao · Google · Apple 中所選的一種）</td><td>登入服務類型、該服務的會員編號、暱稱（Kakao 暱稱 · Google 名字 · Apple 姓名（僅限在 슝 App 首次註冊時 Apple 提供的情況 · 網頁版不取得） — 使用者可在我的資訊中修改）、註冊時間</td><td>至刪除帳號為止</td></tr>
+  <tr><td>Apple 登入連結（僅在 슝 App 中使用 Apple 登入時）</td><td>Apple 提供的登入連結權杖（每位會員僅保留最後取得的一個）、取得它的是哪個 App、取得時間。僅用於刪除帳號時解除與 Apple 的連結</td><td>保存在會員資料庫中，直到刪除帳號。刪除帳號時會刪除，並用該權杖請求 Apple 解除連結（請求可能失敗）。刪除後在備份中最多保留14天（第4節）</td></tr>
   <tr><td>保持登入</td><td>登入憑證（Cookie）的雜湊值、建立時間 · 結束時間、最後使用時間（僅以1小時為單位更新）</td><td>30天或至登出 · 刪除帳號為止</td></tr>
   <tr><td>我的統計（登入期間）</td><td>僅按日期（韓國日期）· 按類型統計的使用次數 — 開啟 슝 的次數、取得路線查詢結果的次數、查看乘車券背面的次數。不儲存位置 · 搜尋字詞 · 起點 · 終點 · 時間</td><td>1年（超過1年的日期紀錄每天刪除）或至刪除帳號為止</td></tr>
   <tr><td>位置同意紀錄（登入期間）</td><td>同意或撤回使用位置的時間、所同意的條款版本、網頁還是 App、伺服器收到的時間 — 不包含位置。登入前在此裝置上作出的同意會在登入時傳送（僅在該會員沒有紀錄時儲存）</td><td>至刪除帳號為止（每位會員最多保留最近100次）</td></tr>
@@ -744,7 +749,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <tr><th>保存期間</th><td>第2節各項目的期間。備份最長14天（第4節）。網頁伺服器紀錄見第6節</td></tr>
 <tr><th>拒絕方法</th><td>會員資料：不註冊或刪除帳號（將無法使用乘車券 · 出發前提醒 · 我的統計 · 位置分享）<br>問題回報：不傳送<br>鎖定畫面導航 · 下車前提醒：不點選「走這條路線」，或按下表的方法關閉<br>路線查詢 · 地點搜尋 · 所選位置的地址查詢 · 天氣：不使用則不會傳送座標和搜尋字詞<br>網頁伺服器紀錄：連線至 슝 就會留下，如要拒絕則需不使用 슝</td></tr>
 </table>
-<p>登入是在使用者所選服務（Kakao · Google · Apple）的畫面上直接向該服務進行。슝 僅從該服務取得上述第2節中的會員編號 · 暱稱。
+<p>登入是在使用者所選服務（Kakao · Google · Apple）的畫面上直接向該服務進行。슝 僅從該服務取得上述第2節中的會員編號 · 暱稱。在 슝 App 中使用 Apple 登入時，還會另外取得 Apple 登入連結權杖（第2節）。
 地點搜尋字詞會傳送到 Kakao 在地搜尋以尋找結果，關鍵字搜尋時還會一併傳送地圖畫面中心座標（可能不是我的位置）（不會一併傳送會員資料）。
 長按地圖或透過「在地圖上選」選定位置時，會將該位置的座標（可能不是我的位置）傳送到 Kakao 在地服務以尋找地址（不會一併傳送會員資料）。
 在非韓文介面中，會將地點搜尋結果的地址和所選位置的地址傳送到韓國行政安全部的道路名地址服務（business.juso.go.kr），以轉換為英文。不會一併傳送座標 · 搜尋字詞 · 會員資料。</p>
@@ -786,11 +791,11 @@ Administration records (Section 8 — time · action · member number · reason 
 
 <h2>4. 銷毀程序和方法</h2>
 <p>託付給鎖定畫面導航的路線不屬於會員資料，不會因刪除帳號而刪除。當 App 請求結束，在到期 · 到達時成功通知 Apple 結束後（iPhone），或到期時及到達5分鐘後（Android），會從伺服器記憶體中刪除（第2節），不會留在檔案 · 備份中。
-刪除帳號後（在 Kakao 一方解除連結或管理員進行刪除帳號處理的情況相同），會立即從資料庫中一次刪除會員資料 · 登入連結 · 登入保持紀錄 · 乘車券 · 出發前提醒的裝置資訊 · 按日期統計的使用次數 · 位置同意紀錄 · 位置分享紀錄，並刪除上傳的大頭貼檔案（如失敗，同樣的清理會再次刪除）。附有該會員編號的問題回報也會刪除（如刪除失敗，將在自收到之日起90天後的清理中刪除）。
+刪除帳號後（在 Kakao 一方解除連結或管理員進行刪除帳號處理的情況相同），會立即從資料庫中一次刪除會員資料 · 登入連結 · 登入保持紀錄 · 乘車券 · 出發前提醒的裝置資訊 · 按日期統計的使用次數 · 位置同意紀錄 · 位置分享紀錄 · Apple 登入連結權杖，並刪除上傳的大頭貼檔案（如失敗，同樣的清理會再次刪除）。附有該會員編號的問題回報也會刪除（如刪除失敗，將在自收到之日起90天後的清理中刪除）。如有 Apple 登入連結權杖，刪除後會用該權杖請求 Apple 解除連結（請求可能失敗，即使失敗，刪除帳號仍照常完成）。
 更換照片或恢復為預設時，會刪除之前的照片檔案（如刪除失敗，每天一次的備份前清理會再次刪除）。已結束的登入保持紀錄會在新登入時一併刪除。
 超過1年的按日期統計的使用次數每天刪除一次。收到超過90天的問題回報每天刪除。
 沒有依據其他法令另行保存的個人資料。</p>
-<p>備份：為防備故障，每天一次在同一伺服器內備份會員資料庫（包括出發前提醒的裝置資訊）和上傳的大頭貼（僅伺服器營運帳號可讀取），名稱中的日期超過14天的備份會被刪除。
+<p>備份：為防備故障，每天一次在同一伺服器內備份會員資料庫（包括出發前提醒的裝置資訊 · Apple 登入連結權杖）和上傳的大頭貼（僅伺服器營運帳號可讀取），名稱中的日期超過14天的備份會被刪除。
 因此，因刪除帳號或關閉提醒而刪除的資料最多在備份中保留14天後刪除。
 管理紀錄（第8節 — 對會員所做處置的時間 · 所做操作 · 會員編號 · 理由，以及查看或刪除問題回報的時間 · 所做操作 · 回報編號 · 會員編號）在刪除會員後仍會保留。超過1年的列會在管理員開啟會員管理頁面或寫入下一筆管理紀錄時刪除（如期間兩者都沒有，可能會保留更久）。</p>
 <span class="basis">依據：第30條第1項第3款之2（銷毀程序 · 方法），第21條（個人資料的銷毀）</span>
@@ -800,7 +805,7 @@ Administration records (Section 8 — time · action · member number · reason 
   <li>查閱：可在選單 → 我的資訊中查看已儲存的暱稱 · 個人檔案 · 我的統計，在選單 → 乘車券中查看乘車券。
     查閱其他已儲存的資料，可透過第7節的聯絡方式提出請求。</li>
   <li>更正 · 刪除：可在選單 → 我的資訊中修改或刪除暱稱 · 大頭貼，在選單 → 乘車券中修改或刪除乘車券。</li>
-  <li>停止處理 · 撤回同意：點選我的資訊 → 刪除帳號，將停止處理作為會員處理的資料（第2節的註冊 · 登入、保持登入、我的統計、乘車券、出發前提醒、位置分享連結、大頭貼，以及附有會員編號的問題回報）並全部刪除。位置使用同意（定位服務條款第4節）儲存在裝置上，不會因刪除帳號而刪除，可透過選單「設定」中的「撤回位置授權」刪除（網頁 · App 相同，更新前的 App 為「電池 · 效能」）。已登入時，撤回的時間也會記錄在伺服器上，伺服器上的位置同意紀錄會在刪除帳號時全部刪除。未登入時託付的鎖定畫面導航不與會員關聯，不會因刪除帳號而刪除，會在第2節的期間內結束。出發前提醒無需刪除帳號，也可在 슝 App 的選單 → 乘車券中關閉。</li>
+  <li>停止處理 · 撤回同意：點選我的資訊 → 刪除帳號，將停止處理作為會員處理的資料（第2節的註冊 · 登入、Apple 登入連結權杖、保持登入、我的統計、乘車券、出發前提醒、位置分享連結、大頭貼，以及附有會員編號的問題回報）並全部刪除。位置使用同意（定位服務條款第4節）儲存在裝置上，不會因刪除帳號而刪除，可透過選單「設定」中的「撤回位置授權」刪除（網頁 · App 相同，更新前的 App 為「電池 · 效能」）。已登入時，撤回的時間也會記錄在伺服器上，伺服器上的位置同意紀錄會在刪除帳號時全部刪除。未登入時託付的鎖定畫面導航不與會員關聯，不會因刪除帳號而刪除，會在第2節的期間內結束。出發前提醒無需刪除帳號，也可在 슝 App 的選單 → 乘車券中關閉。</li>
   <li>其他請求可透過第7節的聯絡方式提出，也可透過法定代理人提出。</li>
 </ul>
 <p>登入服務一方的連結（例如 Kakao 帳號的「已連結的服務」）可在該服務的設定中解除。</p>
