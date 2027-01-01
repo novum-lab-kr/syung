@@ -1,6 +1,7 @@
 import { tr } from "../i18n/index.mjs";
 import { Fragment as M } from "../npm/preact/dist/preact.mjs";
 import { jsx as a } from "../npm/preact/jsx-runtime/dist/jsxRuntime.mjs";
+import { HIDDEN_CHARACTERS } from "../user/characters.mjs";
 import { TextField } from "./text_field.mjs";
 // web/components/profile_form.tsx
 var CHARACTERS = [
@@ -104,7 +105,7 @@ function ProfileForm({ name, count, over, photoImage, choice, marked, facesLoade
 							disabled: lock,
 							onClick: () => onPickPhoto?.(),
 							children: [CAMERA, /* @__PURE__ */ a("span", { children: tr("사진") })]
-						}), CHARACTERS.map(([id, label]) => /* @__PURE__ */ a("button", {
+						}), CHARACTERS.filter(([id]) => !HIDDEN_CHARACTERS.includes(id)).map(([id, label]) => /* @__PURE__ */ a("button", {
 							type: "button",
 							class: "pf-choice",
 							"data-character": id,

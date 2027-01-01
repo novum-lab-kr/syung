@@ -12,6 +12,7 @@ var state = {
 		"toggleStarcraft",
 		"toggleRetro",
 		"toggleColorpen",
+		"toggleSketch",
 		"toggleWatercolor",
 		"toggleNation",
 		"toggleCoaster",
@@ -46,6 +47,7 @@ var state = {
 };
 var handlers = { switches: {} };
 var Modes = () => /* @__PURE__ */ a(CityModes, {
+	developer: state.developer,
 	pressed: state.pressed,
 	hidden: state.hidden,
 	race: state.race,

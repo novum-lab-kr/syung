@@ -381,7 +381,6 @@ var RACES = [
 	["zerg", tr("저그")],
 	["protoss", tr("프로토스")]
 ];
-var SHOW_NATION = false;
 var NATIONS = [
 	["greece", tr("그리스")],
 	["netherlands", tr("네덜란드")],
@@ -408,7 +407,7 @@ function ModeSwitch({ id, name, desc, icon, controls, pressed, onSwitch }) {
 		onClick: () => onSwitch?.(id)
 	});
 }
-function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onSwitch, onRace, onNation, onSpeed }) {
+function CityModes({ developer = false, pressed, hidden, race, nation, speed, speedNote, icons, onSwitch, onRace, onNation, onSpeed }) {
 	return /* @__PURE__ */ a(M, { children: [
 		/* @__PURE__ */ a("h3", {
 			id: "cityModeTitle",
@@ -425,7 +424,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleSimcity",
-			name: tr("심시티"),
+			name: tr("미니 도시"),
 			desc: tr("작은 서울을 거닐어요"),
 			icon: /* @__PURE__ */ a(Icon, { children: ICON.simcity }),
 			pressed: pressed.toggleSimcity,
@@ -439,7 +438,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 			pressed: pressed.toggleJoseon,
 			onSwitch
 		}),
-		/* @__PURE__ */ a(ModeSwitch, {
+		developer && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleStarcraft",
 			name: tr("스타크래프트"),
 			desc: tr("종족을 골라 서울을 거닐어요"),
@@ -447,8 +446,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 			controls: "starcraftRace",
 			pressed: pressed.toggleStarcraft,
 			onSwitch
-		}),
-		/* @__PURE__ */ a("div", {
+		}), /* @__PURE__ */ a("div", {
 			id: "starcraftRace",
 			class: "setting-row",
 			hidden: hidden.starcraftRace,
@@ -471,7 +469,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 					}))
 				})
 			]
-		}),
+		})] }),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleRetro",
 			name: tr("레트로"),
@@ -488,6 +486,14 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 			pressed: pressed.toggleColorpen,
 			onSwitch
 		}),
+		developer && /* @__PURE__ */ a(ModeSwitch, {
+			id: "toggleSketch",
+			name: tr("옛 펜 스케치"),
+			desc: tr("펜으로 그린 서울을 거닐어요"),
+			icon: /* @__PURE__ */ a(Icon, { children: ICON.sketch }),
+			pressed: pressed.toggleSketch,
+			onSwitch
+		}),
 		/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleWatercolor",
 			name: tr("수채화"),
@@ -496,7 +502,7 @@ function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onS
 			pressed: pressed.toggleWatercolor,
 			onSwitch
 		}),
-		SHOW_NATION && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(ModeSwitch, {
+		developer && /* @__PURE__ */ a(M, { children: [/* @__PURE__ */ a(ModeSwitch, {
 			id: "toggleNation",
 			name: tr("세계 여행"),
 			desc: tr("서울을 다른 나라 풍으로 거닐어요"),

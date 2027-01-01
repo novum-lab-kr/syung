@@ -3,7 +3,7 @@ import { tr } from "../../i18n/index.mjs";
 var simcity_default = {
 	id: "simcity",
 	from: "basic",
-	label: tr("심시티"),
+	label: tr("미니 도시"),
 	settings: {
 		map: { paletteKind: "city" },
 		city: {

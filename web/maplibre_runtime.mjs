@@ -107,7 +107,7 @@ import { createMapTheme } from "./map/theme.mjs";
 import "./modes/merge.mjs";
 import { createModeRegistry } from "./modes/index.mjs";
 import { createUserPrefs, prebuildStart, saverStart } from "./user/prefs.mjs";
-import { CITY_FAMILY, NATIONS, STARCRAFT, createModeController } from "./modes/transition.mjs";
+import { CITY_FAMILY, NATIONS, STARCRAFT, createModeController, createModeGate } from "./modes/transition.mjs";
 import { zoomOutSettings } from "./modes/zoom_out.mjs";
 import "./modes/basic/palette.mjs";
 import basic_default from "./modes/basic/index.mjs";
@@ -3546,8 +3546,11 @@ function needBus() {
 	if (!busLayer) throw Error("버스 층이 아직 없다");
 	return busLayer;
 }
-var appModeId = (id) => NATIONS.includes(id) ? "basic" : id;
-var appMode = (id) => modeCtl.request(appModeId(id));
+var modeGate = createModeGate({
+	request: (id) => modeCtl.request(id),
+	wanted: () => modeCtl.desired
+});
+var appMode = (id) => modeGate.ask(id);
 var appCamera = () => {
 	if (rider.ride) return null;
 	const center = map.getCenter();
@@ -3608,7 +3611,7 @@ var embedMove = createEmbedMove({
 		coasterEnter.cancel();
 		return done;
 	}),
-	modeId: appModeId,
+	modeId: modeGate.shown,
 	still: () => REDUCED.matches
 });
 function appActions() {
@@ -4102,6 +4105,7 @@ function showModeButtons(want) {
 	settingsMenu.press("toggleRetro", want === "retro");
 	settingsMenu.press("toggleWatercolor", want === "watercolor");
 	settingsMenu.press("toggleColorpen", want === "colorpen");
+	settingsMenu.press("toggleSketch", want === "sketch");
 	settingsMenu.press("toggleFlat", want === "flat");
 	showNation(want);
 	settingsMenu.press("toggleCoaster", want === "coaster");
@@ -4308,6 +4312,7 @@ settingsMenu.on({
 		toggleRetro: () => setRetro(modeCtl.desired !== "retro"),
 		toggleWatercolor: () => setWatercolor(modeCtl.desired !== "watercolor"),
 		toggleColorpen: () => setColorpen(modeCtl.desired !== "colorpen"),
+		toggleSketch: () => setSketch(modeCtl.desired !== "sketch"),
 		toggleFlat: () => setFlat(modeCtl.desired !== "flat"),
 		toggleNation: () => setNation(!NATIONS.includes(modeCtl.desired)),
 		toggleCoaster: () => setCoaster(modeCtl.desired !== "coaster")
@@ -4704,6 +4709,7 @@ function devToolsFor(on) {
 		settingsMenu.press("toggleFps", measuring);
 	}
 	settingsMenu.developer(on);
+	modeGate.developer(on);
 	if (!on) leavePage("menuDevTools");
 	appBridge?.prefsChanged(prefsState());
 }
@@ -4827,6 +4833,7 @@ var leavePage = (_id) => {};
 		"toggleRetro",
 		"toggleWatercolor",
 		"toggleColorpen",
+		"toggleSketch",
 		"toggleFlat",
 		"toggleNation",
 		"toggleCoaster"

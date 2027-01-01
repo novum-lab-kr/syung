@@ -112,4 +112,25 @@ function createModeController({ registry, prepare, commit, onRequest = () => {},
 		settings: (user) => view(user == null ? S : registry.settings(current, user))
 	};
 }
-export { CITY_FAMILY, NATIONS, STARCRAFT, createModeController };
+var HIDDEN_MODES = [...STARCRAFT, ...NATIONS];
+var DEVELOPER_MODES = [...HIDDEN_MODES, "sketch"];
+function createModeGate({ request, wanted }) {
+	let open = false, held = null;
+	const shown = (id) => open || !HIDDEN_MODES.includes(id) ? id : "basic";
+	return {
+		shown,
+		ask(id) {
+			held = shown(id) === id ? null : id;
+			return request(shown(id));
+		},
+		developer(on) {
+			const back = held;
+			open = on;
+			held = null;
+			if (on) {
+				if (back && wanted() === "basic") request(back);
+			} else if (DEVELOPER_MODES.includes(wanted())) request("basic");
+		}
+	};
+}
+export { CITY_FAMILY, NATIONS, STARCRAFT, createModeController, createModeGate };

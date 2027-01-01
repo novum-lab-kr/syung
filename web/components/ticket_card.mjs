@@ -141,7 +141,7 @@ function TicketList({ onNew, children }) {
 		class: "ticket-new",
 		type: "button",
 		onClick: onNew,
-		children: tr("+ 승차권 예매하기")
+		children: tr("+ 승차권 만들기")
 	})] });
 }
 export { TicketCard, TicketFront, TicketList };

@@ -5,6 +5,7 @@ import { LayerSheet } from "../components/layer_sheet.mjs";
 import { AccountPage as AccountPage$1 } from "../components/account_page.mjs";
 import { LoginSheetBody, SocialButtons } from "../components/login_sheet.mjs";
 import { ProfileCard } from "../components/profile_card.mjs";
+import { currentChoice } from "./characters.mjs";
 import { CHARACTERS, ProfileForm as ProfileForm$1, ProfileSheetBody } from "../components/profile_form.mjs";
 import { StatsPanel } from "../components/stats_panel.mjs";
 // web/user/account_view.tsx
@@ -17,7 +18,7 @@ var PROVIDER_NAMES = {
 var nameLength = (text) => [...text.trim()].length;
 function avatarLook(avatar, big = false) {
 	const photo = avatar?.type === "photo" && PHOTO_URL.test(avatar.url);
-	const id = avatar?.type === "character" && CHARACTERS.some(([key]) => key === avatar.id) ? avatar.id : "sprout";
+	const choice = currentChoice(avatar), id = CHARACTERS.some(([key]) => key === choice) ? choice : "sprout";
 	let image = "";
 	if (photo) image = `url("${avatar.url}")`;
 	else if (big || id !== "sprout") image = `url("./brand/faces/${id}-${big ? 240 : 84}.png")`;
@@ -26,10 +27,6 @@ function avatarLook(avatar, big = false) {
 		image
 	};
 }
-var currentChoice = (avatar) => {
-	if (avatar?.type === "photo") return "photo";
-	return avatar?.type === "character" ? avatar.id : "sprout";
-};
 var view = {
 	me: null,
 	marked: false,
@@ -143,4 +140,4 @@ if (root) {
 	root.textContent = "";
 	set({});
 }
-export { accountView, avatarLook, currentChoice, drawProviders, nameLength };
+export { accountView, avatarLook, drawProviders, nameLength };

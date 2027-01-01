@@ -11,6 +11,7 @@ import { LOCATION_CONSENT_EVENT, browserDeviceConsentRecord, markLocationPress }
 import { DAYS, chainName, chosenAfter, esc, nextRideDay, quickestRoute, rideSig, routeAt, routeFilterView, routeForTicket, routeUrl, usefulRoutes } from "./ticket_routes.mjs";
 import { createTicketStart } from "./ticket_start.mjs";
 import "../components/account_page.mjs";
+import { currentChoice } from "./characters.mjs";
 import { accountView, avatarLook, drawProviders, nameLength } from "./account_view.mjs";
 import "../components/button.mjs";
 import "../components/ticket_card.mjs";
@@ -398,12 +399,11 @@ async function initAccount({ colors = {}, routeMap, myLocation, journeyReturn, m
 		accountView.set({ saving: on });
 	}
 	function pickCharacter(id) {
-		const current = me?.avatar?.type === "character" ? me.avatar.id : me?.avatar ? "photo" : "sprout";
 		choiceSeq++;
 		dropPreview();
 		accountView.set({
 			converting: false,
-			draft: id === current ? { kind: "keep" } : {
+			draft: id === currentChoice(me?.avatar) ? { kind: "keep" } : {
 				kind: "character",
 				id
 			}
