@@ -26,6 +26,9 @@
   .basis{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
   table{width:100%;border-collapse:collapse;font-size:14px}
   th,td{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+  /* 폰 폭 — 첫 칸이 글자 하나 폭으로 눌리지 않게 폭을 준다(영어는 원래 정상이라 두었다).
+     쿠키 · 저장 이름 표(.names)는 긴 이름이 화면을 밀어내지 않게 칸 안에서 끊는다 */
+  @media (max-width:600px){main:not(:lang(en)) :is(th,td):first-child{width:28%}main:not(:lang(en)) .names :is(th,td){overflow-wrap:anywhere}main:not(:lang(en)) .names :is(th,td):first-child{width:34%}}
   a{color:inherit;text-underline-offset:2px}
   .prevail{margin:0 0 20px;font-size:14px;color:var(--muted)}
   /* 언어별 본문 — 고른 언어 하나만 보인다(스크립트가 꺼지면 한국어) */
@@ -168,7 +171,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <span class="basis">근거: 제30조제1항제5호(권리 · 행사방법), 제35조(열람), 제36조(정정 · 삭제), 제37조(처리정지 등)</span>
 
 <h2>6. 자동으로 수집하는 장치</h2>
-<table>
+<table class="names">
   <tr><th>이름</th><th>무엇</th><th>기간</th></tr>
   <tr><td>syung_session(쿠키)</td><td>로그인 유지</td><td>30일 · 로그아웃하면 지움</td></tr>
   <tr><td>syung_login(쿠키)</td><td>로그인하는 동안 요청이 슝에서 시작됐는지 확인(위조 방지)</td><td>10분</td></tr>
@@ -486,7 +489,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <span class="basis">根拠：第30条第1項第5号（権利・行使方法）、第35条（閲覧）、第36条（訂正・削除）、第37条（処理停止等）</span>
 
 <h2>6. 自動で収集する仕組み</h2>
-<table>
+<table class="names">
   <tr><th>名前</th><th>内容</th><th>期間</th></tr>
   <tr><td>syung_session（Cookie）</td><td>ログインの維持</td><td>30日・ログアウトすると削除</td></tr>
   <tr><td>syung_login（Cookie）</td><td>ログイン中、リクエストが 슝 から始まったかを確認（偽造防止）</td><td>10分</td></tr>
@@ -645,7 +648,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <span class="basis">依据：第30条第1款第5项（权利 · 行使方式），第35条（查阅），第36条（更正 · 删除），第37条（停止处理等）</span>
 
 <h2>6. 自动收集的装置</h2>
-<table>
+<table class="names">
   <tr><th>名称</th><th>用途</th><th>期限</th></tr>
   <tr><td>syung_session（Cookie）</td><td>保持登录</td><td>30天 · 退出登录时删除</td></tr>
   <tr><td>syung_login（Cookie）</td><td>登录过程中确认请求是否从 슝 发起（防止伪造）</td><td>10分钟</td></tr>
@@ -804,7 +807,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <span class="basis">依據：第30條第1項第5款（權利 · 行使方式），第35條（查閱），第36條（更正 · 刪除），第37條（停止處理等）</span>
 
 <h2>6. 自動收集的裝置</h2>
-<table>
+<table class="names">
   <tr><th>名稱</th><th>用途</th><th>期間</th></tr>
   <tr><td>syung_session（Cookie）</td><td>保持登入</td><td>30天 · 登出時刪除</td></tr>
   <tr><td>syung_login（Cookie）</td><td>登入過程中確認請求是否從 슝 發起（防止偽造）</td><td>10分鐘</td></tr>
