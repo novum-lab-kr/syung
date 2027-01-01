@@ -28,6 +28,7 @@ import {bindSheetGrab, growSteps, SHEET_HIGH} from '../ui/sheet_grab.mts';   // 
 import {createTimeWheel} from '../lib/time-wheel.mts';   // 길찾기 시각 고르기와 같은 바퀴(본체가 이미 받은 파일)
 import {accountView, avatarLook, drawProviders, nameLength, NAME_MAX} from './account_view.tsx';   // 내 정보 쪽(#menuAccount) 그리기 — Preact
 import type {Me, Avatar, Stats} from './account_view.tsx';
+import {currentChoice} from './characters.mts';   // 지금 고른 프로필(숨긴 캐릭터는 새싹)
 import '../components/ticket_card.tsx';import '../components/place_field.tsx';import '../components/time_field.tsx';import '../components/day_picker.tsx';import '../components/route_head.tsx';import '../components/save_button.tsx';import '../components/button.tsx';import '../components/ticket_form.tsx';import '../components/route_picker.tsx';import '../components/account_page.tsx';   // (승차권 · 내 정보 부품: tickets_view 와 같은 단계에서 요청)
 import {ticketsView, DAYS, chainName, esc, timeParts} from './tickets_view.tsx';   // 승차권 · 발권 · 장소 · 경로 쪽 그리기 — Preact
 import type {Place, FoundPlace, PlaceKey, SlimLeg, SlimRoute, Ticket} from './tickets_view.tsx';
@@ -331,9 +332,8 @@ export async function initAccount({colors = {}, routeMap, myLocation, journeyRet
     accountView.set({saving: on});
   }
   function pickCharacter(id:string) {
-    const current = me?.avatar?.type === 'character' ? me.avatar.id : me?.avatar ? 'photo' : 'sprout';
     choiceSeq++; dropPreview();   // 줄이는 중이던 사진은 버린다
-    accountView.set({converting: false, draft: id === current ? {kind: 'keep'} : {kind: 'character', id}});
+    accountView.set({converting: false, draft: id === currentChoice(me?.avatar) ? {kind: 'keep'} : {kind: 'character', id}});
   }
   async function photoChosen(file:File | undefined) {   // (고른 칸의 값은 그리기 쪽이 비운다 — 같은 사진을 다시 골라도 change 가 오게)
     if (!file) return;

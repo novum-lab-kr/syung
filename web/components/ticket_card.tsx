@@ -61,6 +61,6 @@ export function TicketCard({ ticket, today, flipped, chain, mapping, steps, onFl
 export function TicketList({ onNew, children }:{ onNew?:() => void; children?:ComponentChildren }) {
   return <>
     <div id="ticketList" class="ticket-list">{children}</div>
-    <button id="ticketNew" class="ticket-new" type="button" onClick={onNew}>{tr('+ 승차권 예매하기')}</button>
+    <button id="ticketNew" class="ticket-new" type="button" onClick={onNew}>{tr('+ 승차권 만들기')}</button>
   </>;
 }

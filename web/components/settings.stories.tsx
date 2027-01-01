@@ -26,7 +26,7 @@ export const 테마_처음:StoryObj = { name: '테마 · 기준값 없음(처음
 export const 테마_누름:StoryObj = { name: '테마 · 누름', render: () => <Theme />, play: ({ canvasElement }) => freeze(canvasElement, '.theme-seg button', 'is-pressed') };
 export const 테마_포커스:StoryObj = { name: '테마 · 포커스', render: () => <div ref={focusFirst}><Theme /></div> };
 
-const OFF:CityModesProps['pressed'] = { toggleFlat: false, toggleSimcity: false, toggleJoseon: false, toggleStarcraft: false, toggleRetro: false, toggleWatercolor: false, toggleColorpen: false, toggleNation: false, toggleCoaster: false };
+const OFF:CityModesProps['pressed'] = { toggleFlat: false, toggleSimcity: false, toggleJoseon: false, toggleStarcraft: false, toggleRetro: false, toggleWatercolor: false, toggleColorpen: false, toggleSketch: false, toggleNation: false, toggleCoaster: false };
 const HIDDEN:CityModesProps['hidden'] = { starcraftRace: true, nationRow: true, coasterSpeed: true };
 // 롤코 · 속도 아이콘은 화면에서 본체 ICONS 글자로 넘긴다 — 스토리는 보기용 그림
 const ICONS = {
@@ -35,19 +35,19 @@ const ICONS = {
 };
 // 스위치 하나만 켜지고 딸린 줄이 펼쳐진다(한 번에 하나 — 화면과 같은 모양)
 const ROW_OF:Partial<Record<ModeSwitchId, keyof CityModesProps['hidden']>> = { toggleStarcraft: 'starcraftRace', toggleNation: 'nationRow', toggleCoaster: 'coasterSpeed' };
-function Modes({ first, speedNote = '실시간' }:{ first?:ModeSwitchId; speedNote?:string }) {
+function Modes({ first, speedNote = '실시간', developer }:{ first?:ModeSwitchId; speedNote?:string; developer?:boolean }) {
   const [on, setOn] = useState(first), [race, setRace] = useState('terran'), [nation, setNation] = useState('greece'), [speed, setSpeed] = useState(1);
   const hidden = { ...HIDDEN }, row = on && ROW_OF[on];
   if (row) hidden[row] = false;
-  return <DrawerStage title="테마" back><section class="menu-page setting-modes"><CityModes pressed={on ? { ...OFF, [on]: true } : OFF} hidden={hidden} race={race} nation={nation} speed={speed} speedNote={speedNote} icons={ICONS}
+  return <DrawerStage title="테마" back><section class="menu-page setting-modes"><CityModes developer={developer} pressed={on ? { ...OFF, [on]: true } : OFF} hidden={hidden} race={race} nation={nation} speed={speed} speedNote={speedNote} icons={ICONS}
     onSwitch={id => setOn(on === id ? undefined : id)} onRace={setRace} onNation={setNation} onSpeed={setSpeed} /></section></DrawerStage>;
 }
 export const 모드_모두끔:StoryObj = { name: '테마 쪽 · 모두 끔', render: () => <Modes /> };
-export const 모드_심시티:StoryObj = { name: '테마 쪽 · 심시티', render: () => <Modes first="toggleSimcity" /> };
-export const 모드_종족:StoryObj = { name: '테마 쪽 · 스타크래프트(종족)', render: () => <Modes first="toggleStarcraft" /> };
+export const 모드_심시티:StoryObj = { name: '테마 쪽 · 미니 도시', render: () => <Modes first="toggleSimcity" /> };
+export const 모드_개발자:StoryObj = { name: '테마 쪽 · 개발자 회원(숨긴 모드까지 · 종족)', render: () => <Modes first="toggleStarcraft" developer /> };
 export const 모드_속도:StoryObj = { name: '테마 쪽 · 롤러코스터(속도)', render: () => <Modes first="toggleCoaster" speedNote="5배속" /> };
-export const 모드_누름:StoryObj = { name: '테마 쪽 · 고르기 누름', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-pressed') };
-export const 모드_포커스:StoryObj = { name: '테마 쪽 · 고르기 포커스', render: () => <Modes first="toggleStarcraft" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-focus') };
+export const 모드_누름:StoryObj = { name: '테마 쪽 · 고르기 누름', render: () => <Modes first="toggleCoaster" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-pressed') };
+export const 모드_포커스:StoryObj = { name: '테마 쪽 · 고르기 포커스', render: () => <Modes first="toggleCoaster" />, play: ({ canvasElement }) => freeze(canvasElement, '.segmented button', 'is-focus') };
 
 function Tools({ prebuild: first = false, saver: second = true, fps: third = false, devMode: fourth = false }) {
   const [prebuild, setPrebuild] = useState(first), [saver, setSaver] = useState(second), [fps, setFps] = useState(third), [devMode, setDevMode] = useState(fourth);

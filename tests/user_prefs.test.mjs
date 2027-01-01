@@ -63,7 +63,7 @@ test('본체: 개발자 회원으로 확인되면 저장값을 적용하고, 아
   const run=({app=false,saved={},hash=''}={})=>{
     const storage=mem(saved),pressed={},sent=[],shown=[],prefs=createUserPrefs({storage});let left=0;
     const deps={prefs,location:{hash},PHONE:true,prebuildStart,saverStart,namesRest(){},trainFrameSoon(){},prebuildCity(){},appMapMode:()=>app,leavePage:()=>{left++},
-      menu:{press:(id,on)=>{pressed[id]=on},developer:on=>{pressed.row=on}},appBridge:{prefsChanged:state=>sent.push(state)}};
+      menu:{press:(id,on)=>{pressed[id]=on},developer:on=>{pressed.row=on}},modeGate:{developer:on=>{pressed.modes=on}},appBridge:{prefsChanged:state=>sent.push(state)}};
     const made=new Function(...Object.keys(deps),'shown',`let saverOn=saverStart({developer:false,saved:prefs.get('saver'),hash:location.hash}),measuring=false;const showFps=on=>{measuring=on;shown.push(on)};
       ${cut('let devTools=false','function prebuildCity(')}
       const prefsState=()=>({devTools,prebuild:prebuildWant(),saver:saverOn});
@@ -75,9 +75,9 @@ test('본체: 개발자 회원으로 확인되면 저장값을 적용하고, 아
   const web=run({saved:old});assert.deepEqual(web.prefsState(),{devTools:false,prebuild:false,saver:true},'회원 답이 오기 전 = 일반 값');
   web.devToolsFor(false);assert.equal(web.sent.length,0,'그대로면 아무 일도 없다');
   web.devToolsFor(true);assert.deepEqual(web.sent.at(-1),{devTools:true,prebuild:true,saver:false});
-  assert.deepEqual(web.pressed,{row:true,togglePrebuild:true,toggleSaver:false,toggleFps:true});
+  assert.deepEqual(web.pressed,{row:true,modes:true,togglePrebuild:true,toggleSaver:false,toggleFps:true});
   web.devToolsFor(false);assert.deepEqual(web.sent.at(-1),{devTools:false,prebuild:false,saver:true},'로그아웃');
-  assert.equal(web.pressed.row,false);assert.equal(web.pressed.toggleFps,false);assert.equal(web.left(),1,'열린 쪽을 닫는다');assert.equal(web.prefs.get('saver'),'off','저장값은 남는다');
+  assert.equal(web.pressed.row,false);assert.equal(web.pressed.modes,false,'숨긴 모드도 닫는다');assert.equal(web.pressed.toggleFps,false);assert.equal(web.left(),1,'열린 쪽을 닫는다');assert.equal(web.prefs.get('saver'),'off','저장값은 남는다');
   const app=run({app:true,saved:old});app.devToolsFor(true);assert.deepEqual(app.shown,[],'앱의 성능 숫자는 앱이 정한다');
 });
 

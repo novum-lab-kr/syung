@@ -1,6 +1,7 @@
 // 내 정보 부품: 프로필 수정 팝업의 속 — 닉네임 → 사진 · 캐릭터 고르기 → 취소 · 저장, 그리고 팝업의 닫기 칸(ProfileSheetBody).
 // props 만 받는다: 고르는 중인 상태 · 저장은 화면(user/account_view.tsx · account.mts)에 남는다.
 import { tr } from '../i18n/index.mts';
+import { HIDDEN_CHARACTERS } from '../user/characters.mts';
 import { TextField } from './text_field.tsx';
 
 // 프로필 캐릭터(내 위치 캐릭터 — web/map/avatars/). 첫째(새싹)가 기본
@@ -34,7 +35,7 @@ export function ProfileForm({ name, count, over, photoImage, choice, marked, fac
       <div id="avatarChoices" class="pf-choices" role="group" aria-label={tr('프로필 사진 고르기')}>
         <button id="photoPick" class={photoImage ? 'pf-choice pf-photo photo' : 'pf-choice pf-photo'} type="button" aria-label={tr('사진 올리기')} aria-pressed={pressed(marked, choice === 'photo')}
           style={photoImage ? { backgroundImage: photoImage } : undefined} disabled={lock} onClick={() => onPickPhoto?.()}>{CAMERA}<span>{tr('사진')}</span></button>
-        {CHARACTERS.map(([id, label]) => <button type="button" class="pf-choice" data-character={id} aria-label={label} title={label} aria-pressed={pressed(marked, id === choice)}
+        {CHARACTERS.filter(([id]) => !HIDDEN_CHARACTERS.includes(id)).map(([id, label]) => <button type="button" class="pf-choice" data-character={id} aria-label={label} title={label} aria-pressed={pressed(marked, id === choice)}
           style={facesLoaded ? { backgroundImage: `url("./brand/faces/${id}-240.png")` } : undefined} disabled={saving} onClick={() => onPickCharacter?.(id)}></button>)}
       </div>
       <input id="photoFile" type="file" accept="image/*" hidden onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; onPhotoFile?.(file); }} />

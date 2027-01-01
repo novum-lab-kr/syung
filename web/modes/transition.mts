@@ -56,3 +56,21 @@ export function createModeController({ registry, prepare, commit, onRequest = ()
     settings: (user?: unknown): Settings => view(user == null ? S : registry.settings(current, user)),
   };
 }
+
+// 숨긴 모드(스타크래프트 · 나라)는 개발자 회원에게만 열린다(2027-01-01). 일반 · 비로그인 · 아직 모를 때 앱 · 소개 사이트가 보내면 메뉴로 끌 수 없으니 기본 지도로 연다.
+// 회원 정보가 늦게 와도 앱이 적어 둔 모드를 잃지 않게 막은 것을 기억했다가, 개발자로 알려지면(그사이 다른 모드를 안 골랐으면) 켠다
+const HIDDEN_MODES:readonly string[] = [...STARCRAFT, ...NATIONS];
+const DEVELOPER_MODES:readonly string[] = [...HIDDEN_MODES, 'sketch'];   // 메뉴에서 개발자만 보는 모드 — 옛 펜 스케치(sketch)는 앱이 보내면 누구나 켠다
+export function createModeGate({ request, wanted }:{ request:(id:string) => boolean | Promise<boolean> | undefined; wanted:() => string }) {
+  let open = false, held:string | null = null;
+  const shown = (id:string) => open || !HIDDEN_MODES.includes(id) ? id : 'basic';
+  return {
+    shown,
+    ask(id:string) { held = shown(id) === id ? null : id; return request(shown(id)); },
+    developer(on:boolean) {
+      const back = held;
+      open = on; held = null;
+      if (on) { if (back && wanted() === 'basic') void request(back); } else if (DEVELOPER_MODES.includes(wanted())) void request('basic');
+    },
+  };
+}

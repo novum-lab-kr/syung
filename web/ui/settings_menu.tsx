@@ -24,12 +24,12 @@ interface MenuState {
   icons:{ coaster:string; speed:string };   // 롤코 · 속도 아이콘(본체 ICONS 의 SVG 글자)
   location:boolean;   // 위치에 동의한 기기인가(위치 동의 철회 줄 — 동의했을 때만 보인다 · 앱 지도 모드는 늘 false)
   theme?:string; sky:{ html:string; night:boolean; label?:string };   // label: 날씨 한 줄(있으면 하늘 그림이 그림 역할 aria-label)
-  developer:boolean;   // 개발자 회원인가(개발 도구 줄)
+  developer:boolean;   // 개발자 회원인가(개발 도구 줄 · 테마 쪽의 숨긴 모드)
   report:ReportState;   // 버그 신고 쪽(쓴 글 · 보내기 결과)
   language:string;   // 언어 쪽에서 고른 값(auto · 언어 코드)
 }
 
-const SWITCHES:SwitchId[] = ['toggleFlat', 'toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleColorpen', 'toggleWatercolor', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleFps', 'toggleCrowd', 'toggleShadows', 'toggleDevMode'];
+const SWITCHES:SwitchId[] = ['toggleFlat', 'toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleColorpen', 'toggleSketch', 'toggleWatercolor', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleFps', 'toggleCrowd', 'toggleShadows', 'toggleDevMode'];
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },
@@ -37,7 +37,7 @@ let state:MenuState = {
 };
 const handlers:Handlers = { switches: {} };
 
-const Modes = () => <CityModes pressed={state.pressed} hidden={state.hidden} race={state.race} nation={state.nation} speed={state.speed} speedNote={state.speedNote} icons={state.icons}
+const Modes = () => <CityModes developer={state.developer} pressed={state.pressed} hidden={state.hidden} race={state.race} nation={state.nation} speed={state.speed} speedNote={state.speedNote} icons={state.icons}
   onSwitch={id => handlers.switches[id]?.()} onRace={race => handlers.race?.(race)} onNation={nation => handlers.nation?.(nation)} onSpeed={speed => handlers.speed?.(speed)} />;
 const Tools = () => <DevTools prebuild={state.pressed.togglePrebuild} saver={state.pressed.toggleSaver} fps={state.pressed.toggleFps} devMode={state.pressed.toggleDevMode} speedIcon={state.icons.speed}
   onPrebuild={() => handlers.switches.togglePrebuild?.()} onSaver={() => handlers.switches.toggleSaver?.()} onFps={() => handlers.switches.toggleFps?.()} onDevMode={() => handlers.switches.toggleDevMode?.()} />;

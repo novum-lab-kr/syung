@@ -56,17 +56,16 @@ export const ThemePicker = ({ theme, sky, onPick }:ThemePickerProps) => <>
 </>;
 
 // ---- 테마(지도 모드) 쪽 ----
-export type ModeSwitchId = 'toggleFlat' | 'toggleSimcity' | 'toggleJoseon' | 'toggleStarcraft' | 'toggleRetro' | 'toggleWatercolor' | 'toggleColorpen' | 'toggleNation' | 'toggleCoaster';
+export type ModeSwitchId = 'toggleFlat' | 'toggleSimcity' | 'toggleJoseon' | 'toggleStarcraft' | 'toggleRetro' | 'toggleWatercolor' | 'toggleColorpen' | 'toggleSketch' | 'toggleNation' | 'toggleCoaster';
 export type ModeRowId = 'starcraftRace' | 'nationRow' | 'coasterSpeed';
 export interface CityModesProps {
+  developer?:boolean;   // 개발자 회원인가 — 숨긴 모드(스타크래프트 · 옛 펜 스케치 · 세계 여행)는 개발자에게만 보인다(2027-01-01 · 여는 쪽은 modes/transition.mts createModeGate)
   pressed:Record<ModeSwitchId, boolean>; hidden:Record<ModeRowId, boolean>;
   race?:string | undefined; nation?:string | undefined; speed?:number | undefined; speedNote:string;   // 눌림 기준값(그 값과 같은 버튼이 눌림 · 없으면 aria-pressed 없음)
   icons:{ coaster:string; speed:string };   // 롤코 · 속도 아이콘(SVG 글자)
   onSwitch?:(id:ModeSwitchId) => void; onRace?:(race:string) => void; onNation?:(nation:string) => void; onSpeed?:(speed:number) => void;
 }
 const RACES = [['terran', tr('테란')], ['zerg', tr('저그')], ['protoss', tr('프로토스')]] as const;
-// 세계 여행은 아직 부족해 메뉴에서 임시로 숨긴다(모드 코드 · 자료는 그대로 — 다시 보이려면 true)
-const SHOW_NATION = false;
 const NATIONS = [['greece', tr('그리스')], ['netherlands', tr('네덜란드')], ['paris', tr('파리')], ['egypt', tr('이집트')]] as const;
 const SPEEDS = [1, 5, 20];
 
@@ -76,20 +75,23 @@ function ModeSwitch({ id, name, desc, icon, controls, pressed, onSwitch }:{ id:M
   return <SettingSwitch id={id} name={name} note={desc} icon={icon} pressed={pressed} nameId={`${key}Name`} noteId={`${key}Description`} describedBy={`${key}Description cityModeHelp`} controls={controls} onClick={() => onSwitch?.(id)} />;
 }
 
-export function CityModes({ pressed, hidden, race, nation, speed, speedNote, icons, onSwitch, onRace, onNation, onSpeed }:CityModesProps) {
+export function CityModes({ developer = false, pressed, hidden, race, nation, speed, speedNote, icons, onSwitch, onRace, onNation, onSpeed }:CityModesProps) {
   return <>
     <h3 id="cityModeTitle" class="sr">{tr('테마')}</h3>
     <ModeSwitch id="toggleFlat" name={tr('평면')} desc={tr('위에서 내려다보는 가벼운 2D 지도예요')} icon={<Icon>{ICON.flat}</Icon>} pressed={pressed.toggleFlat} onSwitch={onSwitch} />
-    <ModeSwitch id="toggleSimcity" name={tr('심시티')} desc={tr('작은 서울을 거닐어요')} icon={<Icon>{ICON.simcity}</Icon>} pressed={pressed.toggleSimcity} onSwitch={onSwitch} />
+    <ModeSwitch id="toggleSimcity" name={tr('미니 도시')} desc={tr('작은 서울을 거닐어요')} icon={<Icon>{ICON.simcity}</Icon>} pressed={pressed.toggleSimcity} onSwitch={onSwitch} />
     <ModeSwitch id="toggleJoseon" name={tr('조선')} desc={tr('한양 기와집 사이를 거닐어요')} icon={<Icon>{ICON.joseon}</Icon>} pressed={pressed.toggleJoseon} onSwitch={onSwitch} />
-    <ModeSwitch id="toggleStarcraft" name={tr('스타크래프트')} desc={tr('종족을 골라 서울을 거닐어요')} icon={<Icon>{ICON.starcraft}</Icon>} controls="starcraftRace" pressed={pressed.toggleStarcraft} onSwitch={onSwitch} />
-    <div id="starcraftRace" class="setting-row" hidden={hidden.starcraftRace}><Icon /><span class="setting-name">{tr('종족')}</span><div class="segmented" role="group" aria-label={tr('종족')}>
-      {RACES.map(([value, label]) => <button type="button" data-race={value} aria-pressed={pressedBy(race, value)} onClick={() => onRace?.(value)}>{label}</button>)}</div></div>
+    {developer && <>
+      <ModeSwitch id="toggleStarcraft" name={tr('스타크래프트')} desc={tr('종족을 골라 서울을 거닐어요')} icon={<Icon>{ICON.starcraft}</Icon>} controls="starcraftRace" pressed={pressed.toggleStarcraft} onSwitch={onSwitch} />
+      <div id="starcraftRace" class="setting-row" hidden={hidden.starcraftRace}><Icon /><span class="setting-name">{tr('종족')}</span><div class="segmented" role="group" aria-label={tr('종족')}>
+        {RACES.map(([value, label]) => <button type="button" data-race={value} aria-pressed={pressedBy(race, value)} onClick={() => onRace?.(value)}>{label}</button>)}</div></div>
+    </>}
     <ModeSwitch id="toggleRetro" name={tr('레트로')} desc={tr('도트 게임 속 서울을 거닐어요')} icon={<Icon>{ICON.retro}</Icon>} pressed={pressed.toggleRetro} onSwitch={onSwitch} />
-    {/* 「스케치」 = 색 펜 모드(colorpen). 옛 펜 스케치(sketch)는 메뉴에서만 뺐다 — 앱이 다리로 켠다 */}
+    {/* 「스케치」 = 색 펜 모드(colorpen). 옛 펜 스케치(sketch)는 개발자에게만 보인다 — 앱은 다리로 켠다 */}
     <ModeSwitch id="toggleColorpen" name={tr('스케치')} desc={tr('펜으로 그린 서울을 거닐어요')} icon={<Icon>{ICON.sketch}</Icon>} pressed={pressed.toggleColorpen} onSwitch={onSwitch} />
+    {developer && <ModeSwitch id="toggleSketch" name={tr('옛 펜 스케치')} desc={tr('펜으로 그린 서울을 거닐어요')} icon={<Icon>{ICON.sketch}</Icon>} pressed={pressed.toggleSketch} onSwitch={onSwitch} />}
     <ModeSwitch id="toggleWatercolor" name={tr('수채화')} desc={tr('물감으로 그린 서울을 거닐어요')} icon={<Icon>{ICON.watercolor}</Icon>} pressed={pressed.toggleWatercolor} onSwitch={onSwitch} />
-    {SHOW_NATION && <>
+    {developer && <>
       <ModeSwitch id="toggleNation" name={tr('세계 여행')} desc={tr('서울을 다른 나라 풍으로 거닐어요')} icon={<Icon>{ICON.nation}</Icon>} controls="nationRow" pressed={pressed.toggleNation} onSwitch={onSwitch} />
       <div id="nationRow" class="setting-row" hidden={hidden.nationRow}><Icon /><span class="setting-name">{tr('나라')}</span><div class="segmented" role="group" aria-label={tr('나라')}>
         {NATIONS.map(([value, label]) => <button type="button" data-nation={value} aria-pressed={pressedBy(nation, value)} onClick={() => onNation?.(value)}>{label}</button>)}</div></div>

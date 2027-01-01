@@ -10,6 +10,7 @@ import { AccountPage as AccountPageView } from '../components/account_page.tsx';
 import { LayerSheet } from '../components/layer_sheet.tsx';
 import { LoginSheetBody, SocialButtons } from '../components/login_sheet.tsx';
 import { ProfileCard } from '../components/profile_card.tsx';
+import { currentChoice } from './characters.mts';
 import { CHARACTERS, ProfileForm as ProfileFormView, ProfileSheetBody } from '../components/profile_form.tsx';
 import { StatsPanel } from '../components/stats_panel.tsx';
 import type { Stats } from '../components/stats_panel.tsx';
@@ -26,18 +27,13 @@ export const nameLength = (text:string) => [...text.trim()].length;
 // 프로필 칸 그림: 올린 사진이면 칸을 꽉 채우고(photo), 아니면 캐릭터 얼굴(face). big: 큰 칸(240 그림)
 export function avatarLook(avatar:Avatar | null | undefined, big = false):{ photo:boolean; image:string } {
   const photo = avatar?.type === 'photo' && PHOTO_URL.test(avatar.url!);
-  const id = avatar?.type === 'character' && CHARACTERS.some(([key]) => key === avatar.id) ? avatar.id! : 'sprout';
+  const choice = currentChoice(avatar), id = CHARACTERS.some(([key]) => key === choice) ? choice : 'sprout';   // 모르는 · 숨긴 캐릭터는 새싹
   // 기본 새싹 · 작은 칸은 CSS 의 image-set(28 · 56 · 84) 그대로
   let image = '';
   if (photo) image = `url("${avatar!.url}")`;
   else if (big || id !== 'sprout') image = `url("./brand/faces/${id}-${big ? 240 : 84}.png")`;
   return { photo, image };
 }
-// 지금 고른 프로필: 사진 · 캐릭터 이름 · 기본 새싹
-export const currentChoice = (avatar:Avatar | null | undefined) => {
-  if (avatar?.type === 'photo') return 'photo';
-  return avatar?.type === 'character' ? avatar.id : 'sprout';
-};
 
 // 프로필 수정에서 고르는 중인 사진: keep(그대로) · photo(새로 올릴 사진 — preview 는 미리보기 주소) · character(캐릭터 id)
 export interface Draft { kind:'keep' | 'photo' | 'character'; id?:string; preview?:string }
@@ -65,7 +61,7 @@ function draftLook(me:Me | null, draft:Draft) {
   if (draft.kind === 'photo') return { photo: true, small: `url("${draft.preview}")`, choice: 'photo' };
   if (draft.kind === 'character') return { photo: false, small: '', choice: draft.id! };
   const big = avatarLook(me?.avatar, true), small = avatarLook(me?.avatar);
-  return { photo: big.photo, small: small.photo ? small.image : '', choice: currentChoice(me?.avatar)! };
+  return { photo: big.photo, small: small.photo ? small.image : '', choice: currentChoice(me?.avatar) };
 }
 
 // 서랍 안 내 정보 쪽의 프로필 줄(보기만 — 고치기는 레이어 팝업 #profileSheet 에서)
