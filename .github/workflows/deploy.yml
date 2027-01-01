@@ -59,37 +59,83 @@ jobs:
       - run: npm run build
       - run: deploy/publish_web_dist.sh
 
+  # 서버 배포: 접속부터 못 하면 다음 deploy-N 잡(= 새 러너)이 이어받는다 — 처음 것까지 최대 4개. 판단은 deploy/ssh_deploy.sh 한 곳.
+  #   접속 못 한 잡은 unreachable=true 를 남기고 성공으로 끝난다. 배포에 성공했거나 다른 이유로 실패하면 뒤 잡은 모두 건너뛴다
+  #   (건너뛴 잡은 워크플로 결론을 바꾸지 않는다 — 하나라도 배포하면 success, 넷 다 접속하지 못하면 deploy-4 가 실패해 failure)
   deploy:
     needs: build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      unreachable: ${{ steps.ssh.outputs.unreachable }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy
       - name: Deploy on the server
+        id: ssh
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          # the key is restricted server-side to deploy/remote_deploy.sh; the command here is ignored
-          # 접속 제한 시간 20초 · 접속 실패만 다시 시도(3번까지, 사이 15초) — 러너에서 22번 접속이 가끔 시간 초과로 끊긴다(2026-12-13).
-          #   접속 실패 = ssh 가 255 로 끝났고 서버 출력(표준출력 · 표준오류)이 한 줄도 없을 때(remote_deploy.sh 는 배포 잠금(flock)을
-          #   잡자마자 줄을 찍는다 — 잠금을 기다리다 끊기면 다시 접속할 수 있지만 flock 이라 겹치지 않는다).
-          #   ssh 클라이언트 진단(접속 시간 초과 등)은 -E 로 따로 받아 서버 출력과 섞이지 않게 하고, 시도마다 로그에 보인다.
-          #   배포가 돌다 실패했거나 도중에 끊긴 것(서버 출력이 있음)은 다시 돌리지 않는다
-          out=$(mktemp); diag=$(mktemp)
-          for attempt in 1 2 3; do
-            : > "$diag"
-            set +e
-            ssh -E "$diag" -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
-              "root@$HOST" deploy 2>&1 | tee "$out"
-            rc=${PIPESTATUS[0]}
-            set -e
-            cat "$diag" >&2
-            if [ "$rc" -ne 255 ] || [ -s "$out" ] || [ "$attempt" -eq 3 ]; then exit "$rc"; fi
-            echo "ssh 접속 실패(255, $attempt/3) — 15초 뒤 다시 시도"
-            sleep 15
-          done
+        run: deploy/ssh_deploy.sh 1 4
+
+  deploy-2:
+    needs: deploy
+    if: needs.deploy.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      unreachable: ${{ steps.ssh.outputs.unreachable }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy
+      - name: Deploy on the server
+        id: ssh
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: deploy/ssh_deploy.sh 2 4
+
+  deploy-3:
+    needs: deploy-2
+    if: needs.deploy-2.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      unreachable: ${{ steps.ssh.outputs.unreachable }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy
+      - name: Deploy on the server
+        id: ssh
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: deploy/ssh_deploy.sh 3 4
+
+  deploy-4:
+    needs: deploy-3
+    if: needs.deploy-3.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy
+      - name: Deploy on the server
+        id: ssh
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: deploy/ssh_deploy.sh 4 4
