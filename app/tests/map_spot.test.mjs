@@ -22,42 +22,42 @@ const RESTORE = { type: 'restoreView', ...SEEN, mode: 'simcity' };
 function seen() {
   const clock = { at: 1_000_000 };
   const spot = createMapSpot(() => clock.at);
-  assert.equal(spot.ready('basic'), null, '처음 켤 때는 보내지 않는다');
-  spot.moved(SEEN); spot.modeChanged('simcity');
+  assert.equal(spot.ready('basic', false), null, '처음 켤 때는 보내지 않는다');
+  spot.moved(SEEN); spot.modeChanged('simcity', false);
   return { clock, spot };
 }
 
 test('죽었다 다시 뜬 ready 에 한 번만 · 새 지도의 모드(basic)가 덮지 않는다', () => {
   const { spot } = seen();
   spot.died();
-  assert.deepEqual(spot.ready('basic'), RESTORE);
-  assert.equal(spot.ready('basic'), null);
+  assert.deepEqual(spot.ready('basic', false), RESTORE);
+  assert.equal(spot.ready('basic', false), null);
 });
 
 test('죽은 것이 아닌 다시 뜨기 · 자리를 받은 적 없는 때는 처음 화면 그대로', () => {
   const plain = seen().spot;
-  assert.equal(plain.ready('basic'), null);
+  assert.equal(plain.ready('basic', false), null);
   const reopened = seen().spot;
   reopened.died(); reopened.reopened();
-  assert.equal(reopened.ready('basic'), null);
+  assert.equal(reopened.ready('basic', false), null);
   const empty = createMapSpot();
-  empty.ready('basic'); empty.modeChanged('simcity'); empty.died();
-  assert.equal(empty.ready('basic'), null);
+  empty.ready('basic', false); empty.modeChanged('simcity', false); empty.died();
+  assert.equal(empty.ready('basic', false), null);
 });
 
 test('되살린 직후 또 죽으면 보내지 않고, 뜨는 도중에 한참 지나 또 죽어도 되살아나지 않는다', () => {
   const { clock, spot } = seen();
-  spot.died(); spot.ready('basic'); spot.moved(SEEN); spot.modeChanged('simcity');
+  spot.died(); spot.ready('basic', false); spot.moved(SEEN); spot.modeChanged('simcity', false);
   clock.at += SOON_MS - 1; spot.died();
   clock.at += SOON_MS; spot.died();
-  assert.equal(spot.ready('basic'), null);
+  assert.equal(spot.ready('basic', false), null);
 });
 
 test('되살린 뒤 한참 잘 쓰다 죽으면 다시 되살린다', () => {
   const { clock, spot } = seen();
-  spot.died(); spot.ready('basic'); spot.moved(SEEN); spot.modeChanged('simcity');
+  spot.died(); spot.ready('basic', false); spot.moved(SEEN); spot.modeChanged('simcity', false);
   clock.at += SOON_MS; spot.died();
-  assert.deepEqual(spot.ready('basic'), RESTORE);
+  assert.deepEqual(spot.ready('basic', false), RESTORE);
 });
 
 test('위치 동의 철회: 들고 있던 자리도, 웹이 늦게 보낸 철회 앞 자리도 지운다 · 그 뒤 옮긴 자리는 받는다', () => {
@@ -66,12 +66,12 @@ test('위치 동의 철회: 들고 있던 자리도, 웹이 늦게 보낸 철회
   spot.forget();
   clock.at += VIEW_GAP_MS; spot.moved(SEEN);
   spot.died();
-  assert.equal(spot.ready('basic'), null);
+  assert.equal(spot.ready('basic', false), null);
   clock.at += LATE_VIEW_MS; spot.moved(HOME); spot.died();
-  assert.deepEqual(spot.ready('basic'), { type: 'restoreView', ...HOME, mode: 'basic' });
+  assert.deepEqual(spot.ready('basic', false), { type: 'restoreView', ...HOME, mode: 'basic' });
   const dying = seen().spot;   // 죽어서 다시 뜨는 사이에 철회
   dying.died(); dying.forget();
-  assert.equal(dying.ready('basic'), null);
+  assert.equal(dying.ready('basic', false), null);
 });
 
 test('웹 다리와 글 모양이 같다', async () => {
@@ -96,7 +96,7 @@ const body = stripTypeScriptTypes(`function wire() {
   return { receive, restart, loadFailed };
 }`) + '\nreturn wire();';
 
-async function mount() {
+async function mount(developer = false) {
   const { parseMapMessage } = await import('../src/map/bridge.ts');
   const log = [];   // 웹뷰에 보낸 글과 화면에 넘긴 글을 일어난 차례대로
   const spot = createMapSpot();
@@ -104,7 +104,7 @@ async function mount() {
   const handle = {};
   let withdraw;
   const names = {
-    spot, webView, parseMapMessage, parseGeoMessage: () => null, geo: { current: null }, retries: { current: 0 }, AUTO_RETRIES: 3, RETRY_DELAY_MS: 0,
+    spot, developer, webView, parseMapMessage, parseGeoMessage: () => null, geo: { current: null }, retries: { current: 0 }, AUTO_RETRIES: 3, RETRY_DELAY_MS: 0,
     useEffect: (run) => run(), whenWithdrawn: (listener) => { withdraw = listener; }, useImperativeHandle: (_ref, make) => Object.assign(handle, make()), ref: null,
     clearRetry: () => undefined, retryTimer: { current: null }, setTimeout: (run) => run(), LOAD_FAILED: '', __DEV__: true,
     onReloading: () => undefined, serve: () => undefined, onLoadFailed: () => undefined, onMessage: (message) => log.push(['화면으로', message.type]),
@@ -123,6 +123,19 @@ test('배선: 죽어서 다시 뜨면 restoreView 가 화면의 ready 처리보�
   assert.deepEqual(map.log.map((row) => row.join(' ')), ['화면으로 ready', '화면으로 modeChanged']);
   map.restart();
   assert.deepEqual(map.ready(), ['지도로 restoreView', '화면으로 ready']);
+});
+
+test('배선: 개발자면 rideLogDeveloper 가 restoreView 보다 먼저 나간다 · 모르면 보내지 않는다', async () => {
+  const developer = await mount(true);
+  developer.restart();
+  assert.deepEqual(developer.ready(), ['지도로 rideLogDeveloper', '지도로 restoreView', '화면으로 ready']);
+  // 철회했으면 기록 지우기(forgetHere)보다 앞서 알리지 않는다
+  const withdrawn = await mount(true);
+  withdrawn.restart(); withdrawn.withdraw();
+  assert.deepEqual(withdrawn.ready(), ['화면으로 ready']);
+  const unknown = await mount(null);
+  unknown.restart();
+  assert.deepEqual(unknown.ready(), ['지도로 restoreView', '화면으로 ready']);
 });
 
 test('배선: 불러오기 실패 · [다시 열기] · 철회 뒤에는 보내지 않는다', async () => {

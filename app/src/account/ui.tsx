@@ -12,15 +12,13 @@ import { MAP_ORIGIN } from '../map/source';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import type { Avatar } from './api';
+import { characterOf } from './characters';
 import { BackIcon, CloseIcon } from './icons';
 import { sheet } from './literals';
 import { closeMenu, menuUnder, setMenuAside } from './menuLink';
 import { body, makeStyles, round } from './style';
 import { readToken } from './token';
 
-// 프로필 캐릭터(웹 web/user/account_view.tsx CHARACTERS 와 같은 차례 · 이름). 첫째(새싹)가 기본
-export const CHARACTERS = [['sprout', 'character.sprout'], ['builder', 'character.builder'], ['seonbi', 'character.seonbi'], ['visitor', 'character.visitor'],
-  ['scv', 'character.scv'], ['drone', 'character.drone'], ['probe', 'character.probe']] as const;
 export const PROVIDER_NAMES: Record<string, string> = { kakao: t('provider.kakao'), google: t('provider.google'), apple: 'Apple' };
 
 // 캐릭터 얼굴은 앱 묶음 안 지도(앱 안 http 서버 — 지도 화면과 같은 출처)의 brand/faces/ 그림
@@ -235,7 +233,6 @@ export function AvatarFace({ avatar, size, frame = size, radius, background }: {
   const styles = useStyles();
   const photo = avatar?.type === 'photo';
   const token = usePhotoToken(photo);
-  const characterId = avatar?.type === 'character' && CHARACTERS.some(([key]) => key === avatar.id) ? avatar.id : 'sprout';
   const box = { width: frame, height: frame, borderRadius: radius ?? frame / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', ...(background ? { backgroundColor: background } : null) } as const;
   if (photo) {
     return (
@@ -244,5 +241,5 @@ export function AvatarFace({ avatar, size, frame = size, radius, background }: {
       </View>
     );
   }
-  return <View style={[styles.face, box]}><Image source={{ uri: faceUrl(characterId) }} style={{ width: size, height: size }} accessibilityIgnoresInvertColors /></View>;
+  return <View style={[styles.face, box]}><Image source={{ uri: faceUrl(characterOf(avatar)) }} style={{ width: size, height: size }} accessibilityIgnoresInvertColors /></View>;
 }

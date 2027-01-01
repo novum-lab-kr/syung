@@ -12,8 +12,6 @@ import { Switch } from './Switch';
 const RACES = [['terran', t('mode.terran')], ['zerg', t('mode.zerg')], ['protoss', t('mode.protoss')]] as const;
 const SPEEDS = [['1', t('mode.speedTimes', { n: 1 })], ['5', t('mode.speedTimes', { n: 5 })], ['20', t('mode.speedTimes', { n: 20 })]] as const;
 const NATIONS = [['greece', t('mode.greece')], ['netherlands', t('mode.netherlands')], ['paris', t('mode.paris')], ['egypt', t('mode.egypt')]] as const;
-// 세계 여행은 메뉴에서 뺐다(사용자 결정 2026-10-31). 코드는 두고 줄만 안 그린다 — 모드는 저장되지 않고 지도는 늘 기본으로 시작해 앱에서 켜질 길이 없다
-const SHOW_NATIONS: boolean = false;
 const includes = (list: readonly (readonly [string, string])[], mode: string) => list.some(([id]) => id === mode);
 
 function Segments({ label, note, icon, items, want, onPick }: { label: string; note?: string; icon?: ReactNode; items: readonly (readonly [string, string])[]; want: string; onPick(id: string): void }) {
@@ -37,7 +35,8 @@ function Segments({ label, note, icon, items, want, onPick }: { label: string; n
   );
 }
 
-export function Modes({ wanted, onPick, prefs, onSpeed }: { wanted: string; onPick(mode: string): void; prefs: PrefsState | null; onSpeed(speed: number): void }) {
+// developer: 개발자 회원인가 — 숨긴 모드(스타크래프트 · 옛 펜 스케치 · 세계 여행)는 개발자에게만 보인다(map/hiddenModes.ts)
+export function Modes({ developer, wanted, onPick, prefs, onSpeed }: { developer: boolean; wanted: string; onPick(mode: string): void; prefs: PrefsState | null; onSpeed(speed: number): void }) {
   const theme = useTheme();
   const lastRace = useRef<string>(RACES[0][0]);
   const lastNation = useRef<string>(NATIONS[0][0]);
@@ -54,14 +53,15 @@ export function Modes({ wanted, onPick, prefs, onSpeed }: { wanted: string; onPi
       <Switch name={t('mode.flat')} description={t('mode.flatNote')} icon={<FlatIcon size={18} color={iconColor} />} pressed={wanted === 'flat'} onPress={() => toggle(wanted === 'flat', 'flat')} />
       <Switch name={t('mode.simcity')} description={t('mode.simcityNote')} icon={<SimcityIcon size={18} color={iconColor} />} pressed={wanted === 'simcity'} onPress={() => toggle(wanted === 'simcity', 'simcity')} />
       <Switch name={t('mode.joseon')} description={t('mode.joseonNote')} icon={<JoseonIcon size={18} color={iconColor} />} pressed={wanted === 'joseon'} onPress={() => toggle(wanted === 'joseon', 'joseon')} />
-      <Switch name={t('mode.starcraft')} description={t('mode.starcraftNote')} icon={<StarcraftIcon size={18} color={iconColor} />} pressed={raceOn} onPress={() => toggle(raceOn, lastRace.current)} />
-      {raceOn ? <Segments label={t('mode.race')} items={RACES} want={wanted} onPick={onPick} /> : null}
+      {developer ? <Switch name={t('mode.starcraft')} description={t('mode.starcraftNote')} icon={<StarcraftIcon size={18} color={iconColor} />} pressed={raceOn} onPress={() => toggle(raceOn, lastRace.current)} /> : null}
+      {developer && raceOn ? <Segments label={t('mode.race')} items={RACES} want={wanted} onPick={onPick} /> : null}
       <Switch name={t('mode.retro')} description={t('mode.retroNote')} icon={<RetroIcon size={18} color={iconColor} />} pressed={wanted === 'retro'} onPress={() => toggle(wanted === 'retro', 'retro')} />
-      {/* 「스케치」 = 색 펜 모드(colorpen · 웹 web/components/settings.tsx 와 같게). 옛 펜 스케치(sketch)는 메뉴에서만 뺐다 */}
+      {/* 「스케치」 = 색 펜 모드(colorpen · 웹 web/components/settings.tsx 와 같게) */}
       <Switch name={t('mode.sketch')} description={t('mode.sketchNote')} icon={<SketchIcon size={18} color={iconColor} />} pressed={wanted === 'colorpen'} onPress={() => toggle(wanted === 'colorpen', 'colorpen')} />
+      {developer ? <Switch name={t('mode.oldSketch')} description={t('mode.sketchNote')} icon={<SketchIcon size={18} color={iconColor} />} pressed={wanted === 'sketch'} onPress={() => toggle(wanted === 'sketch', 'sketch')} /> : null}
       <Switch name={t('mode.watercolor')} description={t('mode.watercolorNote')} icon={<WatercolorIcon size={18} color={iconColor} />} pressed={wanted === 'watercolor'} onPress={() => toggle(wanted === 'watercolor', 'watercolor')} />
-      {SHOW_NATIONS ? <Switch name={t('mode.nations')} description={t('mode.nationsNote')} icon={<NationIcon size={18} color={iconColor} />} pressed={nationOn} onPress={() => toggle(nationOn, lastNation.current)} /> : null}
-      {SHOW_NATIONS && nationOn ? <Segments label={t('mode.nation')} items={NATIONS} want={wanted} onPick={onPick} /> : null}
+      {developer ? <Switch name={t('mode.nations')} description={t('mode.nationsNote')} icon={<NationIcon size={18} color={iconColor} />} pressed={nationOn} onPress={() => toggle(nationOn, lastNation.current)} /> : null}
+      {developer && nationOn ? <Segments label={t('mode.nation')} items={NATIONS} want={wanted} onPick={onPick} /> : null}
       <Switch name={t('mode.coaster')} description={t('mode.coasterNote')} icon={<CoasterIcon size={18} color={iconColor} />} pressed={wanted === 'coaster'} onPress={() => toggle(wanted === 'coaster', 'coaster')} />
       {wanted === 'coaster' ? <Segments label={t('mode.speed')} note={prefs?.speedNote} icon={<SpeedIcon size={18} color={iconColor} />} items={SPEEDS} want={String(prefs?.speed ?? '')} onPick={(id) => onSpeed(Number(id))} /> : null}
       <Text style={[styles.help, { color: theme.color.secondary, fontFamily: theme.font.body }]}>{t('mode.help')}</Text>

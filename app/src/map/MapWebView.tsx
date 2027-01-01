@@ -25,6 +25,8 @@ interface Props {
   onLoadFailed(message: string): void;
   // 개발자 모드(가짜 GPS) — 바뀌면 그 주소로 페이지를 처음부터 다시 연다
   fakeGps: boolean;
+  // 개발자 회원인가(모르면 null) — 숨긴 지도 모드를 되살릴지
+  developer: boolean | null;
   // 지도가 위치를 따라가기 시작함 · 그만둠(내 위치 단추 · 타고 가기)
   onFollowing(on: boolean): void;
 }
@@ -49,7 +51,7 @@ function openOutside(url: string): void {
   WebBrowser.openBrowserAsync(url).catch(() => { Linking.openURL(url).catch(() => undefined); });
 }
 
-export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps, onFollowing }: Props) {
+export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps, developer, onFollowing }: Props) {
   // 패키지 타입의 기본 P=undefined 는 props 를 never 로 만든다(WebViewProps & undefined) — 빈 객체로 연다
   const webView = useRef<WebView<object>>(null);
   // 앱 안 지도 서버가 뜬 뒤에만 웹뷰를 연다
@@ -163,12 +165,14 @@ export function MapWebView({ ref, onMessage, onReloading, onLoadFailed, fakeGps,
         // 버그 신고 진단(src/diag) — 화면은 쓰지 않는다
         if (message?.type === 'diagBeat') { noteMapBeat(message.at); return; }
         if (message?.type === 'diagEvent') { noteMapEvent(message.event); return; }
-        if (message?.type === 'modeChanged') spot.modeChanged(message.mode);
+        if (message?.type === 'modeChanged') spot.modeChanged(message.mode, developer);
         if (message?.type === 'ready') {
           retries.current = 0;
           resetMapBeat();   // 다시 뜬 지도 — 그 사이 간격은 멈춤이 아니다
           // 화면이 ready 를 받아 보내는 것(setPadding · showRoute 등)보다 먼저 — 나중이면 새 지도의 첫 자리가 남는다
-          const back = spot.ready(message.mode);
+          const back = spot.ready(message.mode, developer);
+          // 웹은 개발자인 줄 알아야 숨긴 모드를 켠다 — restoreView 보다 먼저 알린다(철회했으면 back 이 없어, 기록 지우기보다 앞서지 않는다)
+          if (back && developer) webView.current?.postMessage(JSON.stringify({ type: 'rideLogDeveloper', on: true } satisfies AppCommand));
           if (back) webView.current?.postMessage(JSON.stringify(back));
         }
         if (message) onMessage(message);

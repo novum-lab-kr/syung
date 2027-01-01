@@ -683,7 +683,7 @@ export default function MapScreen() {
       {/* collapsable={false}: 이 칸을 쌓기 맥락으로 묶는다. 없으면 Fabric 이 이 레이아웃 전용 View 를 납작하게 펴서 안의 타고 가기 줄(zIndex 21) ·
           끝 단추(22)가 메뉴 서랍(20)과 같은 층에서 겨뤄 메뉴 위로 올라왔다(2026-12-09 사용자 「햄버거 메뉴 클릭하면 지도에 떠있는 단추버튼이랑 겹친다」) */}
       <View style={styles.mapArea} collapsable={false}>
-        <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} fakeGps={devMode.on} onFollowing={setFollowing} />
+        <MapWebView ref={map} onMessage={onMessage} onReloading={onReloading} onLoadFailed={setLoadError} fakeGps={devMode.on} developer={rideLogDeveloper} onFollowing={setFollowing} />
 
         {!ready && !loadError && introDone ? (
           <View style={[styles.cover, { backgroundColor: theme.color.board }]} pointerEvents="none">

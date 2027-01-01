@@ -7,12 +7,13 @@ import { t } from '../i18n/t';
 import { tokens } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 import { call, errorMessage, meOf, type Me } from './api';
+import { CHARACTERS, currentChoice } from './characters';
 import { CloseIcon } from './icons';
 import { form } from './literals';
 import { setMe, useSession } from './session';
 import { body, makeStyles } from './style';
 import { showToast } from './toast';
-import { AvatarFace, BottomSheet, CHARACTERS, faceUrl, goBack, Message, useSheetMotion } from './ui';
+import { AvatarFace, BottomSheet, faceUrl, goBack, Message, useSheetMotion } from './ui';
 
 const useStyles = makeStyles(theme => {
   const dark = theme.name === 'dark';
@@ -49,11 +50,6 @@ const useStyles = makeStyles(theme => {
 
 export const NAME_MAX = 12;
 const nameLength = (text: string) => [...text.trim()].length;
-// 지금 고른 프로필: 캐릭터 id · 올린 사진 'photo' · 기본 새싹(웹 currentChoice)
-function currentChoice(me: Me): string {
-  if (me.avatar?.type === 'character') return me.avatar.id;
-  return me.avatar?.type === 'photo' ? 'photo' : 'sprout';
-}
 
 export function ProfileScreen() {
   const styles = useStyles();
@@ -70,7 +66,7 @@ export function ProfileScreen() {
   if (!me) {
     return <BottomSheet onClose={goBack}><Message>{t('profile.signInFirst')}</Message></BottomSheet>;
   }
-  const current = currentChoice(me);
+  const current = currentChoice(me.avatar);
   const chosen = character ?? current;
   const count = nameLength(name);
 

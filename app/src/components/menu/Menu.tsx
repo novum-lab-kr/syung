@@ -152,7 +152,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
         {/* Android 는 스크롤 칸을 내비 줄 위에서 끊는다 — 그 아래는 서랍 바탕(paper)이 그대로 보여 3버튼 줄 뒤로 글이 비치지 않는다(2026-12-09 결정 R1) */}
         <ScrollView style={[styles.body, navCut > 0 && { marginBottom: navCut }]} contentContainerStyle={{ paddingBottom: tokens.space[4] + insets.bottom - navCut }}>
           <Animated.View style={[styles.content, { opacity: pageSlide, transform: [{ translateX: contentX }] }]}>
-            {page === 'modes' ? <Modes wanted={wantedMode} onPick={onPickMode} prefs={prefs} onSpeed={(speed) => onPref('speed', speed)} /> : null}
+            {page === 'modes' ? <Modes developer={developer} wanted={wantedMode} onPick={onPickMode} prefs={prefs} onSpeed={(speed) => onPref('speed', speed)} /> : null}
             {page === 'layers' ? <MapLayers prefs={prefs} onPref={onPref} /> : null}
             {page === 'devTools' ? <DevTools prefs={prefs} onPref={onPref} /> : null}
             {page === 'alerts' ? <Alerts /> : null}
