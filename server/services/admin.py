@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 from server.clock import KST
 from server.config import avatar_dir
 from server.errors import BusError
+from server.services.apple_link import unlink_apple
 from server.services.location_consent import consent_log_view, consent_state
 from server.services.login_providers import DEFAULT_NAMES
 from server.services.members import forget_reports
@@ -26,6 +27,7 @@ if TYPE_CHECKING:   # 타입만(실행 때 지하철 · 버스 서비스를 부�
     from collections.abc import Callable
 
     from server.services.api_usage import ApiUsageService
+    from server.services.apple_link import AppleLink
     from server.services.bus import BusArrivalService, BusLiveService, GyeonggiArrivalService
     from server.services.gyeonggi_samples import GyeonggiSamples
     from server.services.health import HealthService
@@ -101,10 +103,11 @@ class AdminService:
                  health: Callable[[], HealthService] | None = None, bus: Callable[[], BusLiveService] | None = None,
                  arrivals: Callable[[], BusArrivalService] | None = None,
                  started_at: float | None = None, clock: Callable[[], float] = time.time,
-                 forget_reports: Callable[[int], int] | None = None,
+                 forget_reports: Callable[[int], int] | None = None, apple_link: AppleLink | None = None,
                  gyeonggi: Gyeonggi | None = None, usage: Callable[[], ApiUsageService] | None = None):
         self.store, self.clock, self.developer_ids = store, clock, developer_ids
         self.forget_reports = forget_reports   # 탈퇴 처리 때 그 회원의 버그 신고 지우기(runtime 이 잇는다)
+        self.apple_link = apple_link   # 탈퇴 처리 때 Apple 로그인 연결 끊기(회원 서비스의 것)
         self.avatars = AvatarFiles(avatar_dir(store.path))   # 회원 서비스와 같은 사진 폴더(회원 DB 옆)
         self._live, self._health, self._bus, self._arrivals = live, health, bus, arrivals
         self._gyeonggi, self._usage = gyeonggi, usage
@@ -173,9 +176,10 @@ class AdminService:
         done = self.store.admin_delete(user_id, int(self.clock()), reason)
         if done is None:
             return None
-        counts, avatar = done
-        counts["photo"] = int(self._forget_file(photo_name(avatar)))
+        counts, removed = done
+        counts["photo"] = int(self._forget_file(photo_name(removed["avatar"])))
         counts["bugReports"] = forget_reports(self.forget_reports, user_id)
+        unlink_apple(self.apple_link, removed)
         return counts
 
     def _forget_file(self, name: str | None) -> bool:

@@ -329,6 +329,15 @@ def avatar_dir(db_file: Path) -> Path:
     return Path(db_file).parent / "avatars"
 
 
+def _key_text(name: str) -> str:
+    """환경 변수 name 이 가리키는 .p8 열쇠 파일의 글. 없거나 못 읽으면 ""(그 기능이 꺼진다)."""
+    key_file = _env(name, "").strip()
+    try:
+        return Path(key_file).read_text(encoding="ascii") if key_file else ""
+    except (OSError, ValueError):
+        return ""
+
+
 @dataclass
 class MemberConfig:
     """회원 로그인(카카오 · 구글 · Apple) · 출퇴근 설정(2026-10-26). 제공자 값이 하나도 없으면 회원 기능 전체가 꺼진다
@@ -342,6 +351,9 @@ class MemberConfig:
     구글: GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET. Apple: APPLE_CLIENT_ID(Services ID) + APPLE_CLIENT_SECRET(미리 만든 ES256 JWT, 6개월).
     앱 기본 Apple 로그인(2026-11-30 · POST /api/auth/apple/native): APPLE_APP_BUNDLE_IDS 에 앱 번들 id 를 쉼표로(예 "com.novumlab.syung").
     identityToken 의 aud 로 이 목록 + APPLE_CLIENT_ID 를 받는다. 비면 그 주소는 꺼진다(404). 시크릿은 따로 없다(Apple 공개 열쇠로 서명을 본다).
+    탈퇴 때 Apple 연결 끊기(2027-01-01 · services/apple_link.py): APPLE_SIGNIN_KEY_FILE(Sign in with Apple 을 켠 .p8 경로 — 글은 여기서
+    한 번 읽는다) + APPLE_SIGNIN_KEY_ID(그 열쇠의 Key ID) + APPLE_TEAM_ID. 하나라도 없거나 못 읽으면 끊기만 꺼진다(로그인 · 탈퇴는 그대로).
+    푸시 열쇠(APNS_*)와 따로 읽는다 — 그 열쇠에 Sign in with Apple 이 켜져 있으면 같은 파일을 가리켜도 된다.
     개발자 회원(2026-11-11): SYUNG_DEVELOPER_IDS 에 회원번호를 쉼표로(예 "1,7"). 그 회원은 /api/me 에 developer:true 가 붙고
     지도 타고 가기 기록을 POST /api/me/rides 로 보낼 수 있다. 비었거나 없으면 아무도 개발자가 아니다(숫자가 아닌 값은 버린다).
     관리 화면에서 지정한 개발자(2026-12-02 · 회원 DB users.developer)도 같이 인정한다 — 이 설정으로 된 회원은 관리 화면에서 끌 수 없다.
@@ -361,6 +373,9 @@ class MemberConfig:
     apple_client_id: str = field(default="", repr=False)
     apple_client_secret: str = field(default="", repr=False)
     apple_app_ids: tuple[str, ...] = ()
+    apple_signin_key_pem: str = field(default="", repr=False)
+    apple_signin_key_id: str = field(default="", repr=False)
+    apple_team_id: str = ""
     developer_ids: frozenset[int] = frozenset()
 
     @property
@@ -371,7 +386,10 @@ class MemberConfig:
     @classmethod
     def from_env(cls) -> MemberConfig:
         kakao_on = _env("KAKAO_LOGIN", "0").strip() == "1"
-        return cls(db_file=Path(_env("SYUNG_MEMBER_DB", "/var/lib/subway-live/members.sqlite3")),
+        return cls(apple_signin_key_pem=_key_text("APPLE_SIGNIN_KEY_FILE"),
+                   apple_signin_key_id=_env("APPLE_SIGNIN_KEY_ID", "").strip(),
+                   apple_team_id=_env("APPLE_TEAM_ID", "").strip(),
+                   db_file=Path(_env("SYUNG_MEMBER_DB", "/var/lib/subway-live/members.sqlite3")),
                    database_url=_env("SYUNG_MEMBER_DATABASE_URL", "").strip(),
                    public_url=_env("SYUNG_PUBLIC_URL", "https://syung.novum-lab.com").strip().rstrip("/"),
                    kakao_client_id=(_env("KAKAO_LOGIN_CLIENT_ID", "") or _env("KAKAO_REST_KEY", "")).strip() if kakao_on else "",
@@ -476,12 +494,7 @@ class ApnsConfig:
 
     @classmethod
     def from_env(cls) -> ApnsConfig:
-        key_file = _env("APNS_KEY_FILE", "").strip()
-        try:
-            key_pem = Path(key_file).read_text(encoding="ascii") if key_file else ""
-        except (OSError, ValueError):
-            key_pem = ""
-        return cls(key_pem=key_pem,
+        return cls(key_pem=_key_text("APNS_KEY_FILE"),
                    key_id=_env("APNS_KEY_ID", "").strip(),
                    team_id=_env("APNS_TEAM_ID", "").strip(),
                    bundle_id=_env("APNS_BUNDLE_ID", "com.novumlab.syung").strip() or "com.novumlab.syung",

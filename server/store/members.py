@@ -141,6 +141,16 @@ MIGRATIONS: list[tuple[int, str]] = [
             updated_at BIGINT NOT NULL
         )
     """),
+    # 15(2027-01-01 탈퇴 때 Apple 연결 끊기): 회원마다 마지막 로그인의 refresh_token 하나 + 그것을 준 앱(client_id). 탈퇴하면 같이 지워진다.
+    # 토큰만으로는 못 쓴다 — Apple 은 서버 파일에만 있는 열쇠로 서명한 client_secret 을 같이 요구한다. 어떤 응답에도 싣지 않는다.
+    (15, """
+        CREATE TABLE apple_tokens (
+            user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            client_id TEXT NOT NULL,
+            refresh_token TEXT NOT NULL,
+            updated_at BIGINT NOT NULL
+        )
+    """),
 ]
 # 옮기기 · 되돌리기 · 대조가 다루는 표(외래 키 차례) — (이름, 칸 차례, 줄을 가리는 열쇠 칸 수: 앞에서부터)
 TABLES: list[tuple[str, tuple[str, ...], int]] = [
@@ -200,6 +210,12 @@ def _count_withdraw(conn: Conn, at: int, reason: str) -> None:
     """그 한국 날짜 · 사유의 탈퇴 수를 1 올린다. 회원을 지우는 같은 트랜잭션 안에서만 부른다."""
     conn.execute("INSERT INTO withdraw_stats (day, reason, count) VALUES (%s, %s, 1) "
                  "ON CONFLICT (day, reason) DO UPDATE SET count=withdraw_stats.count+1", (_day(at + KST_SECONDS), reason))
+
+
+# 지울 회원의 사진 값과 Apple 연결(apple: Apple 회원인가 · apple_client · apple_token: 끊을 때 쓸 것, 없으면 NULL)
+LEAVING = ("SELECT u.avatar, EXISTS (SELECT 1 FROM identities i WHERE i.user_id=u.id AND i.provider='apple') AS apple, "
+           "a.client_id AS apple_client, a.refresh_token AS apple_token "
+           "FROM users u LEFT JOIN apple_tokens a ON a.user_id=u.id WHERE u.id=%s")
 
 
 def _run(conn: Conn, sql: str) -> None:
@@ -424,15 +440,22 @@ class MemberStore:
 
     def delete_user(self, user_id: int, now: int) -> dict[str, Any] | None:
         """회원과 그 사람의 연결 · 세션 · 승차권 · 사용 횟수 · 위치 동의 기록를 모두 지우고(ON DELETE CASCADE) 오늘 본인 탈퇴 수를 1 올린다
-        → {'avatar': 지운 회원의 avatar 값}(사진 파일은 부르는 쪽이 지운다) · 없던 회원이면 None."""
+        → 지운 회원의 LEAVING 줄(사진 파일 지우기 · Apple 연결 끊기는 부르는 쪽이 한다) · 없던 회원이면 None."""
         def work(conn: Conn) -> dict[str, Any] | None:
-            row = conn.execute("SELECT avatar FROM users WHERE id=%s", (user_id,)).fetchone()
+            row = conn.execute(LEAVING, (user_id,)).fetchone()
             if row is None:
                 return None
             conn.execute("DELETE FROM users WHERE id=%s", (user_id,))
             _count_withdraw(conn, now, "self")
-            return {"avatar": row["avatar"]}
+            return row
         return self._write(work)
+
+    def set_apple_token(self, user_id: int, client_id: str, refresh_token: str, now: int) -> None:
+        """탈퇴 때 Apple 연결을 끊을 토큰을 적는다(앞 것은 덮는다). 그사이 탈퇴한 회원이면 아무것도 안 한다."""
+        self._write(lambda conn: conn.execute(
+            "INSERT INTO apple_tokens (user_id, client_id, refresh_token, updated_at) SELECT id, %s, %s, %s FROM users WHERE id=%s "
+            "ON CONFLICT (user_id) DO UPDATE SET client_id=excluded.client_id, refresh_token=excluded.refresh_token, "
+            "updated_at=excluded.updated_at", (client_id, refresh_token, now, user_id)))
 
     def delete_identity_user(self, provider: str, subject: str, now: int) -> dict[str, Any] | None:
         """제공자 회원번호의 회원을 지운다(delete_user 와 같은 DELETE — 연결 · 세션 · 승차권 · 사용 횟수 · 위치 동의 기록는 ON DELETE CASCADE)
@@ -758,11 +781,11 @@ class MemberStore:
             return removed
         return self._write(work)
 
-    def admin_delete(self, user_id: int, at: int, reason: str) -> tuple[dict[str, int], str | None] | None:
+    def admin_delete(self, user_id: int, at: int, reason: str) -> tuple[dict[str, int], dict[str, Any]] | None:
         """탈퇴 처리: 회원 탈퇴(delete_user)와 같은 DELETE(연결 · 세션 · 승차권 · 사용 횟수 · 위치 동의 기록는 ON DELETE CASCADE) + 기록 + 오늘 관리자 탈퇴 수 +1
-        → (지운 수, 지운 회원의 avatar 값 — 사진 파일은 부르는 쪽이 지운다). 없으면 None."""
-        def work(conn: Conn) -> tuple[dict[str, int], str | None] | None:
-            row = conn.execute("SELECT avatar FROM users WHERE id=%s", (user_id,)).fetchone()
+        → (지운 수, 지운 회원의 LEAVING 줄 — 사진 파일 지우기 · Apple 연결 끊기는 부르는 쪽이 한다). 없으면 None."""
+        def work(conn: Conn) -> tuple[dict[str, int], dict[str, Any]] | None:
+            row = conn.execute(LEAVING, (user_id,)).fetchone()
             if row is None:
                 return None
             counts = {name: cast("dict[str, int]", conn.execute(cast("Any", f"SELECT count(*) AS n FROM {name} WHERE user_id=%s"),
@@ -771,7 +794,7 @@ class MemberStore:
             conn.execute("DELETE FROM users WHERE id=%s", (user_id,))
             _log(conn, at, "delete", user_id, reason)
             _count_withdraw(conn, at, "admin")
-            return counts, row["avatar"]
+            return counts, row
         return self._write(work)
 
     def admin_note(self, action: str, user_id: int, at: int, reason: str) -> None:

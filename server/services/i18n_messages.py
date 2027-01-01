@@ -9,6 +9,7 @@ MESSAGES: dict[str, dict[str, str]] = {   # 오류 글
     '이 시각에는 다니는 열차·버스가 없거나, 가까운 역·정류장에서 이어지는 경로를 찾지 못했어요.': {"en": 'No trains or buses run at this time, or no route connects from a nearby station or stop.', "ja": 'この時刻は電車・バスが運行していないか、近くの駅・停留所からつながる経路が見つかりませんでした。', "zh-Hans": '此时没有运行的列车或公交，或者找不到从附近车站连接的路线。', "zh-Hant": '此時沒有運行的列車或公車，或者找不到從附近車站連接的路線。'},
     'Apple 로그인을 잠시 쓸 수 없어요': {"en": 'Sign in with Apple is temporarily unavailable', "ja": 'Appleでのログインは一時的に利用できません', "zh-Hans": 'Apple登录暂时无法使用', "zh-Hant": 'Apple登入暫時無法使用'},
     'Apple 로그인을 확인하지 못했어요. 다시 로그인해 주세요': {"en": "Couldn't verify your Apple sign-in. Please sign in again", "ja": 'Appleログインを確認できませんでした。もう一度ログインしてください', "zh-Hans": '无法验证Apple登录，请重新登录', "zh-Hant": '無法驗證Apple登入，請重新登入'},
+    'authorizationCode 는 {}자까지 영문 · 숫자 · 기호 글자예요': {"en": 'authorizationCode must be a string of up to {0} letters, digits, and symbols', "ja": 'authorizationCodeは{0}文字以内の英数字・記号の文字列です', "zh-Hans": 'authorizationCode必须是不超过{0}个字符的英文、数字、符号字符串', "zh-Hant": 'authorizationCode必須是不超過{0}個字元的英文、數字、符號字串'},
     'JPEG 사진을 읽을 수 없어요': {"en": "Couldn't read the JPEG photo", "ja": 'JPEG写真を読み込めません', "zh-Hans": '无法读取JPEG照片', "zh-Hant": '無法讀取JPEG照片'},
     '이미 맡긴 길이에요': {"en": 'This ride is already registered', "ja": 'このルートはすでに登録されています', "zh-Hans": '这条路线已经登记', "zh-Hant": '這條路線已經登記'},
     'Live Activity 푸시가 꺼져 있어요': {"en": 'Live Activity push is turned off', "ja": 'ライブアクティビティのプッシュはオフです', "zh-Hans": '实时活动推送已关闭', "zh-Hant": '實時活動推送已關閉'},

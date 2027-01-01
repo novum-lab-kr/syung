@@ -22,6 +22,8 @@
 - 앱 기본 Apple 로그인(2026-11-30 · iPhone Sign in with Apple 창): 앱이 받은 identityToken + 원래 nonce 를 보내면
   서명 · 발급자 · 받는 앱 · 만료 · nonce 를 보고(services/apple_token.py) 같은 앱 세션을 바로 준다(finish_apple_native).
   회원은 웹 Apple 과 같은 (apple, sub) — 같은 sub 면 같은 회원. 같은 nonce 는 토큰이 살아 있는 동안 한 번만(메모리).
+- 탈퇴 때 Apple 연결 끊기(2027-01-01 · services/apple_link.py): 앱이 authorizationCode 를 같이 보내면 refresh_token 으로 바꿔 회원마다
+  하나 두고, 탈퇴(본인 · 관리자)로 회원을 지운 뒤 그 토큰으로 연결을 끊는다. 코드가 없거나 Apple 이 실패해도 로그인 · 탈퇴는 그대로 된다.
 """
 from __future__ import annotations
 
@@ -42,6 +44,7 @@ from server.config import MemberConfig, avatar_dir
 from server.services.i18n import body_lang
 from server.sources.apns import DEVICE_TOKEN
 from server.sources.fcm import REGISTRATION_TOKEN
+from server.services.apple_link import AppleLink, apple_link_from_config, unlink_apple
 from server.services.apple_token import CLOCK_SKEW, AppleTokenVerifier, TokenRejected, nonce_hash
 from server.services.account import USAGE_KINDS, USAGE_MOST, stats_view, today_kst
 from server.services.fare import month_view
@@ -348,7 +351,8 @@ def forget_reports(forget: Callable[[int], int] | None, user_id: int) -> int:
 class MemberService:
     def __init__(self, config: MemberConfig | None = None, *, store: MemberStore | None = None,
                  providers: dict[str, LoginProvider] | None = None, clock: Callable[[], float] = time.time,
-                 apple_native: AppleTokenVerifier | None = None, forget_reports: Callable[[int], int] | None = None):
+                 apple_native: AppleTokenVerifier | None = None, forget_reports: Callable[[int], int] | None = None,
+                 apple_link: AppleLink | None = None):
         """forget_reports(회원번호) → 지운 수: 탈퇴한 회원의 버그 신고 지우기(services/bug_reports.py — runtime 이 잇는다)."""
         self.config = config or MemberConfig.from_env()
         self.forget_reports = forget_reports
@@ -357,6 +361,7 @@ class MemberService:
         if apple_native is None and self.config.apple_app_ids:
             apple_native = AppleTokenVerifier(self.config.apple_app_ids + (self.config.apple_client_id,))
         self.apple_native = apple_native
+        self.apple_link = apple_link or apple_link_from_config(self.config, clock)   # 설정이 없으면 None(끊기만 꺼짐)
         self._apple_nonces: dict[str, float] = {}   # 쓴 nonce 의 해시 → 토큰이 끝나는 시각
         self.store = store or MemberStore(self.config.database_url, self.config.db_file, self.config.developer_ids)
         self.avatars = AvatarFiles(avatar_dir(self.store.path))   # 사진 폴더는 늘 회원 DB 옆(config.avatar_dir)
@@ -456,8 +461,10 @@ class MemberService:
         token = self._new_session(held.user_id, now, app=True)
         return token, now + SESSION_AGE, held.created, held.user_id
 
-    def finish_apple_native(self, identity_token: str, nonce: str, full_name: object, address: str) -> tuple[str, int, bool, int]:
+    def finish_apple_native(self, identity_token: str, nonce: str, full_name: object, address: str,
+                            code: str | None = None) -> tuple[str, int, bool, int]:
         """앱 기본 Apple 로그인 → (세션 토큰, 끝나는 시각, 처음 가입했나, 회원 번호) — redeem_app_code 와 같은 앱 세션.
+        code: 앱이 받은 authorizationCode — 탈퇴 때 연결을 끊을 토큰으로 바꿔 둔다(없거나 실패해도 로그인은 된다).
         실패는 LoginError: unknown(꺼짐) · limit(시도 한도) · token(토큰 · nonce 가 맞지 않음) · provider(Apple 열쇠를 못 받음)."""
         if self.apple_native is None:
             raise LoginError("unknown")
@@ -481,8 +488,19 @@ class MemberService:
             self._apple_nonces[used] = float(claims["exp"]) + CLOCK_SKEW
         now = int(moment)
         user_id, created = self.store.find_or_create_user("apple", claims["sub"], apple_name(full_name), now)
+        self._keep_apple_grant(user_id, claims, code)
         token = self._new_session(user_id, now, app=True)
         return token, now + SESSION_AGE, created, user_id
+
+    def _keep_apple_grant(self, user_id: int, claims: dict[str, Any], code: str | None) -> None:
+        aud = claims["aud"]
+        audiences: list[Any] = cast("list[Any]", aud) if isinstance(aud, list) else [aud]
+        client_id = next((app_id for app_id in self.config.apple_app_ids if app_id in audiences), None)
+        if not code or client_id is None or self.apple_link is None:
+            return
+        grant = self.apple_link.exchange(client_id, code, claims["sub"])
+        if grant:
+            self.store.set_apple_token(user_id, grant.client_id, grant.refresh_token, int(self._clock()))
 
     def _identify(self, provider: str, query: dict[str, list[str]], expected_state: str | None, address: str) -> tuple[int, bool, int]:
         """콜백 쿼리를 확인해 회원을 찾거나 만든다 → (회원 번호, 처음 가입했나, 지금 시각). 웹 · 앱 콜백이 같이 쓴다."""
@@ -628,6 +646,7 @@ class MemberService:
         if removed:
             self._forget_file(photo_name(removed["avatar"]))
             forget_reports(self.forget_reports, user_id)
+            unlink_apple(self.apple_link, removed)
 
     # ---- 내 통계 · 사용 횟수 ----
     def count_usage(self, user_id: int, body: object) -> None:

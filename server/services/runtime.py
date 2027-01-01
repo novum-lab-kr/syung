@@ -273,7 +273,7 @@ class Services:
                                            bus=lambda: self.bus, arrivals=lambda: self.arrivals, started_at=self.started_at,
                                            gyeonggi=(lambda: self.gyeonggi_bus, lambda: self.gyeonggi_arrivals, lambda: self.gyeonggi_samples),
                                            usage=lambda: self.api_usage,
-                                           forget_reports=self._forget_reports)
+                                           forget_reports=self._forget_reports, apple_link=self.members.apple_link)
             return self._admin
 
     def _forget_reports(self, user_id: int) -> int:

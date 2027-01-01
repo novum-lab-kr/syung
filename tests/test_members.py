@@ -568,7 +568,8 @@ class MemberStoreTest(unittest.TestCase):
             store.add_session("hash-a", user_id, 1_800_000_000, 1_800_086_400)
             with pg_helper.connect(store.url) as conn:   # 12번까지만 돈 운영 DB 흉내 — 옛 기기 종류가 적힌 채
                 conn.execute("UPDATE sessions SET device='iphone/safari'")
-                conn.execute("DROP TABLE push_devices")   # 14번이 더한 것은 되물린다
+                conn.execute("DROP TABLE apple_tokens")   # 15번 · 14번이 더한 것은 되물린다
+                conn.execute("DROP TABLE push_devices")
                 conn.execute("ALTER TABLE tickets DROP COLUMN alert_before, DROP COLUMN alert_sent")
                 conn.execute("UPDATE schema_version SET version=12")
             again = MemberStore(store.url, store.path)

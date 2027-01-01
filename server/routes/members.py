@@ -17,15 +17,17 @@ GET    /api/auth/<제공자>/callback      (앱으로 시작한 로그인) → 3
                                          실패면 syung://login?error=<웹의 #login= 과 같은 코드>. 세션 쿠키는 주지 않는다
 POST   /api/auth/app/token            {code, codeVerifier} → 200 {token, expiresAt(유닉스 초 — 받은 때 + 30일), new(처음 가입), me} ·
                                          400 invalid_code(없음 · 지남 · 이미 씀 · verifier 틀림 — 하나로) · 400 bad_request(본문)
-POST   /api/auth/apple/native     {identityToken, nonce, fullName?:{givenName?, familyName?}}(앱 기본 Apple 로그인 2026-11-30 —
-                                         nonce 는 원래 값 · Apple 창에는 SHA-256 소문자 hex 를 넘긴다. fullName 은 처음 가입 때 닉네임으로만)
+POST   /api/auth/apple/native     {identityToken, nonce, fullName?:{givenName?, familyName?}, authorizationCode?}(앱 기본 Apple 로그인 2026-11-30 —
+                                         nonce 는 원래 값 · Apple 창에는 SHA-256 소문자 hex 를 넘긴다. fullName 은 처음 가입 때 닉네임으로만.
+                                         authorizationCode(2027-01-01): Apple 창이 준 코드 그대로(UTF-8 글자 · 한 번 · 5분) — 탈퇴 때 Apple 연결을 끊는 데 쓴다.
+                                         없거나 null 이거나 Apple 이 안 받아도 로그인은 그대로 된다)
                                       → 200 /auth/app/token 과 같은 모양 · 400 invalid_token(서명 · iss · aud · exp · nonce · 다시 쓴 nonce — 하나로) ·
                                          400 bad_request(본문) · 404 not_found(APPLE_APP_BUNDLE_IDS 없음) · 429 limit · 503 unavailable(Apple 열쇠)
 앱은 그 뒤 모든 회원 주소에 Authorization: Bearer <token> 을 싣는다(쿠키 대신 — 둘 다 오면 Bearer). 로그아웃 · 탈퇴는 웹과 같은 주소.
 앱 토큰은 쓸 때마다 끝나는 시각이 마지막 사용 + 30일로 밀린다(1시간에 한 번 고쳐 쓴다 · 응답에는 다시 싣지 않는다 — 401 이면 다시 로그인).
 GET    /api/me                        → {"id","name","provider","avatar"} · 401
                                          avatar: null(기본 캐릭터) · {"type":"character","id"} · {"type":"photo","url":"/api/me/avatar/<이름>"}
-DELETE /api/me                        → 204(회원 · 설정 · 올린 사진 모두 지움)
+DELETE /api/me                        → 204(회원 · 설정 · 올린 사진 모두 지움 · Apple 회원은 Apple 로그인 연결도 끊는다 — 못 끊어도 204)
 PUT    /api/me/profile                {name}  → 200 내 정보 · 400(1~12자)
 PUT    /api/me/avatar                 사진: Content-Type image/webp · image/jpeg, 본문 = 256×256 사진(160 KB 까지) → 200 내 정보 ·
                                          400(형식 · 크기 · 메타데이터) · 413 / 캐릭터: Content-Type application/json {character} → 200 내 정보
@@ -101,6 +103,7 @@ APP_TOKEN_PATH = "/auth/app/token"
 APP_RETURN = "syung://login"   # 앱 딥링크(app/app.json scheme "syung") — 고정 주소라 열린 넘기기가 아니다
 APP_BODY_LIMIT = 1024   # {code, codeVerifier}
 APPLE_NATIVE_PATH = "/auth/apple/native"
+APPLE_CODE_MAX = 2048
 APPLE_BODY_LIMIT = 12288   # identityToken(1~2 KB) + nonce + 이름 — 앱이 같이 보내는 authorizationCode · email 도 들어갈 만큼
 
 
@@ -423,8 +426,11 @@ def _apple_native(members: MemberService, read_body: ReadBody, address: str) -> 
     identity_token, nonce, full_name = fields.get("identityToken"), fields.get("nonce"), fields.get("fullName")
     if not isinstance(identity_token, str) or not isinstance(nonce, str) or not (full_name is None or isinstance(full_name, dict)):
         return _error(400, "bad_request", "identityToken · nonce 는 글자, fullName 은 객체예요")
+    code = fields.get("authorizationCode")
+    if not (code is None or isinstance(code, str) and len(code) <= APPLE_CODE_MAX and code.isascii()):
+        return _error(400, "bad_request", f"authorizationCode 는 {APPLE_CODE_MAX}자까지 영문 · 숫자 · 기호 글자예요")
     try:
-        token, expires_at, created, user_id = members.finish_apple_native(identity_token, nonce, cast("object", full_name), address)
+        token, expires_at, created, user_id = members.finish_apple_native(identity_token, nonce, cast("object", full_name), address, code)
     except LoginError as error:
         if error.code == "unknown":
             return _error(404, "not_found", "없는 로그인 방법이에요")
