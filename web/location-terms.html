@@ -4,25 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>슝 위치기반서비스 이용약관(초안)</title>
-<!-- 초안(2026-12-01 syung-fe): 운영자 검토 전. [확인 필요] 칸을 채우고 맨 위 '초안' 띠를 지운 뒤 게시한다.
+<title>슝 위치기반서비스 이용약관</title>
+<!-- 위치기반서비스 이용약관(2026-12-01 처음 씀 · 2027-01-01 확정 · 시행 2027-01-08).
      근거 코드: maplibre_runtime.mts(첫 방문 위치) · user/account.mts(승차권 내 위치 좌표 저장) · lib/journey-ui.mts(/route · /api/place near=지도 가운데) · server/sources/kakao.py(near → 카카오) · app/app.json(위치 WhenInUse).
      위치 공유 링크는 2026-12-05 추가(server/services/ride_share.py — 위치를 받지 않고 역 · 열차 이름만 보임).
      버그 신고는 2026-12-22 추가(server/services/bug_reports.py · app/src/diag/rules.ts · 계획서 「legal 답」 — 위치는 고를 때만 · 90일 · 탈퇴하면 지움).
      2026-12-31 실제 동작에 맞춤: 잠금 중 위치(app/src/map/rideBackground.ts · rideLockJudge.ts) · 웹 서버 접속/오류 기록 · 사업자 · 관리책임자 · 카카오 · 변경 통지.
      privacy.html 과 같은 모양. 법 조문 번호는 확인한 것만 적는다(이 문서는 조문을 인용하지 않았다). -->
 <style>
-  :root{color-scheme:light dark;--ink:#1d1f21;--muted:#5d5a4e;--rule:#ece6cf;--paper:#fffdf6;--warn:#fff1a8}
-  @media (prefers-color-scheme:dark){:root{--ink:#f1efe6;--muted:#b9b5a6;--rule:#2b2d30;--paper:#1a1c1f;--warn:#3a3410}}
+  :root{color-scheme:light dark;--ink:#1d1f21;--muted:#5d5a4e;--rule:#ece6cf;--paper:#fffdf6}
+  @media (prefers-color-scheme:dark){:root{--ink:#f1efe6;--muted:#b9b5a6;--rule:#2b2d30;--paper:#1a1c1f}}
   body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 "Noto Sans KR","Apple SD Gothic Neo",sans-serif}
   main{max-width:720px;margin:0 auto;padding:24px 18px 64px}
   h1{font-size:24px;margin:0 0 4px}
   h2{font-size:18px;margin:32px 0 8px;padding-top:16px;border-top:1px solid var(--rule)}
-  .draft{margin:0 0 20px;padding:10px 14px;border-radius:12px;background:var(--warn);font-size:14px}
   .basis{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
   table{width:100%;border-collapse:collapse;font-size:14px}
   th,td{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-  .todo{background:var(--warn);padding:0 4px;border-radius:4px}
   a{color:inherit;text-underline-offset:2px}
   .prevail{margin:0 0 20px;font-size:14px;color:var(--muted)}
   /* 언어별 본문 — 고른 언어 하나만 보인다(스크립트가 꺼지면 한국어) */
@@ -45,14 +43,13 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 </script>
 </head>
 <body>
-<main lang="ko" data-title="슝 위치기반서비스 이용약관(초안)">
-<p class="draft"><b>초안</b> — 운영자 검토 전입니다. 노란 칸(확인 필요)을 채운 뒤 게시합니다.</p>
+<main lang="ko" data-title="슝 위치기반서비스 이용약관">
 <h1>슝 위치기반서비스 이용약관</h1>
 <p>이 약관은 슝(<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 과 슝 앱)이 이용자의 위치를 쓰는 서비스에 대해 정합니다.
-슝이 지금 코드로 위치를 어떻게 쓰는지 사실만 적었습니다. 위치정보 사업자 관련 항목은 아직 확인되지 않았습니다.</p>
+슝이 지금 코드로 위치를 어떻게 쓰는지 사실만 적었습니다.</p>
 
 <h2>1. 사업자</h2>
-<p>상호: 노붐랩(Novum Lab) · 대표자: 김은주 · 주소: 서울특별시 중랑구 묵동 60-8 · 연락처: mcsung@novum-lab.com<br>위치정보사업 신고(허가) 여부와 번호: <span class="todo">[확인 필요: 위치기반서비스사업 신고 번호 · 신고 필요 여부(법무 확인) · 위치정보법이 약관에 적게 한 사항 중 이용자 권리 행사 방법과 제3자 제공 사실 통보의 적용 여부 · 실제 절차]</span></p>
+<p>상호: 노붐랩(Novum Lab) · 대표자: 김은주 · 주소: 서울특별시 중랑구 묵동 60-8 · 연락처: mcsung@novum-lab.com</p>
 
 <h2>2. 위치를 쓰는 서비스</h2>
 <table>
@@ -77,34 +74,34 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <ul>
   <li>위치 좌표는 위 표의 서비스를 하는 데만 쓰고 다른 목적에 쓰지 않습니다.</li>
   <li>제3자 제공: 장소 검색의 지도 중심 좌표와 지도에서 고른 자리의 좌표를 카카오(로컬)로 넘깁니다. 한국어가 아닌 화면에서는 고른 자리의 주소를 행정안전부 도로명주소 서비스로 보냅니다. 바탕 지도는 이 기기가 OpenFreeMap 에서 바로 받으므로, 화면에 보이는 지도 구역(내 위치 둘레일 수 있음)과 접속 주소(IP)가 그쪽에 전해집니다(개인정보처리방침 3절). 그 밖에 내 위치를 제3자에게 제공하지 않습니다. 단 이용자가 켠 위치 공유는 좌표 대신 역 · 열차 이름으로 링크를 가진 사람에게 보입니다(개인정보처리방침 3절). 카카오는 검색 요청을 국내에서 처리한다고 안내합니다. 요청 기록의 보유 기간은 공개하지 않아 슝이 알지 못합니다.</li>
-  <li>보유 기간: 길찾기 좌표는 저장하지 않고, 장소 검색 · 고른 자리의 주소 찾기 · 날씨는 위 표대로 메모리에만 잠시 둡니다. 다만 요청을 처리하다 오류가 나면 웹 서버의 오류 기록에 최대 약 5주 남을 수 있습니다(2절). 승차권 좌표는 승차권을 지우거나 탈퇴할 때까지, 개발자 회원 시험 기록은 날짜별 90일입니다. 버그 신고용 위치 기록은 이 기기에 7일, 버그 신고로 보낸 것은 받은 날부터 90일(탈퇴하면 바로 지움)입니다.</li>
-  <li>이용 · 제공 사실 확인자료의 보관: <span class="todo">[확인 필요: 위치정보법상 이용 · 제공 사실 확인자료 자동 기록 · 보관 의무에 해당하는지(법무 확인) — 지금 슝 앱 서버는 로그를 남기지 않음 · 웹 서버 접속 기록은 좌표를 지우고 남김]</span></li>
+  <li>보유 기간: 길찾기 좌표는 저장하지 않고, 장소 검색 · 고른 자리의 주소 찾기 · 날씨는 위 표대로 메모리에만 잠시 둡니다. 다만 요청을 처리하다 오류가 나면 웹 서버의 오류 기록에 최대 약 5주 남을 수 있습니다(2절). 승차권 좌표는 승차권을 지우거나 탈퇴할 때까지, 개발자 회원 시험 기록은 날짜별 90일입니다. 버그 신고용 위치 기록은 이 기기에 7일, 버그 신고로 보낸 것은 받은 날부터 90일(탈퇴하면 바로 지움)입니다. 회원 데이터베이스는 하루 한 번 백업하므로, 지운 승차권의 좌표는 백업에 최대 14일 더 남았다가 지워집니다.</li>
+  <li>이용 · 제공 사실 확인자료의 보관: 슝은 지금 이용 · 제공 사실 확인자료를 따로 만들어 보관하지 않습니다. 서버에 남는 위치와 보유 기간은 2절과 위 「보유 기간」에 적었습니다.</li>
 </ul>
 
 <h2>4. 이용자의 권리</h2>
 <ul>
   <li>동의: 이 기기에서 위치를 처음 쓰려 할 때 위치 권한을 묻기 전에 동의 화면이 뜨고, 「동의하고 계속」을 눌러야 위치를 받습니다. 「취소」하면 그 기능만 멈추고 다음에 위치를 쓰려 할 때 다시 묻습니다. 동의한 날짜는 이 기기에 저장합니다(웹 localStorage · 앱 보안 저장소, 이름 syung.location-consent). 로그인하지 않았으면 서버로 보내지 않습니다. 로그인했으면 동의하거나 철회한 시각 · 약관 판 · 웹인지 앱인지를 서버에 회원번호와 이어 남기고(로그인하기 전에 이 기기에서 한 동의는 로그인할 때 보냄), 탈퇴하면 지웁니다. 이 기록에 위치는 들어가지 않습니다. 동의 철회: 메뉴 「설정」의 「위치 동의 철회」에서 「동의 철회」를 누르면(업데이트 전 앱은 「배터리 · 성능」의 「위치 동의 철회」를 누르면) 이 기기의 동의 기록을 지우고 위치 받기를 멈추며, 다음에 위치를 쓰려 하면 동의 화면이 다시 뜹니다(웹 · 앱 같음). 다만 슝 앱에서 타고 가는 중에 철회하면, 화면이 잠긴 동안의 위치 받기(2절)는 그 타고 가기가 끝날 때까지 이어질 수 있습니다. 타고 가기를 끝내면 멈춥니다. 브라우저의 위치 권한(웹) 또는 휴대폰 설정의 위치 권한(앱)을 끄면 기기가 위치를 건네는 것 자체를 막을 수 있습니다.</li>
   <li>위치 권한은 브라우저 · 휴대폰 설정에서 언제든 끌 수 있습니다. 끄면 「내 위치」 기능만 못 쓰고 지도 · 길찾기(장소로 출발지 고르기)는 그대로 씁니다.</li>
-  <li>저장된 위치(승차권 좌표)는 메뉴 → 승차권에서 고치거나 지울 수 있고, 내 정보 → 탈퇴로 모두 지워집니다. 로그인하고 보낸 버그 신고의 위치도 탈퇴로 지워집니다(로그인 없이 보낸 것은 개인정보처리방침 2절).</li>
+  <li>저장된 위치(승차권 좌표)는 메뉴 → 승차권에서 고치거나 지울 수 있고, 내 정보 → 탈퇴로 모두 지워집니다. 백업에는 최대 14일 더 남았다가 지워집니다(3절). 로그인하고 보낸 버그 신고의 위치도 탈퇴로 지워집니다(로그인 없이 보낸 것은 개인정보처리방침 2절).</li>
   <li>위치 정보 열람 · 정정 · 삭제 · 동의 철회의 그 밖의 요청: 개인정보처리방침 7절 연락처 또는 위치정보 관리책임자: 김은주(대표) · mcsung@novum-lab.com</li>
 </ul>
 
 <h2>5. 손해 · 분쟁</h2>
-<p>위치가 틀리거나 늦을 수 있고(기기 GPS 오차 · 실내 · 지하), 길찾기는 참고용입니다(이용약관 7절). 위치정보와 관련한 분쟁 처리 · 손해배상: <span class="todo">[확인 필요: 분쟁 조정 · 배상 기준(법무 확인)]</span></p>
+<p>위치가 틀리거나 늦을 수 있고(기기 GPS 오차 · 실내 · 지하), 길찾기는 참고용입니다(이용약관 7절).</p>
+<p>운영자가 위치정보의 보호 및 이용 등에 관한 법률을 어겨 손해가 생기면 이용자는 운영자에게 손해배상을 청구할 수 있습니다. 운영자는 고의나 과실이 없었음을 입증하지 못하면 책임을 면할 수 없습니다. 분쟁이 생기면 먼저 운영자와 이용자가 협의하고, 해결되지 않으면 개인정보분쟁조정위원회(www.kopico.go.kr · 1833-6972)에 조정을 신청할 수 있습니다.</p>
 
 <h2>6. 바뀔 때</h2>
 <p>바뀌는 내용과 시행일을 시행 7일 전부터 이 페이지에 알립니다. 이용자에게 불리한 변경은 30일 전부터 알립니다.</p>
 <p>시행일: 2027년 1월 8일</p>
 </main>
-<main lang="en" data-title="슝 Location-Based Service Terms (draft)">
-<p class="draft"><b>Draft</b> — Not yet reviewed by the operator. It will be published after the yellow fields (to be confirmed) are filled in.</p>
+<main lang="en" data-title="슝 Location-Based Service Terms">
 <p class="prevail">This document is a translation of the Korean version. If the translation and the Korean version differ, the Korean version prevails.</p>
 <h1>슝 Location-Based Service Terms</h1>
 <p>These terms cover the services in which 슝 (<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> and the 슝 app) uses the user's location.
-They state only the facts of how 슝 currently uses location in its code. Items related to location information business operators have not yet been confirmed.</p>
+They state only the facts of how 슝 currently uses location in its code.</p>
 
 <h2>1. Business operator</h2>
-<p>Business name: 노붐랩 (Novum Lab) · Representative: 김은주 · Address: 60-8 Muk-dong, Jungnang-gu, Seoul, Republic of Korea · Contact: mcsung@novum-lab.com<br>Whether a location information business report (permit) was filed and its number: <span class="todo">[To be confirmed: location-based service business report number · whether a report is required (legal review) · whether how users exercise their rights and notification of provision to third parties, which the Location Information Act requires in the terms, apply · the actual procedures]</span></p>
+<p>Business name: 노붐랩 (Novum Lab) · Representative: 김은주 · Address: 60-8 Muk-dong, Jungnang-gu, Seoul, Republic of Korea · Contact: mcsung@novum-lab.com</p>
 
 <h2>2. Services that use location</h2>
 <table>
@@ -129,34 +126,34 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>Location coordinates are used only to provide the services in the table above and not for any other purpose.</li>
   <li>Provision to third parties: The map center coordinates for place search and the coordinates of spots picked on the map are passed to Kakao (Local). On screens in a language other than Korean, the address of the picked spot is sent to the road name address service of the Ministry of the Interior and Safety of Korea. This device receives the base map directly from OpenFreeMap, so the map area shown on the screen (which may be around your location) and the access address (IP) are passed to it (Privacy Policy Section 3). Otherwise your location is not provided to third parties. However, location sharing turned on by the user is shown to people with the link as station · train names instead of coordinates (Privacy Policy Section 3). Kakao states that it processes search requests in Korea. It does not disclose how long it keeps request records, so 슝 does not know.</li>
-  <li>Retention period: Directions coordinates are not stored, and place search · picked spot addresses · weather are kept only briefly in memory as in the table above. However, if an error occurs while a request is processed, they may remain in the web server's error records for up to about 5 weeks (Section 2). Ticket coordinates are kept until the ticket is deleted or the account is deleted, and developer member test records for 90 days by date. Location records for bug reports are kept on this device for 7 days, and those sent with a bug report for 90 days from the day received (deleted immediately on account deletion).</li>
-  <li>Keeping records confirming use · provision: <span class="todo">[To be confirmed: whether the duty to automatically record · keep records confirming use · provision under the Location Information Act applies (legal review) — the 슝 app server currently keeps no logs · web server access records are kept with coordinates removed]</span></li>
+  <li>Retention period: Directions coordinates are not stored, and place search · picked spot addresses · weather are kept only briefly in memory as in the table above. However, if an error occurs while a request is processed, they may remain in the web server's error records for up to about 5 weeks (Section 2). Ticket coordinates are kept until the ticket is deleted or the account is deleted, and developer member test records for 90 days by date. Location records for bug reports are kept on this device for 7 days, and those sent with a bug report for 90 days from the day received (deleted immediately on account deletion). The member database is backed up once a day, so the coordinates of deleted tickets remain in backups for up to 14 more days and are then deleted.</li>
+  <li>Keeping records confirming use · provision: 슝 currently does not separately create or keep records confirming use · provision. The locations that remain on the server and their retention periods are stated in Section 2 and under "Retention period" above.</li>
 </ul>
 
 <h2>4. User rights</h2>
 <ul>
   <li>Consent: When you first try to use location on this device, a consent screen appears before location permission is requested, and location is received only after you tap "Agree and continue". If you "Cancel", only that feature stops and you are asked again the next time you try to use location. The date of consent is stored on this device (web localStorage · app secure storage, name syung.location-consent). If you are not logged in, it is not sent to the server. If you are logged in, the time you consented or withdrew, the terms version, and whether it was web or app are kept on the server linked to your member number (consent given on this device before login is sent when you log in) and deleted when you delete your account. This record does not include your location. Withdrawing consent: Opening "Withdraw location consent" under "Settings" in the menu and tapping "Withdraw consent" (in app versions before the update, tapping "Withdraw location consent" under "Battery · Performance") deletes this device's consent record and stops receiving location, and the consent screen appears again the next time you try to use location (same on web · app). However, if you withdraw during ride-along in the 슝 app, receiving location while the screen is locked (Section 2) may continue until that ride-along ends. It stops when you end ride-along. Turning off the browser's location permission (web) or the phone settings' location permission (app) can block the device from handing over location at all.</li>
   <li>Location permission can be turned off at any time in browser · phone settings. If you turn it off, only the "My location" features cannot be used, and the map · directions (choosing a start point by place) still work.</li>
-  <li>Stored locations (ticket coordinates) can be edited or deleted in Menu → Tickets, and are all deleted by My info → Delete account. Locations in bug reports sent while logged in are also deleted by account deletion (for those sent without logging in, see Privacy Policy Section 2).</li>
+  <li>Stored locations (ticket coordinates) can be edited or deleted in Menu → Tickets, and are all deleted by My info → Delete account. They remain in backups for up to 14 more days and are then deleted (Section 3). Locations in bug reports sent while logged in are also deleted by account deletion (for those sent without logging in, see Privacy Policy Section 2).</li>
   <li>Other requests to view · correct · delete location information · withdraw consent: the contact in Privacy Policy Section 7 or the location information manager: 김은주 (Representative) · mcsung@novum-lab.com</li>
 </ul>
 
 <h2>5. Damages · disputes</h2>
-<p>Location may be wrong or late (device GPS error · indoors · underground), and directions are for reference only (Terms of Service Section 7). Dispute handling · compensation related to location information: <span class="todo">[To be confirmed: dispute mediation · compensation criteria (legal review)]</span></p>
+<p>Location may be wrong or late (device GPS error · indoors · underground), and directions are for reference only (Terms of Service Section 7).</p>
+<p>If the operator violates the Act on the Protection and Use of Location Information and damage results, the user may claim compensation from the operator. The operator cannot be exempted from liability unless it proves that there was no intent or negligence. If a dispute arises, the operator and the user first discuss it, and if it is not resolved, they may apply for mediation to the Personal Information Dispute Mediation Committee (www.kopico.go.kr · 1833-6972).</p>
 
 <h2>6. When these terms change</h2>
 <p>We announce the changes and the effective date on this page from 7 days before they take effect. Changes unfavorable to users are announced from 30 days before.</p>
 <p>Effective date: January 8, 2027</p>
 </main>
-<main lang="ja" data-title="슝 位置情報サービス利用規約（草案）">
-<p class="draft"><b>草案</b> — 運営者の確認前です。黄色の欄（要確認）を埋めてから掲載します。</p>
+<main lang="ja" data-title="슝 位置情報サービス利用規約">
 <p class="prevail">この文書は韓国語版を翻訳したものです。翻訳文と韓国語版の内容が異なる場合は、韓国語版が優先します。</p>
 <h1>슝 位置情報サービス利用規約</h1>
 <p>この規約は、슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> と 슝 アプリ）が利用者の位置を使うサービスについて定めます。
-슝 が現在のコードで位置をどのように使っているか、事実だけを記載しました。位置情報事業者に関する項目はまだ確認されていません。</p>
+슝 が現在のコードで位置をどのように使っているか、事実だけを記載しました。</p>
 
 <h2>1. 事業者</h2>
-<p>商号：노붐랩（Novum Lab）・代表者：김은주・住所：ソウル特別市中浪区墨洞60-8・連絡先：mcsung@novum-lab.com<br>位置情報事業の届出（許可）の有無と番号：<span class="todo">[要確認：位置基盤サービス事業の届出番号・届出が必要かどうか（法務確認）・位置情報法が規約に記載するよう定めた事項のうち、利用者の権利行使方法と第三者提供事実の通知の適用の有無・実際の手続き]</span></p>
+<p>商号：노붐랩（Novum Lab）・代表者：김은주・住所：ソウル特別市中浪区墨洞60-8・連絡先：mcsung@novum-lab.com</p>
 
 <h2>2. 位置を使うサービス</h2>
 <table>
@@ -181,34 +178,34 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>位置座標は上の表のサービスを行うためだけに使い、他の目的には使いません。</li>
   <li>第三者提供：場所検索の地図中心座標と、地図で選んだ地点の座標をカカオ（ローカル）に渡します。韓国語以外の画面では、選んだ地点の住所を韓国行政安全部の道路名住所サービスに送ります。背景地図はこの端末が OpenFreeMap から直接受け取るため、画面に表示している地図の範囲（現在地の周辺の場合がある）と接続アドレス（IP）が OpenFreeMap に伝わります（プライバシーポリシー第3節）。それ以外に現在地を第三者に提供しません。ただし利用者がオンにした位置共有は、座標の代わりに駅・列車名でリンクを持つ人に表示されます（プライバシーポリシー第3節）。カカオは検索リクエストを韓国国内で処理すると案内しています。リクエスト記録の保有期間は公開していないため、슝 にはわかりません。</li>
-  <li>保有期間：経路検索の座標は保存せず、場所検索・選んだ地点の住所検索・天気は上の表のとおりメモリにしばらく置くだけです。ただしリクエストの処理中にエラーが起きると、ウェブサーバーのエラー記録に最長で約5週間残ることがあります（第2節）。乗車券の座標は乗車券を削除するか退会するまで、開発者会員のテスト記録は日付ごとに90日です。バグ報告用の位置の記録はこの端末に7日、バグ報告で送ったものは受け取った日から90日（退会するとすぐに削除）です。</li>
-  <li>利用・提供事実確認資料の保管：<span class="todo">[要確認：位置情報法上の利用・提供事実確認資料の自動記録・保管義務に該当するかどうか（法務確認）— 現在 슝 アプリのサーバーはログを残さない・ウェブサーバーのアクセス記録は座標を消して残す]</span></li>
+  <li>保有期間：経路検索の座標は保存せず、場所検索・選んだ地点の住所検索・天気は上の表のとおりメモリにしばらく置くだけです。ただしリクエストの処理中にエラーが起きると、ウェブサーバーのエラー記録に最長で約5週間残ることがあります（第2節）。乗車券の座標は乗車券を削除するか退会するまで、開発者会員のテスト記録は日付ごとに90日です。バグ報告用の位置の記録はこの端末に7日、バグ報告で送ったものは受け取った日から90日（退会するとすぐに削除）です。会員データベースは1日1回バックアップするため、削除した乗車券の座標はバックアップに最大でさらに14日残ったあと削除されます。</li>
+  <li>利用・提供事実確認資料の保管：슝 は現在、利用・提供事実確認資料を別途作成して保管していません。サーバーに残る位置と保有期間は、第2節と上の「保有期間」に記載しました。</li>
 </ul>
 
 <h2>4. 利用者の権利</h2>
 <ul>
   <li>同意：この端末で初めて位置を使おうとしたとき、位置情報の許可を求める前に同意画面が表示され、「同意して続ける」を押してはじめて位置を受け取ります。「キャンセル」するとその機能だけが止まり、次に位置を使おうとしたときに再び尋ねます。同意した日付はこの端末に保存します（ウェブ localStorage・アプリのセキュアストレージ、名前 syung.location-consent）。ログインしていない場合はサーバーに送りません。ログインしている場合は、同意または撤回した時刻・規約の版・ウェブかアプリかを会員番号とひも付けてサーバーに残し（ログイン前にこの端末で行った同意はログイン時に送信）、退会すると削除します。この記録に位置は含まれません。同意の撤回：メニューの「設定」の「位置情報の同意を撤回」で「同意を撤回」を押すと（アップデート前のアプリは「バッテリー · 性能」の「位置情報の同意を撤回」を押すと）、この端末の同意記録を削除して位置の受け取りを止め、次に位置を使おうとすると同意画面が再び表示されます（ウェブ・アプリ共通）。ただし 슝 アプリで乗車案内中に撤回した場合、画面がロックされている間の位置の受け取り（第2節）は、その乗車案内が終わるまで続くことがあります。乗車案内を終えると止まります。ブラウザの位置情報の許可（ウェブ）または携帯電話の設定の位置情報の許可（アプリ）をオフにすると、端末が位置を渡すこと自体を止めることができます。</li>
   <li>位置情報の許可はブラウザ・携帯電話の設定でいつでもオフにできます。オフにすると「現在地」の機能だけが使えなくなり、地図・経路検索（場所で出発地を選ぶ）はそのまま使えます。</li>
-  <li>保存された位置（乗車券の座標）はメニュー → 乗車券で修正・削除でき、マイ情報 → 退会ですべて削除されます。ログインして送ったバグ報告の位置も退会で削除されます（ログインせずに送ったものはプライバシーポリシー第2節）。</li>
+  <li>保存された位置（乗車券の座標）はメニュー → 乗車券で修正・削除でき、マイ情報 → 退会ですべて削除されます。バックアップには最大でさらに14日残ったあと削除されます（第3節）。ログインして送ったバグ報告の位置も退会で削除されます（ログインせずに送ったものはプライバシーポリシー第2節）。</li>
   <li>位置情報の閲覧・訂正・削除・同意撤回に関するその他の要請：プライバシーポリシー第7節の連絡先または位置情報管理責任者：김은주（代表）・mcsung@novum-lab.com</li>
 </ul>
 
 <h2>5. 損害・紛争</h2>
-<p>位置は誤っていたり遅れたりすることがあり（端末の GPS 誤差・屋内・地下）、経路検索は参考用です（利用規約第7節）。位置情報に関する紛争処理・損害賠償：<span class="todo">[要確認：紛争調停・賠償基準（法務確認）]</span></p>
+<p>位置は誤っていたり遅れたりすることがあり（端末の GPS 誤差・屋内・地下）、経路検索は参考用です（利用規約第7節）。</p>
+<p>運営者が「位置情報の保護及び利用等に関する法律」に違反して損害が生じた場合、利用者は運営者に損害賠償を請求できます。運営者は、故意または過失がなかったことを立証できなければ責任を免れません。紛争が生じた場合はまず運営者と利用者が協議し、解決しないときは個人情報紛争調停委員会（www.kopico.go.kr・1833-6972）に調停を申請できます。</p>
 
 <h2>6. 変わるとき</h2>
 <p>変更内容と施行日を、施行の7日前からこのページでお知らせします。利用者に不利な変更は30日前からお知らせします。</p>
 <p>施行日：2027年1月8日</p>
 </main>
-<main lang="zh-Hans" data-title="슝 位置服务条款（草案）">
-<p class="draft"><b>草案</b> — 尚未经运营者审核。黄色栏（待确认）填写完成后再发布。</p>
+<main lang="zh-Hans" data-title="슝 位置服务条款">
 <p class="prevail">本文件是韩语版的译文。译文与韩语版内容不一致时，以韩语版为准。</p>
 <h1>슝 位置服务条款</h1>
 <p>本条款规定 슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 及 슝 应用）使用用户位置的服务。
-仅如实记载 슝 当前代码如何使用位置。与位置信息经营者相关的事项尚未确认。</p>
+仅如实记载 슝 当前代码如何使用位置。</p>
 
 <h2>1. 经营者</h2>
-<p>商号：노붐랩（Novum Lab）· 代表人：김은주 · 地址：首尔特别市中浪区墨洞60-8 · 联系方式：mcsung@novum-lab.com<br>是否已进行位置信息业务申报（许可）及编号：<span class="todo">[待确认：位置服务业务申报编号 · 是否需要申报（法务确认）· 位置信息法要求在条款中记载的事项中，用户行使权利的方法和向第三方提供事实的通知是否适用 · 实际程序]</span></p>
+<p>商号：노붐랩（Novum Lab）· 代表人：김은주 · 地址：首尔特别市中浪区墨洞60-8 · 联系方式：mcsung@novum-lab.com</p>
 
 <h2>2. 使用位置的服务</h2>
 <table>
@@ -233,34 +230,34 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>位置坐标仅用于提供上表中的服务，不用于其他目的。</li>
   <li>向第三方提供：将地点搜索的地图中心坐标和地图上所选位置的坐标传给 Kakao（本地服务）。在非韩语界面中，会将所选位置的地址发送到韩国行政安全部的道路名地址服务。底图由本设备直接从 OpenFreeMap 获取，因此屏幕上显示的地图区域（可能是我的位置周边）和访问地址（IP）会传给 OpenFreeMap（隐私政策第3节）。除此之外不向第三方提供我的位置。但用户开启的位置分享会以车站 · 列车名称代替坐标向持有链接的人显示（隐私政策第3节）。Kakao 说明其在韩国境内处理搜索请求。由于其未公开请求记录的保存期限，슝 无从得知。</li>
-  <li>保存期限：路线查询坐标不保存，地点搜索 · 所选位置的地址查找 · 天气按上表仅在内存中短暂保存。但处理请求时如发生错误，可能会在网页服务器的错误记录中保留最长约5周（第2节）。乘车券坐标保存到删除乘车券或注销为止，开发者会员测试记录按日期保存90天。问题报告用的位置记录在本设备上保存7天，随问题报告发送的自收到之日起保存90天（注销账号时立即删除）。</li>
-  <li>使用 · 提供事实确认资料的保存：<span class="todo">[待确认：是否属于位置信息法规定的使用 · 提供事实确认资料自动记录 · 保存义务（法务确认）— 目前 슝 应用服务器不保留日志 · 网页服务器访问记录去掉坐标后保留]</span></li>
+  <li>保存期限：路线查询坐标不保存，地点搜索 · 所选位置的地址查找 · 天气按上表仅在内存中短暂保存。但处理请求时如发生错误，可能会在网页服务器的错误记录中保留最长约5周（第2节）。乘车券坐标保存到删除乘车券或注销为止，开发者会员测试记录按日期保存90天。问题报告用的位置记录在本设备上保存7天，随问题报告发送的自收到之日起保存90天（注销账号时立即删除）。会员数据库每天备份一次，因此已删除乘车券的坐标最多在备份中再保留14天后删除。</li>
+  <li>使用 · 提供事实确认资料的保存：슝 目前不另行制作和保存使用 · 提供事实确认资料。服务器上保留的位置及保存期限已写在第2节和上面的“保存期限”中。</li>
 </ul>
 
 <h2>4. 用户的权利</h2>
 <ul>
   <li>同意：在本设备上首次尝试使用位置时，会在请求位置权限之前显示同意界面，点击“同意并继续”后才获取位置。点击“取消”则只停止该功能，下次尝试使用位置时会再次询问。同意日期保存在本设备上（网页 localStorage · 应用安全存储，名称 syung.location-consent）。未登录时不会发送到服务器。已登录时，同意或撤回的时间 · 条款版本 · 网页还是应用会与会员编号关联保存在服务器上（登录前在本设备上作出的同意会在登录时发送），注销后删除。该记录不包含位置。撤回同意：在菜单“设置”的“撤回位置授权”中点击“撤回授权”（更新前的应用为点击“电池 · 性能”中的“撤回位置授权”），会删除本设备的同意记录并停止获取位置，下次尝试使用位置时会再次显示同意界面（网页 · 应用相同）。但如果在 슝 应用的乘车导航期间撤回，屏幕锁定期间的位置获取（第2节）可能会持续到该次乘车导航结束为止。结束乘车导航后即停止。关闭浏览器的位置权限（网页）或手机设置中的位置权限（应用），可以阻止设备提供位置本身。</li>
   <li>位置权限可以随时在浏览器 · 手机设置中关闭。关闭后只是无法使用“我的位置”功能，地图 · 路线查询（按地点选择起点）仍可照常使用。</li>
-  <li>保存的位置（乘车券坐标）可以在菜单 → 乘车券中修改或删除，通过我的信息 → 注销账号全部删除。登录后发送的问题报告中的位置也会在注销账号时删除（未登录发送的见隐私政策第2节）。</li>
+  <li>保存的位置（乘车券坐标）可以在菜单 → 乘车券中修改或删除，通过我的信息 → 注销账号全部删除。备份中最多再保留14天后删除（第3节）。登录后发送的问题报告中的位置也会在注销账号时删除（未登录发送的见隐私政策第2节）。</li>
   <li>查阅 · 更正 · 删除位置信息 · 撤回同意的其他请求：隐私政策第7节的联系方式或位置信息管理负责人：김은주（代表人）· mcsung@novum-lab.com</li>
 </ul>
 
 <h2>5. 损害 · 争议</h2>
-<p>位置可能有误或延迟（设备 GPS 误差 · 室内 · 地下），路线查询仅供参考（服务条款第7节）。与位置信息相关的争议处理 · 损害赔偿：<span class="todo">[待确认：争议调解 · 赔偿标准（法务确认）]</span></p>
+<p>位置可能有误或延迟（设备 GPS 误差 · 室内 · 地下），路线查询仅供参考（服务条款第7节）。</p>
+<p>运营者违反《位置信息保护及利用等相关法律》造成损害的，用户可以向运营者请求损害赔偿。运营者如不能证明自己没有故意或过失，则不能免除责任。发生争议时，先由运营者与用户协商；协商不成的，可以向个人信息纠纷调解委员会（www.kopico.go.kr · 1833-6972）申请调解。</p>
 
 <h2>6. 变更时</h2>
 <p>变更内容和生效日期将自生效前7天起在本页面通知。对用户不利的变更自生效前30天起通知。</p>
 <p>生效日期：2027年1月8日</p>
 </main>
-<main lang="zh-Hant" data-title="슝 定位服務條款（草案）">
-<p class="draft"><b>草案</b> — 尚未經營運者審閱。黃色欄位（待確認）填寫完成後再發布。</p>
+<main lang="zh-Hant" data-title="슝 定位服務條款">
 <p class="prevail">本文件為韓文版的譯文。譯文與韓文版內容不一致時，以韓文版為準。</p>
 <h1>슝 定位服務條款</h1>
 <p>本條款規定 슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a> 及 슝 App）使用使用者位置的服務。
-僅如實記載 슝 目前程式碼如何使用位置。與位置資訊業者相關的事項尚未確認。</p>
+僅如實記載 슝 目前程式碼如何使用位置。</p>
 
 <h2>1. 業者</h2>
-<p>商號：노붐랩（Novum Lab）· 代表人：김은주 · 地址：首爾特別市中浪區墨洞60-8 · 聯絡方式：mcsung@novum-lab.com<br>是否已進行位置資訊業務申報（許可）及編號：<span class="todo">[待確認：定位服務業務申報編號 · 是否需要申報（法務確認）· 位置資訊法要求在條款中記載的事項中，使用者行使權利的方法和向第三方提供事實的通知是否適用 · 實際程序]</span></p>
+<p>商號：노붐랩（Novum Lab）· 代表人：김은주 · 地址：首爾特別市中浪區墨洞60-8 · 聯絡方式：mcsung@novum-lab.com</p>
 
 <h2>2. 使用位置的服務</h2>
 <table>
@@ -285,20 +282,21 @@ Location · station names · start points · destinations are not sent to the ma
 <ul>
   <li>位置座標僅用於提供上表中的服務，不用於其他目的。</li>
   <li>向第三方提供：將地點搜尋的地圖中心座標和地圖上所選位置的座標傳給 Kakao（在地服務）。在非韓文介面中，會將所選位置的地址傳送到韓國行政安全部的道路名地址服務。底圖由本裝置直接從 OpenFreeMap 取得，因此畫面上顯示的地圖區域（可能是我的位置周邊）和連線位址（IP）會傳給 OpenFreeMap（隱私權政策第3節）。除此之外不向第三方提供我的位置。但使用者開啟的位置分享會以車站 · 列車名稱代替座標向持有連結的人顯示（隱私權政策第3節）。Kakao 說明其在韓國境內處理搜尋請求。由於其未公開請求紀錄的保存期間，슝 無從得知。</li>
-  <li>保存期間：路線查詢座標不儲存，地點搜尋 · 所選位置的地址查詢 · 天氣按上表僅在記憶體中短暫保存。但處理請求時如發生錯誤，可能會在網頁伺服器的錯誤紀錄中保留最長約5週（第2節）。乘車券座標保存到刪除乘車券或刪除帳號為止，開發者會員測試紀錄按日期保存90天。問題回報用的位置紀錄在本裝置上保存7天，隨問題回報傳送的自收到之日起保存90天（刪除帳號時立即刪除）。</li>
-  <li>使用 · 提供事實確認資料的保存：<span class="todo">[待確認：是否屬於位置資訊法規定的使用 · 提供事實確認資料自動記錄 · 保存義務（法務確認）— 目前 슝 App 伺服器不保留日誌 · 網頁伺服器存取紀錄去掉座標後保留]</span></li>
+  <li>保存期間：路線查詢座標不儲存，地點搜尋 · 所選位置的地址查詢 · 天氣按上表僅在記憶體中短暫保存。但處理請求時如發生錯誤，可能會在網頁伺服器的錯誤紀錄中保留最長約5週（第2節）。乘車券座標保存到刪除乘車券或刪除帳號為止，開發者會員測試紀錄按日期保存90天。問題回報用的位置紀錄在本裝置上保存7天，隨問題回報傳送的自收到之日起保存90天（刪除帳號時立即刪除）。會員資料庫每天備份一次，因此已刪除乘車券的座標最多在備份中再保留14天後刪除。</li>
+  <li>使用 · 提供事實確認資料的保存：슝 目前不另行製作和保存使用 · 提供事實確認資料。伺服器上保留的位置及保存期間已寫在第2節和上面的「保存期間」中。</li>
 </ul>
 
 <h2>4. 使用者的權利</h2>
 <ul>
   <li>同意：在此裝置上首次嘗試使用位置時，會在要求位置權限之前顯示同意畫面，點選「同意並繼續」後才取得位置。點選「取消」則只停止該功能，下次嘗試使用位置時會再次詢問。同意日期儲存在此裝置上（網頁 localStorage · App 安全儲存空間，名稱 syung.location-consent）。未登入時不會傳送到伺服器。已登入時，同意或撤回的時間 · 條款版本 · 網頁還是 App 會與會員編號關聯儲存在伺服器上（登入前在此裝置上作出的同意會在登入時傳送），刪除帳號後刪除。該紀錄不包含位置。撤回同意：在選單「設定」的「撤回位置授權」中點選「撤回授權」（更新前的 App 為點選「電池 · 效能」中的「撤回位置授權」），會刪除此裝置的同意紀錄並停止取得位置，下次嘗試使用位置時會再次顯示同意畫面（網頁 · App 相同）。但如果在 슝 App 的乘車導航期間撤回，畫面鎖定期間的位置取得（第2節）可能會持續到該次乘車導航結束為止。結束乘車導航後即停止。關閉瀏覽器的位置權限（網頁）或手機設定中的位置權限（App），可以阻止裝置提供位置本身。</li>
   <li>位置權限可以隨時在瀏覽器 · 手機設定中關閉。關閉後只是無法使用「我的位置」功能，地圖 · 路線查詢（按地點選擇起點）仍可照常使用。</li>
-  <li>儲存的位置（乘車券座標）可以在選單 → 乘車券中修改或刪除，透過我的資訊 → 刪除帳號全部刪除。登入後傳送的問題回報中的位置也會在刪除帳號時刪除（未登入傳送的見隱私權政策第2節）。</li>
+  <li>儲存的位置（乘車券座標）可以在選單 → 乘車券中修改或刪除，透過我的資訊 → 刪除帳號全部刪除。備份中最多再保留14天後刪除（第3節）。登入後傳送的問題回報中的位置也會在刪除帳號時刪除（未登入傳送的見隱私權政策第2節）。</li>
   <li>查閱 · 更正 · 刪除位置資訊 · 撤回同意的其他請求：隱私權政策第7節的聯絡方式或位置資訊管理負責人：김은주（代表人）· mcsung@novum-lab.com</li>
 </ul>
 
 <h2>5. 損害 · 爭議</h2>
-<p>位置可能有誤或延遲（裝置 GPS 誤差 · 室內 · 地下），路線查詢僅供參考（服務條款第7節）。與位置資訊相關的爭議處理 · 損害賠償：<span class="todo">[待確認：爭議調解 · 賠償標準（法務確認）]</span></p>
+<p>位置可能有誤或延遲（裝置 GPS 誤差 · 室內 · 地下），路線查詢僅供參考（服務條款第7節）。</p>
+<p>營運者違反《位置資訊保護及利用等相關法律》造成損害時，使用者可以向營運者請求損害賠償。營運者如不能證明自己沒有故意或過失，則不能免除責任。發生爭議時，先由營運者與使用者協商；協商不成時，可以向個人資料糾紛調解委員會（www.kopico.go.kr · 1833-6972）申請調解。</p>
 
 <h2>6. 變更時</h2>
 <p>變更內容和生效日期將自生效前7天起在本頁面通知。對使用者不利的變更自生效前30天起通知。</p>
