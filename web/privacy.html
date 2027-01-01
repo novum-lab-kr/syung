@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>슝 개인정보처리방침(초안)</title>
-<!-- 초안(2026-10-26 syung-fe): 운영자 검토 전. [확인 필요] 칸을 채우고 맨 위 '초안' 띠를 지운 뒤 게시한다.
+<title>슝 개인정보처리방침</title>
+<!-- 개인정보처리방침(2026-10-26 처음 씀 · 2027-01-01 확정 · 시행 2027-01-08).
      문장은 지금 코드가 실제로 모으는 것만 적었다(server/store/members.py 표 · server/routes/members.py 쿠키 · web/user/prefs.mjs 기기 저장).
      조문은 국가법령정보 공동활용 Open API(법제처, lawService.do · 「개인정보 보호법」 법률 제21445호, 2026-09-11 시행)로 받아 확인했다.
      잠금 화면 길찾기(Live Activity)는 2026-12-01 추가(server/services/ride_activity.py · routes/ride_activity.py 로 확인 — 서버 메모리만 · 기록 안 함 · APNs).
@@ -17,17 +17,15 @@
      2026-12-31 실제 동작에 맞춤: 호스팅 표 · 웹 서버 접속/오류 기록(운영 설정 확인값) · 잠금 중 위치(app/src/map/rideBackground.ts) · 앱 최근 장소(app/src/account/placeHistory.ts) · 관리 기록 파기(server/services/admin.py).
      모으는 것이 바뀌면(알림 · 위치 등) 이 문서도 같이 고친다. -->
 <style>
-  :root{color-scheme:light dark;--ink:#1d1f21;--muted:#5d5a4e;--rule:#ece6cf;--paper:#fffdf6;--warn:#fff1a8}
-  @media (prefers-color-scheme:dark){:root{--ink:#f1efe6;--muted:#b9b5a6;--rule:#2b2d30;--paper:#1a1c1f;--warn:#3a3410}}
+  :root{color-scheme:light dark;--ink:#1d1f21;--muted:#5d5a4e;--rule:#ece6cf;--paper:#fffdf6}
+  @media (prefers-color-scheme:dark){:root{--ink:#f1efe6;--muted:#b9b5a6;--rule:#2b2d30;--paper:#1a1c1f}}
   body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 "Noto Sans KR","Apple SD Gothic Neo",sans-serif}
   main{max-width:720px;margin:0 auto;padding:24px 18px 64px}
   h1{font-size:24px;margin:0 0 4px}
   h2{font-size:18px;margin:32px 0 8px;padding-top:16px;border-top:1px solid var(--rule)}
-  .draft{margin:0 0 20px;padding:10px 14px;border-radius:12px;background:var(--warn);font-size:14px}
   .basis{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
   table{width:100%;border-collapse:collapse;font-size:14px}
   th,td{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-  .todo{background:var(--warn);padding:0 4px;border-radius:4px}
   a{color:inherit;text-underline-offset:2px}
   .prevail{margin:0 0 20px;font-size:14px;color:var(--muted)}
   /* 언어별 본문 — 고른 언어 하나만 보인다(스크립트가 꺼지면 한국어) */
@@ -50,8 +48,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 </script>
 </head>
 <body>
-<main lang="ko" data-title="슝 개인정보처리방침(초안)">
-<p class="draft"><b>초안</b> — 운영자 검토 전입니다. 노란 칸(확인 필요)을 채운 뒤 게시합니다.</p>
+<main lang="ko" data-title="슝 개인정보처리방침">
 <h1>슝 개인정보처리방침</h1>
 <p>슝(<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>, 이하 "슝")은 「개인정보 보호법」에 따라 이용자의 개인정보를 어떻게 처리하는지 알려 드립니다.
 로그인하지 않고 지도 · 열차 · 버스 · 길찾기를 쓰면 회원 정보를 받지 않습니다.</p>
@@ -99,8 +96,8 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <p>「표 끊고 공유」 · 「다시 보내기」는 정해진 안내 글과 링크를 기기의 공유 창에 넘길 뿐 슝이 따로 보내지 않습니다.</p>
 <p><b>처리 위탁(호스팅)</b>: 서버 운영과 데이터 보관을 호스팅 업체 Hostinger 에 맡깁니다. 서버는 말레이시아에 있어 아래 내용이 국외에 보관됩니다.</p>
 <table>
-<tr><th>이전받는 자 · 연락처</th><td>Hostinger <span class="todo">[확인 필요: 계약 회사의 정확한 이름]</span> · gdpr@hostinger.com</td></tr>
-<tr><th>이전 근거</th><td><span class="todo">[확인 필요: 국외 이전의 법적 근거]</span></td></tr>
+<tr><th>이전받는 자 · 연락처</th><td>HOSTINGER PTE. LTD.(싱가포르 · 16 Raffles Quay, #33-03, Hong Leong Building, Singapore 048581) · gdpr@hostinger.com</td></tr>
+<tr><th>이전 근거</th><td>「개인정보 보호법」 제28조의8제1항제3호가목(이용자와의 계약 이행에 필요한 처리 위탁 · 보관이며, 이전 내용을 이 처리방침에 공개)</td></tr>
 <tr><th>이전되는 나라</th><td>말레이시아</td></tr>
 <tr><th>항목</th><td>2절에서 서버에 저장하거나 서버 메모리에 두는 항목, 길찾기 · 장소 검색 · 고른 자리의 주소 찾기 · 날씨 요청의 좌표와 검색어, 6절의 웹 서버 기록</td></tr>
 <tr><th>시기 · 방법</th><td>서비스를 쓸 때 암호화된 인터넷 연결로 전송</td></tr>
@@ -116,7 +113,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <p><b>잠금 화면 길찾기 · 내리기 전 알림(Apple · Google 푸시 서비스)</b>: 슝 앱에서 「이 길로 출발」을 누르면 슝 서버가 아래 내용을 iPhone 은 Apple 푸시 알림 서비스(APNs, api.push.apple.com)로 보내 잠금 화면 · 다이내믹 아일랜드를 고치고 내리기 전에 알립니다. Android 는 내리기 전 알림을 울릴 때만 Google 의 Firebase 클라우드 메시징(FCM, fcm.googleapis.com)으로 보냅니다. 이는 인터넷을 통해 국외에서 처리될 수 있습니다. 회원 정보는 함께 보내지 않습니다.</p>
 <table>
   <tr><th>이전받는 자</th><td>Apple Inc.(iPhone) · Google LLC(Android)</td></tr>
-  <tr><th>연락처 · 이전 근거</th><td><span class="todo">[확인 필요: Apple · Google 쪽 개인정보 문의처와 국외 이전의 법적 근거는 슝이 확인하지 못함]</span></td></tr>
+  <tr><th>연락처 · 이전 근거</th><td>Apple: www.apple.com/kr/privacy/contact · Google: googlekrsupport@google.com<br>이전 근거: 「개인정보 보호법」 제28조의8제1항제3호가목(이용자와의 계약 이행에 필요한 처리 위탁 · 보관이며, 이전 내용을 이 처리방침에 공개)</td></tr>
   <tr><th>이전되는 나라</th><td>Apple · Google 이 푸시를 처리하는 서버가 있는 나라(슝은 구체적인 나라를 확인하지 못함 — <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 개인정보처리방침</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 개인정보처리방침</a> 참고)</td></tr>
   <tr><th>항목</th><td>iPhone: 기기의 푸시 토큰(Apple 이 보낼 기기를 찾는 값), 잠금 화면에 보일 내용 — 지금 안내 문구(도착지 · 역 · 정류장 이름 · 버스 번호 · 버스 방면 · 걷기 안내 글이 들어갈 수 있음), 단계, 구간 차례, 노선(버스는 번호), 이번 역 · 다음 역 이름, 도착 예정 시각, 열차 정보를 못 받고 있는지 여부, 그리고 내리기 전 알림 문구(내릴 역 · 도착지 · 갈아탈 노선이나 버스 번호)<br>Android: 기기의 푸시 토큰(Google 이 보낼 기기를 찾는 값), 내리기 전 알림의 제목과 본문(내릴 역 · 남은 역 수 · 도착지 · 갈아탈 노선이나 버스 번호), 앱이 만든 활동 식별값, 구간 차례와 내릴 역 번호, 보낸 시각</td></tr>
   <tr><th>시기 · 방법</th><td>iPhone: 길을 맡길 때와 표시가 바뀔 때마다, 도착하거나 만료되어 끝낼 때(마침 전송이 실패하면 다음 차례에 다시) 암호화된 인터넷 연결(HTTP/2)로 전송<br>Android: 내릴 역까지 남은 역이 고른 수(1 · 2 · 3역) 이하가 되면 구간마다 한 번(실패하면 다음 차례에 다시) 암호화된 인터넷 연결(HTTPS)로 전송</td></tr>
@@ -127,7 +124,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <p><b>출발 전 알림(Apple · Google 푸시 서비스)</b>: 승차권의 「출발 전 알림」을 켜면 슝 서버가 아래 내용을 iPhone 은 Apple 푸시 알림 서비스(APNs), Android 는 Google 의 Firebase 클라우드 메시징(FCM)으로 보내고, 이는 인터넷을 통해 국외에서 처리될 수 있습니다. 회원번호 · 닉네임 · 좌표는 함께 보내지 않습니다.</p>
 <table>
   <tr><th>이전받는 자</th><td>Apple Inc.(iPhone) · Google LLC(Android)</td></tr>
-  <tr><th>연락처 · 이전 근거</th><td><span class="todo">[확인 필요: 푸시에 관한 Apple · Google 쪽 개인정보 문의처와 국외 이전의 법적 근거는 슝이 확인하지 못함]</span></td></tr>
+  <tr><th>연락처 · 이전 근거</th><td>Apple: www.apple.com/kr/privacy/contact · Google: googlekrsupport@google.com<br>이전 근거: 「개인정보 보호법」 제28조의8제1항제3호가목(이용자와의 계약 이행에 필요한 처리 위탁 · 보관이며, 이전 내용을 이 처리방침에 공개)</td></tr>
   <tr><th>이전되는 나라</th><td>Apple · Google 이 푸시를 처리하는 서버가 있는 나라(슝은 구체적인 나라를 확인하지 못함 — <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 개인정보처리방침</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 개인정보처리방침</a> 참고)</td></tr>
   <tr><th>항목</th><td>기기의 푸시 토큰, 알림 글(승차권 이름 · 출발 시각 · 출발까지 남은 시간 · 타는 역 · 노선 · 탈 열차가 있는 역 · 남은 정거장 수 — 열차 위치를 모르면 열차 부분은 뺌), 승차권 번호</td></tr>
   <tr><th>시기 · 방법</th><td>알림을 켠 승차권의 타는 날마다, 고른 때에 암호화된 인터넷 연결로 전송</td></tr>
@@ -209,8 +206,7 @@ var ls=document.querySelectorAll('a[href^="./"]');for(var k=0;k<ls.length;k++){v
 <p>시행일: 2027년 1월 8일</p>
 <span class="basis">근거: 제30조제2항(공개)</span>
 </main>
-<main lang="en" data-title="슝 Privacy Policy (draft)">
-<p class="draft"><b>Draft</b> — Not yet reviewed by the operator. It will be published after the yellow fields (to be confirmed) are filled in.</p>
+<main lang="en" data-title="슝 Privacy Policy">
 <p class="prevail">This document is a translation of the Korean version. If the translation and the Korean version differ, the Korean version prevails.</p>
 <h1>슝 Privacy Policy</h1>
 <p>슝 (<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>, "슝") explains how it processes users' personal information in accordance with the Personal Information Protection Act.
@@ -259,8 +255,8 @@ Push tokens for lock screen directions are not left in logs or files. Push token
 <p>"Get ticket &amp; share" · "Send again" only pass a fixed guidance text and link to the device's share sheet; 슝 does not send anything separately.</p>
 <p><b>Outsourcing of processing (hosting)</b>: Server operation and data storage are entrusted to the hosting company Hostinger. The server is in Malaysia, so the items below are kept overseas.</p>
 <table>
-<tr><th>Recipient · contact</th><td>Hostinger <span class="todo">[To be confirmed: exact name of the contracting company]</span> · gdpr@hostinger.com</td></tr>
-<tr><th>Basis for transfer</th><td><span class="todo">[To be confirmed: legal basis for the overseas transfer]</span></td></tr>
+<tr><th>Recipient · contact</th><td>HOSTINGER PTE. LTD. (Singapore · 16 Raffles Quay, #33-03, Hong Leong Building, Singapore 048581) · gdpr@hostinger.com</td></tr>
+<tr><th>Basis for transfer</th><td>Article 28-8(1)3(a) of the Personal Information Protection Act (entrusted processing · storage necessary to perform the contract with the user, with the details of the transfer disclosed in this policy)</td></tr>
 <tr><th>Country of transfer</th><td>Malaysia</td></tr>
 <tr><th>Items</th><td>The items in Section 2 that are stored on the server or kept in server memory, the coordinates and search terms of directions · place search · picked spot address · weather requests, and the web server records in Section 6</td></tr>
 <tr><th>Time · method</th><td>Sent over an encrypted internet connection when you use the service</td></tr>
@@ -276,7 +272,7 @@ On screens in a language other than Korean, the addresses in place search result
 <p><b>Lock screen directions · alert before getting off (Apple · Google push services)</b>: When "Go this way" is tapped in the 슝 app, the 슝 server sends the content below. For iPhone, it is sent to the Apple Push Notification service (APNs, api.push.apple.com) to update the lock screen · Dynamic Island and to alert before getting off. For Android, it is sent to Google's Firebase Cloud Messaging (FCM, fcm.googleapis.com) only when the alert before getting off is due. This may be processed overseas via the internet. Member information is not sent.</p>
 <table>
   <tr><th>Recipient</th><td>Apple Inc. (iPhone) · Google LLC (Android)</td></tr>
-  <tr><th>Contact · legal basis for transfer</th><td><span class="todo">[To be confirmed: 슝 has not confirmed Apple's and Google's privacy contacts or the legal basis for the overseas transfer]</span></td></tr>
+  <tr><th>Contact · legal basis for transfer</th><td>Apple: www.apple.com/kr/privacy/contact · Google: googlekrsupport@google.com<br>Legal basis for transfer: Article 28-8(1)3(a) of the Personal Information Protection Act (entrusted processing · storage necessary to perform the contract with the user, with the details of the transfer disclosed in this policy)</td></tr>
   <tr><th>Country of transfer</th><td>Countries where Apple's and Google's servers that process push are located (슝 has not confirmed the specific countries — see the <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple Privacy Policy</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>)</td></tr>
   <tr><th>Items</th><td>iPhone: The device's push token (a value Apple uses to find the device to send to), content to be shown on the lock screen — current guidance text (may include destination · station · stop names · bus number · bus direction · walking guidance text), step, segment order, line (number for buses), this station · next station names, estimated arrival time, whether train information is not being received, and the alert text before getting off (station to get off · destination · line or bus number to transfer to)<br>Android: The device's push token (a value Google uses to find the device to send to), the title and body of the alert before getting off (station to get off · number of stations left · destination · line or bus number to transfer to), activity identifier created by the app, segment order and number of the station to get off, time sent</td></tr>
   <tr><th>Timing · method</th><td>iPhone: Sent over an encrypted internet connection (HTTP/2) when the route is entrusted, whenever the display changes, and when ending upon arrival or expiry (if sending the end fails, again next time)<br>Android: Sent over an encrypted internet connection (HTTPS) once per segment when the number of stations left before getting off falls to the chosen number (1 · 2 · 3) or fewer (if it fails, again next time)</td></tr>
@@ -287,7 +283,7 @@ On screens in a language other than Korean, the addresses in place search result
 <p><b>Departure alerts (Apple · Google push services)</b>: When "Departure alerts" is turned on for a ticket, the 슝 server sends the content below to the Apple Push Notification service (APNs) for iPhone and to Google's Firebase Cloud Messaging (FCM) for Android, and this may be processed overseas via the internet. Member number · nickname · coordinates are not sent.</p>
 <table>
   <tr><th>Recipient</th><td>Apple Inc. (iPhone) · Google LLC (Android)</td></tr>
-  <tr><th>Contact · legal basis for transfer</th><td><span class="todo">[To be confirmed: 슝 has not confirmed Apple's and Google's privacy contacts for push or the legal basis for the overseas transfer]</span></td></tr>
+  <tr><th>Contact · legal basis for transfer</th><td>Apple: www.apple.com/kr/privacy/contact · Google: googlekrsupport@google.com<br>Legal basis for transfer: Article 28-8(1)3(a) of the Personal Information Protection Act (entrusted processing · storage necessary to perform the contract with the user, with the details of the transfer disclosed in this policy)</td></tr>
   <tr><th>Country of transfer</th><td>Countries where Apple's and Google's servers that process push are located (슝 has not confirmed the specific countries — see the <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple Privacy Policy</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>)</td></tr>
   <tr><th>Items</th><td>The device's push token, alert text (ticket name · departure time · time left until departure · boarding station · line · station where the train to take is · number of stops left — the train part is left out when its location is unknown), ticket number</td></tr>
   <tr><th>Timing · method</th><td>Sent over an encrypted internet connection at the chosen time on each day of travel of a ticket with the alert on</td></tr>
@@ -369,8 +365,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p>Effective date: January 8, 2027</p>
 <span class="basis">Basis: Article 30(2) (disclosure)</span>
 </main>
-<main lang="ja" data-title="슝 プライバシーポリシー（草案）">
-<p class="draft"><b>草案</b> — 運営者の確認前です。黄色の欄（要確認）を埋めてから掲載します。</p>
+<main lang="ja" data-title="슝 プライバシーポリシー">
 <p class="prevail">この文書は韓国語版を翻訳したものです。翻訳文と韓国語版の内容が異なる場合は、韓国語版が優先します。</p>
 <h1>슝 プライバシーポリシー</h1>
 <p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>、以下「슝」）は、「個人情報保護法」（大韓民国）に基づき、利用者の個人情報をどのように処理するかをお知らせします。
@@ -419,8 +414,8 @@ Administration records (Section 8 — time · action · member number · reason 
 <p>「チケットを切って共有」・「もう一度送る」は、決まった案内文とリンクを端末の共有画面に渡すだけで、슝 が別途送ることはありません。</p>
 <p><b>処理の委託（ホスティング）</b>：サーバーの運用とデータの保管をホスティング業者 Hostinger に委託しています。サーバーはマレーシアにあるため、以下の内容は国外で保管されます。</p>
 <table>
-<tr><th>移転を受ける者・連絡先</th><td>Hostinger <span class="todo">[要確認：契約会社の正確な名称]</span>・gdpr@hostinger.com</td></tr>
-<tr><th>移転の根拠</th><td><span class="todo">[要確認：国外移転の法的根拠]</span></td></tr>
+<tr><th>移転を受ける者・連絡先</th><td>HOSTINGER PTE. LTD.（シンガポール・16 Raffles Quay, #33-03, Hong Leong Building, Singapore 048581）・gdpr@hostinger.com</td></tr>
+<tr><th>移転の根拠</th><td>「個人情報保護法」第28条の8第1項第3号カ目（利用者との契約の履行に必要な処理の委託・保管であり、移転の内容をこの方針で公開）</td></tr>
 <tr><th>移転先の国</th><td>マレーシア</td></tr>
 <tr><th>項目</th><td>第2節でサーバーに保存する、またはサーバーのメモリに置く項目、経路検索・場所検索・選んだ地点の住所検索・天気のリクエストの座標と検索語、第6節のウェブサーバーの記録</td></tr>
 <tr><th>時期・方法</th><td>サービスを使うときに暗号化されたインターネット接続で送信</td></tr>
@@ -436,7 +431,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p><b>ロック画面の経路案内・降りる前のお知らせ（Apple・Google のプッシュサービス）</b>：슝 アプリで「このルートで出発」を押すと、슝 のサーバーが以下の内容を、iPhone は Apple プッシュ通知サービス（APNs、api.push.apple.com）に送ってロック画面・ダイナミックアイランドを更新し、降りる前にお知らせします。Android は降りる前のお知らせを鳴らすときだけ Google の Firebase Cloud Messaging（FCM、fcm.googleapis.com）に送ります。これはインターネットを通じて国外で処理されることがあります。会員情報は一緒に送りません。</p>
 <table>
   <tr><th>移転を受ける者</th><td>Apple Inc.（iPhone）・Google LLC（Android）</td></tr>
-  <tr><th>連絡先・移転の根拠</th><td><span class="todo">[要確認：Apple・Google 側の個人情報の問い合わせ先と国外移転の法的根拠は 슝 が確認できていない]</span></td></tr>
+  <tr><th>連絡先・移転の根拠</th><td>Apple：www.apple.com/kr/privacy/contact・Google：googlekrsupport@google.com<br>移転の根拠：「個人情報保護法」第28条の8第1項第3号カ目（利用者との契約の履行に必要な処理の委託・保管であり、移転の内容をこの方針で公開）</td></tr>
   <tr><th>移転される国</th><td>Apple・Google がプッシュを処理するサーバーがある国（슝 は具体的な国を確認できていない — <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple プライバシーポリシー</a>・<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google プライバシーポリシー</a>参照）</td></tr>
   <tr><th>項目</th><td>iPhone：端末のプッシュトークン（Apple が送り先の端末を探す値）、ロック画面に表示する内容 — 現在の案内文（到着地・駅・停留所の名前・バス番号・バスの方面・徒歩案内の文が入ることがある）、段階、区間の順番、路線（バスは番号）、この駅・次の駅の名前、到着予定時刻、列車情報を受け取れていないかどうか、そして降りる前のお知らせの文（降りる駅・到着地・乗り換える路線やバス番号）<br>Android：端末のプッシュトークン（Google が送り先の端末を探す値）、降りる前のお知らせのタイトルと本文（降りる駅・残りの駅数・到着地・乗り換える路線やバス番号）、アプリが作ったアクティビティ識別値、区間の順番と降りる駅の番号、送った時刻</td></tr>
   <tr><th>時期・方法</th><td>iPhone：経路を預けるときと表示が変わるたび、到着または期限切れで終了するとき（終了の送信が失敗した場合は次の順番で再送）に暗号化されたインターネット接続（HTTP/2）で送信<br>Android：降りる駅までの残りの駅が選んだ数（1・2・3駅）以下になると、区間ごとに1回（失敗した場合は次の順番で再送）暗号化されたインターネット接続（HTTPS）で送信</td></tr>
@@ -447,7 +442,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p><b>出発前のお知らせ（Apple・Google のプッシュサービス）</b>：乗車券の「出発前のお知らせ」をオンにすると、슝 のサーバーが以下の内容を、iPhone は Apple プッシュ通知サービス（APNs）、Android は Google の Firebase Cloud Messaging（FCM）に送り、これはインターネットを通じて国外で処理されることがあります。会員番号・ニックネーム・座標は一緒に送りません。</p>
 <table>
   <tr><th>移転を受ける者</th><td>Apple Inc.（iPhone）・Google LLC（Android）</td></tr>
-  <tr><th>連絡先・移転の根拠</th><td><span class="todo">[要確認：プッシュに関する Apple・Google 側の個人情報の問い合わせ先と国外移転の法的根拠は 슝 が確認できていない]</span></td></tr>
+  <tr><th>連絡先・移転の根拠</th><td>Apple：www.apple.com/kr/privacy/contact・Google：googlekrsupport@google.com<br>移転の根拠：「個人情報保護法」第28条の8第1項第3号カ目（利用者との契約の履行に必要な処理の委託・保管であり、移転の内容をこの方針で公開）</td></tr>
   <tr><th>移転される国</th><td>Apple・Google がプッシュを処理するサーバーがある国（슝 は具体的な国を確認できていない — <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple プライバシーポリシー</a>・<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google プライバシーポリシー</a>参照）</td></tr>
   <tr><th>項目</th><td>端末のプッシュトークン、お知らせの文（乗車券の名前・出発時刻・出発までの残り時間・乗る駅・路線・乗る電車がいる駅・残りの駅数 — 電車の位置がわからないときは電車の部分を除く）、乗車券の番号</td></tr>
   <tr><th>時期・方法</th><td>お知らせをオンにした乗車券の乗る日ごとに、選んだ時点で暗号化されたインターネット接続で送信</td></tr>
@@ -529,8 +524,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p>施行日：2027年1月8日</p>
 <span class="basis">根拠：第30条第2項（公開）</span>
 </main>
-<main lang="zh-Hans" data-title="슝 隐私政策（草案）">
-<p class="draft"><b>草案</b> — 尚未经运营者审核。黄色栏（待确认）填写完成后再发布。</p>
+<main lang="zh-Hans" data-title="슝 隐私政策">
 <p class="prevail">本文件是韩语版的译文。译文与韩语版内容不一致时，以韩语版为准。</p>
 <h1>슝 隐私政策</h1>
 <p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>，以下称“슝”）依据大韩民国《个人信息保护法》，告知用户个人信息的处理方式。
@@ -579,8 +573,8 @@ Administration records (Section 8 — time · action · member number · reason 
 <p>“出票并分享” · “重新发送”只是将固定的引导文字和链接交给设备的分享窗口，슝 不会另行发送。</p>
 <p><b>委托处理（主机托管）</b>：服务器运营和数据保管委托给主机服务商 Hostinger。服务器位于马来西亚，因此以下内容保存在境外。</p>
 <table>
-<tr><th>接收方 · 联系方式</th><td>Hostinger <span class="todo">[待确认：签约公司的准确名称]</span> · gdpr@hostinger.com</td></tr>
-<tr><th>转移依据</th><td><span class="todo">[待确认：向境外转移的法律依据]</span></td></tr>
+<tr><th>接收方 · 联系方式</th><td>HOSTINGER PTE. LTD.（新加坡 · 16 Raffles Quay, #33-03, Hong Leong Building, Singapore 048581）· gdpr@hostinger.com</td></tr>
+<tr><th>转移依据</th><td>《个人信息保护法》第28条之8第1款第3项가目（为履行与用户的合同所必需的处理委托 · 保管，并在本政策中公开转移内容）</td></tr>
 <tr><th>转移至的国家</th><td>马来西亚</td></tr>
 <tr><th>项目</th><td>第2节中保存在服务器上或放在服务器内存中的项目，路线查询 · 地点搜索 · 所选位置的地址查找 · 天气请求的坐标和搜索词，第6节的网页服务器记录</td></tr>
 <tr><th>时间 · 方式</th><td>使用服务时通过加密的互联网连接传输</td></tr>
@@ -596,7 +590,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p><b>锁屏导航 · 下车前提醒（Apple · Google 推送服务）</b>：在 슝 应用中点击“走这条路线”后，슝 服务器会发送以下内容。iPhone 发送到 Apple 推送通知服务（APNs，api.push.apple.com），以更新锁屏 · 灵动岛并在下车前提醒。Android 仅在需要发出下车前提醒时发送到 Google 的 Firebase Cloud Messaging（FCM，fcm.googleapis.com）。这可能会通过互联网在境外处理。不会一并发送会员信息。</p>
 <table>
   <tr><th>接收转移者</th><td>Apple Inc.（iPhone）· Google LLC（Android）</td></tr>
-  <tr><th>联系方式 · 转移依据</th><td><span class="todo">[待确认：슝 未能确认 Apple · Google 方面的个人信息咨询渠道及境外转移的法律依据]</span></td></tr>
+  <tr><th>联系方式 · 转移依据</th><td>Apple：www.apple.com/kr/privacy/contact · Google：googlekrsupport@google.com<br>转移依据：《个人信息保护法》第28条之8第1款第3项가目（为履行与用户的合同所必需的处理委托 · 保管，并在本政策中公开转移内容）</td></tr>
   <tr><th>转移至的国家</th><td>Apple · Google 处理推送的服务器所在的国家（슝 未能确认具体国家 — 参见 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隐私政策</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 隐私政策</a>）</td></tr>
   <tr><th>项目</th><td>iPhone：设备的推送令牌（Apple 用于查找发送目标设备的值）、锁屏上显示的内容 — 当前引导文字（可能包含目的地 · 车站 · 站点名称 · 公交号码 · 公交方向 · 步行导航文字）、阶段、路段顺序、线路（公交为号码）、本站 · 下一站名称、预计到达时间、是否未能获取列车信息，以及下车前提醒文字（下车站 · 目的地 · 换乘的线路或公交号码）<br>Android：设备的推送令牌（Google 用于查找发送目标设备的值）、下车前提醒的标题和正文（下车站 · 剩余站数 · 目的地 · 换乘的线路或公交号码）、应用生成的活动标识值、路段顺序和下车站编号、发送时间</td></tr>
   <tr><th>时间 · 方式</th><td>iPhone：在托付路线时、每次显示变化时、因到达或到期而结束时（结束发送失败时在下一轮重新发送），通过加密的互联网连接（HTTP/2）发送<br>Android：距下车站的剩余站数降至所选数量（1 · 2 · 3站）或以下时，每个路段发送一次（失败时在下一轮重新发送），通过加密的互联网连接（HTTPS）发送</td></tr>
@@ -607,7 +601,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p><b>出发前提醒（Apple · Google 推送服务）</b>：开启乘车券的“出发前提醒”后，슝 服务器会将以下内容发送到推送服务，iPhone 使用 Apple 推送通知服务（APNs），Android 使用 Google 的 Firebase Cloud Messaging（FCM），这可能会通过互联网在境外处理。不会一并发送会员编号 · 昵称 · 坐标。</p>
 <table>
   <tr><th>接收转移者</th><td>Apple Inc.（iPhone）· Google LLC（Android）</td></tr>
-  <tr><th>联系方式 · 转移依据</th><td><span class="todo">[待确认：슝 未能确认 Apple · Google 方面有关推送的个人信息咨询渠道及境外转移的法律依据]</span></td></tr>
+  <tr><th>联系方式 · 转移依据</th><td>Apple：www.apple.com/kr/privacy/contact · Google：googlekrsupport@google.com<br>转移依据：《个人信息保护法》第28条之8第1款第3项가目（为履行与用户的合同所必需的处理委托 · 保管，并在本政策中公开转移内容）</td></tr>
   <tr><th>转移至的国家</th><td>Apple · Google 处理推送的服务器所在的国家（슝 未能确认具体国家 — 参见 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隐私政策</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 隐私政策</a>）</td></tr>
   <tr><th>项目</th><td>设备的推送令牌、提醒文字（乘车券名称 · 出发时间 · 距出发的剩余时间 · 上车站 · 线路 · 要乘坐的列车所在车站 · 剩余站数 — 不清楚列车位置时省略列车部分）、乘车券编号</td></tr>
   <tr><th>时间 · 方式</th><td>在开启提醒的乘车券的每个乘车日，于所选时间通过加密的互联网连接发送</td></tr>
@@ -689,8 +683,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p>生效日期：2027年1月8日</p>
 <span class="basis">依据：第30条第2款（公开）</span>
 </main>
-<main lang="zh-Hant" data-title="슝 隱私權政策（草案）">
-<p class="draft"><b>草案</b> — 尚未經營運者審閱。黃色欄位（待確認）填寫完成後再發布。</p>
+<main lang="zh-Hant" data-title="슝 隱私權政策">
 <p class="prevail">本文件為韓文版的譯文。譯文與韓文版內容不一致時，以韓文版為準。</p>
 <h1>슝 隱私權政策</h1>
 <p>슝（<a href="https://syung.novum-lab.com/">syung.novum-lab.com</a>，以下稱「슝」）依據大韓民國《個人資訊保護法》，告知使用者個人資料的處理方式。
@@ -739,8 +732,8 @@ Administration records (Section 8 — time · action · member number · reason 
 <p>「出票並分享」 · 「重新傳送」只是將固定的引導文字和連結交給裝置的分享視窗，슝 不會另行傳送。</p>
 <p><b>委託處理（主機代管）</b>：伺服器營運和資料保管委託給主機服務商 Hostinger。伺服器位於馬來西亞，因此以下內容保存在境外。</p>
 <table>
-<tr><th>接收方 · 聯絡方式</th><td>Hostinger <span class="todo">[待確認：簽約公司的準確名稱]</span> · gdpr@hostinger.com</td></tr>
-<tr><th>移轉依據</th><td><span class="todo">[待確認：向境外移轉的法律依據]</span></td></tr>
+<tr><th>接收方 · 聯絡方式</th><td>HOSTINGER PTE. LTD.（新加坡 · 16 Raffles Quay, #33-03, Hong Leong Building, Singapore 048581）· gdpr@hostinger.com</td></tr>
+<tr><th>移轉依據</th><td>《個人資訊保護法》第28條之8第1項第3款가目（為履行與使用者的契約所必需的處理委託 · 保管，並於本政策中公開移轉內容）</td></tr>
 <tr><th>移轉至的國家</th><td>馬來西亞</td></tr>
 <tr><th>項目</th><td>第2節中儲存在伺服器上或放在伺服器記憶體中的項目，路線查詢 · 地點搜尋 · 所選位置的地址查詢 · 天氣請求的座標和搜尋字詞，第6節的網頁伺服器紀錄</td></tr>
 <tr><th>時間 · 方式</th><td>使用服務時透過加密的網際網路連線傳輸</td></tr>
@@ -756,7 +749,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p><b>鎖定畫面導航 · 下車前提醒（Apple · Google 推播服務）</b>：在 슝 App 中點選「走這條路線」後，슝 伺服器會傳送以下內容。iPhone 傳送到 Apple 推播通知服務（APNs，api.push.apple.com），以更新鎖定畫面 · 動態島並在下車前提醒。Android 僅在需要發出下車前提醒時傳送到 Google 的 Firebase Cloud Messaging（FCM，fcm.googleapis.com）。這可能會透過網際網路在境外處理。不會一併傳送會員資料。</p>
 <table>
   <tr><th>接收移轉者</th><td>Apple Inc.（iPhone）· Google LLC（Android）</td></tr>
-  <tr><th>聯絡方式 · 移轉依據</th><td><span class="todo">[待確認：슝 未能確認 Apple · Google 方面的個人資料諮詢管道及境外移轉的法律依據]</span></td></tr>
+  <tr><th>聯絡方式 · 移轉依據</th><td>Apple：www.apple.com/kr/privacy/contact · Google：googlekrsupport@google.com<br>移轉依據：《個人資訊保護法》第28條之8第1項第3款가目（為履行與使用者的契約所必需的處理委託 · 保管，並於本政策中公開移轉內容）</td></tr>
   <tr><th>移轉至的國家</th><td>Apple · Google 處理推播的伺服器所在的國家（슝 未能確認具體國家 — 參見 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隱私權政策</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 隱私權政策</a>）</td></tr>
   <tr><th>項目</th><td>iPhone：裝置的推播權杖（Apple 用於尋找傳送目標裝置的值）、鎖定畫面上顯示的內容 — 目前引導文字（可能包含目的地 · 車站 · 站牌名稱 · 公車號碼 · 公車方向 · 步行導航文字）、階段、路段順序、路線（公車為號碼）、本站 · 下一站名稱、預計到達時間、是否未能取得列車資訊，以及下車前提醒文字（下車站 · 目的地 · 轉乘的路線或公車號碼）<br>Android：裝置的推播權杖（Google 用於尋找傳送目標裝置的值）、下車前提醒的標題和內文（下車站 · 剩餘站數 · 目的地 · 轉乘的路線或公車號碼）、App 產生的活動識別值、路段順序和下車站編號、傳送時間</td></tr>
   <tr><th>時間 · 方式</th><td>iPhone：在託付路線時、每次顯示變化時、因到達或到期而結束時（結束傳送失敗時在下一輪重新傳送），透過加密的網際網路連線（HTTP/2）傳送<br>Android：距下車站的剩餘站數降至所選數量（1 · 2 · 3站）或以下時，每個路段傳送一次（失敗時在下一輪重新傳送），透過加密的網際網路連線（HTTPS）傳送</td></tr>
@@ -767,7 +760,7 @@ Administration records (Section 8 — time · action · member number · reason 
 <p><b>出發前提醒（Apple · Google 推播服務）</b>：開啟乘車券的「出發前提醒」後，슝 伺服器會將以下內容傳送到推播服務，iPhone 使用 Apple 推播通知服務（APNs），Android 使用 Google 的 Firebase Cloud Messaging（FCM），這可能會透過網際網路在境外處理。不會一併傳送會員編號 · 暱稱 · 座標。</p>
 <table>
   <tr><th>接收移轉者</th><td>Apple Inc.（iPhone）· Google LLC（Android）</td></tr>
-  <tr><th>聯絡方式 · 移轉依據</th><td><span class="todo">[待確認：슝 未能確認 Apple · Google 方面有關推播的個人資料諮詢管道及境外移轉的法律依據]</span></td></tr>
+  <tr><th>聯絡方式 · 移轉依據</th><td>Apple：www.apple.com/kr/privacy/contact · Google：googlekrsupport@google.com<br>移轉依據：《個人資訊保護法》第28條之8第1項第3款가目（為履行與使用者的契約所必需的處理委託 · 保管，並於本政策中公開移轉內容）</td></tr>
   <tr><th>移轉至的國家</th><td>Apple · Google 處理推播的伺服器所在的國家（슝 未能確認具體國家 — 參見 <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple 隱私權政策</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google 隱私權政策</a>）</td></tr>
   <tr><th>項目</th><td>裝置的推播權杖、提醒文字（乘車券名稱 · 出發時間 · 距出發的剩餘時間 · 上車站 · 路線 · 要搭乘的列車所在車站 · 剩餘站數 — 不清楚列車位置時省略列車部分）、乘車券編號</td></tr>
   <tr><th>時間 · 方式</th><td>在開啟提醒的乘車券的每個搭乘日，於所選時間透過加密的網際網路連線傳送</td></tr>
