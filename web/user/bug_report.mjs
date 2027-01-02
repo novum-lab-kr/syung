@@ -3,7 +3,7 @@ import { serverUrl } from "../lib/server_url.mjs";
 // web/user/bug_report.mts
 var PRIVACY_VERSION = "2027-01-08";
 var REPORT_TEXT_MAX = 2e3;
-var webVersion = () => "208679c490ab";
+var webVersion = () => "005fdaf80628";
 function reportBody(text, version = webVersion()) {
 	return {
 		text: text.trim(),
@@ -68,7 +68,7 @@ function createBugReport(show, fetcher = (input, init) => fetch(input, init)) {
 			} catch {
 				finish({
 					step: "failed",
-					message: tr("보내지 못했어요. 연결을 확인해 주세요.")
+					message: tr("보내지 못했어요. 인터넷 연결을 확인해 주세요.")
 				});
 			}
 		}

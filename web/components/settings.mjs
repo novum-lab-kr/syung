@@ -884,7 +884,7 @@ var WithdrawLocation = ({ onWithdraw }) => /* @__PURE__ */ a("div", {
 var ReportForm = ({ text, sent, onText, onSend }) => {
 	const sending = sent.step === "sending";
 	let result = "";
-	if (sent.step === "done") result = tr("접수됐어요 · 번호 {id}", { id: sent.id });
+	if (sent.step === "done") result = tr("신고가 접수됐어요. (접수 번호 {id})", { id: sent.id });
 	if (sent.step === "failed") result = sent.message;
 	return /* @__PURE__ */ a("form", {
 		class: "report-form",
@@ -898,7 +898,7 @@ var ReportForm = ({ text, sent, onText, onSend }) => {
 				children: [/* @__PURE__ */ a("textarea", {
 					rows: 6,
 					maxlength: REPORT_TEXT_MAX,
-					placeholder: tr("불편했던 점을 적어 주세요"),
+					placeholder: tr("어떤 문제가 있었나요?"),
 					"aria-label": tr("버그 신고"),
 					"aria-describedby": "reportNotes",
 					readOnly: sending,
@@ -911,15 +911,15 @@ var ReportForm = ({ text, sent, onText, onSend }) => {
 				children: [
 					/* @__PURE__ */ a("p", {
 						class: "setting-help",
-						children: /* @__PURE__ */ a("b", { children: tr("글에 이름 · 전화번호 같은 개인정보는 쓰지 마세요.") })
+						children: /* @__PURE__ */ a("b", { children: tr("이름, 전화번호 등 개인정보는 적지 마세요.") })
 					}),
 					/* @__PURE__ */ a("p", {
 						class: "setting-help",
-						children: tr("문제를 고치는 데만 써요. 쓰신 글과 웹 화면 판이 함께 가요. 로그인했으면 내 계정과 연결돼요.")
+						children: tr("신고 내용과 웹 버전을 보내요. 버그를 고치는 데만 써요. 로그인했다면 계정도 함께 저장해요.")
 					}),
 					/* @__PURE__ */ a("p", {
 						class: "setting-help",
-						children: tr("90일 보관하고 탈퇴하면 바로 지워요. 보내지 않으면 아무것도 서버로 가지 않아요.")
+						children: tr("90일 뒤에 지워요. 탈퇴하면 바로 지워요.")
 					})
 				]
 			}),
