@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from server.clock import KST
 from server.services import journey_graph as graph
+from server.services.walk_turns import path_metres
 
 WHEN = datetime(2026, 11, 30, 10, 0, tzinfo=KST)
 SEOUL = next(sid for sid, s in graph.STATIONS.items() if s["name"] == "서울")
@@ -64,12 +65,12 @@ class PlanStationAccessTest(unittest.TestCase):
         rides = [l for l in plan["legs"] if l["type"] == "ride"]
         seconds, walk = graph._repick(ORIGIN, graph._walk_ways(ORIGIN, [("at", SEOUL)])[("at", SEOUL)], rides[0]["line"], SEOUL)
         self.assertEqual(first["label"], f"서울역 {walk[2]}번 출구까지")
-        self.assertEqual((first["seconds"], first["metres"]), (seconds, walk[1]))
+        self.assertEqual((first["seconds"], first["metres"]), (seconds, round(path_metres(first["path"]))))
         self.assertGreater(seconds, walk[0], "역 안 시간이 더해진다")
         end_sid = next(sid for sid, s in graph.STATIONS.items() if s["name"] == last["from"])
         ways = graph._walk_ways(DEST, [("at", end_sid)], reverse=True)[("at", end_sid)]
         seconds, walk = graph._repick(DEST, ways, rides[-1]["line"], end_sid)
-        self.assertEqual((last["seconds"], last["metres"], last["exit"]), (seconds, walk[1], walk[2]))
+        self.assertEqual((last["seconds"], last["metres"], last["exit"]), (seconds, round(path_metres(last["path"])), walk[2]))
 
     def test_arrival_and_leave_follow_the_longer_walks(self):
         plan = graph.plan(ORIGIN, DEST, WHEN, {}, _run, 2)["plans"][0]

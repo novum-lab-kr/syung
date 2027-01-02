@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from server.routes import journey as journey_routes
 from server.services import journey_graph as graph
+from server.services.walk_turns import path_metres
 
 SICHEONG = 1
 WEST = (37.5629, 126.9708)      # 시청 서쪽 — 9번은 큰길 건너편, 10번은 같은 쪽(test_journey_exit_side)
@@ -60,7 +61,8 @@ class WalkLegTest(unittest.TestCase):
             leg = graph.walk_leg(WEST, station=SICHEONG)
         ten = next(p for p in graph._points(SICHEONG) if p[2] == "10")
         self.assertEqual(set(leg), {"type", "seconds", "metres", "exit", "to", "label", "path", "road"})
-        self.assertEqual((leg["type"], leg["seconds"], leg["metres"], leg["exit"], leg["to"]), ("walk", 236, 330, "10", "시청"))
+        self.assertEqual((leg["type"], leg["seconds"], leg["metres"], leg["exit"], leg["to"]),
+                         ("walk", 236, round(path_metres(leg["path"])), "10", "시청"), "초는 걷기 표 · 미터는 그린 길의 길이")
         self.assertEqual(leg["label"], "시청역 10번 출구까지")
         self.assertEqual(osrm.routes, [(WEST, ten[:2])], "그린 길도 고른 출구까지")
         self.assertEqual(leg["path"][-1], [ten[1], ten[0]])

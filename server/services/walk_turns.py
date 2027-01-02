@@ -21,6 +21,11 @@ def _metres(p: list[float], q: list[float]) -> float:
     return math.hypot((q[0] - p[0]) * math.cos(math.radians(p[1])), q[1] - p[1]) * 111320
 
 
+def path_metres(path: list[list[float]]) -> float:
+    """길(path)을 따라간 길이 — 걷기 구간의 metres 와 회전 metres 가 같은 자로 재게 한다."""
+    return sum(_metres(p, q) for p, q in zip(path, path[1:]))
+
+
 def _bearing(p: list[float], q: list[float]) -> float:
     return math.degrees(math.atan2((q[0] - p[0]) * math.cos(math.radians(p[1])), q[1] - p[1]))
 
@@ -93,7 +98,7 @@ def _too_close(groups: list[list[Mark]], dirs: list[str | None], along: list[flo
 
 def turns(path: list[list[float]], road: list[int], marks: list[Mark]) -> list[Turn]:
     """그려지는 길(path)과 그 위의 회전 자리(marks: path 번호 · 걷던 길 · 들어서는 길 이름) → [{"at", "dir", "metres", "name"}] 가는 차례.
-    metres 는 앞 회전(첫 회전은 path 의 처음)에서 이 회전까지 path 를 따라간 거리. road 밖 직선 이음에서는 방향을 재지 않는다.
+    metres 는 앞 회전(첫 회전은 path 의 처음)에서 이 회전까지 path 를 따라간 거리(처음부터 잰 거리를 반올림한 값의 차이 — 합이 path 길이를 넘지 않는다). road 밖 직선 이음에서는 방향을 재지 않는다.
     name 은 걷던 길과 이름이 같으면 "" — 「양화로에서 양화로로」 같은 안내가 되지 않게(묶음은 들어온 길과 마지막에 나간 길로 견준다)."""
     along = [0.0]
     for p, q in zip(path, path[1:]):
@@ -105,12 +110,12 @@ def turns(path: list[list[float]], road: list[int], marks: list[Mark]) -> list[T
         groups[first:last + 1] = [[mark for group in groups[first:last + 1] for mark in group]]
         dirs = _directions(path, road, groups)
     out: list[Turn] = []
-    before = 0.0
+    before = 0
     for group, direction in zip(groups, dirs):
         if direction is None:
             continue
         at, came, _ = group[0]
         name = group[-1][2]
-        out.append({"at": at, "dir": direction, "metres": round(along[at] - before), "name": "" if name == came else name})
-        before = along[at]
+        out.append({"at": at, "dir": direction, "metres": round(along[at]) - before, "name": "" if name == came else name})
+        before = round(along[at])
     return out

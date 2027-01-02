@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from server.clock import KST
 from server.services import journey_graph as graph
+from server.services.walk_turns import path_metres
 
 WHEN = datetime(2026, 11, 30, 10, 0, tzinfo=KST)
 JONGNO3 = next(sid for sid, s in graph.STATIONS.items() if s["name"] == "종로3가")
@@ -80,7 +81,7 @@ class JongnoSamgaTest(unittest.TestCase):
         self.assertEqual(last["exit"], "1")
         self.assertEqual(last["label"], "종로3가역 1번 출구에서 목적지까지")
         self.assertEqual(last["seconds"], STREET["1"] + round(_inside("1호선", JONGNO3, "1")))
-        self.assertEqual(last["metres"], round(STREET["1"] * 1.39), "미터는 땅 위 그대로")
+        self.assertEqual(last["metres"], round(path_metres(last["path"])), "미터는 땅 위 그린 길의 길이(역 안은 안 든다)")
 
     def test_arrival_follows_the_new_walk(self):
         plan = self.line1_plan()

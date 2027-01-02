@@ -125,8 +125,7 @@ class BusStopWalksRuleTest(unittest.TestCase):
         rows = self.rows()
         rows[0]["legs"][0]["point"] = WEST
         row = self.measure(1, rows)[0]
-        self.assertEqual(row["legs"][0]["seconds"], 100)
-        self.assertNotIn("_walk", row["legs"][0])
+        self.assertEqual((row["legs"][0]["seconds"], row["legs"][0]["metres"]), (100, 120))   # 실제 길을 못 받은 답(길 위 구간 없음)
 
 
 if __name__ == "__main__":
