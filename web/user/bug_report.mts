@@ -44,7 +44,7 @@ export function createBugReport(show:(state:ReportState) => void, fetcher:typeof
         const id = answer.status === 201 ? pick(body, 'id') : undefined;
         finish(typeof id === 'string' || typeof id === 'number' ? { step: 'done', id: String(id) } : { step: 'failed', message: failText(body) });
       } catch {
-        finish({ step: 'failed', message: tr('보내지 못했어요. 연결을 확인해 주세요.') });
+        finish({ step: 'failed', message: tr('보내지 못했어요. 인터넷 연결을 확인해 주세요.') });
       }
     },
   };

@@ -183,15 +183,15 @@ export const WithdrawLocation = ({ onWithdraw }:{ onWithdraw?:() => void }) => <
 export const ReportForm = ({ text, sent, onText, onSend }:ReportState & { onText?:(text:string) => void; onSend?:() => void }) => {
   const sending = sent.step === 'sending';
   let result = '';
-  if (sent.step === 'done') result = tr('접수됐어요 · 번호 {id}', { id: sent.id });
+  if (sent.step === 'done') result = tr('신고가 접수됐어요. (접수 번호 {id})', { id: sent.id });
   if (sent.step === 'failed') result = sent.message;
   return <form class="report-form" onSubmit={event => { event.preventDefault(); onSend?.(); }}>
-    <label class="tf-in report-text"><textarea rows={6} maxlength={REPORT_TEXT_MAX} placeholder={tr('불편했던 점을 적어 주세요')} aria-label={tr('버그 신고')} aria-describedby="reportNotes" readOnly={sending} value={text}
+    <label class="tf-in report-text"><textarea rows={6} maxlength={REPORT_TEXT_MAX} placeholder={tr('어떤 문제가 있었나요?')} aria-label={tr('버그 신고')} aria-describedby="reportNotes" readOnly={sending} value={text}
       onInput={event => onText?.(event.currentTarget.value)} /><small>{`${text.length}/${REPORT_TEXT_MAX}`}</small></label>
     <div id="reportNotes">
-      <p class="setting-help"><b>{tr('글에 이름 · 전화번호 같은 개인정보는 쓰지 마세요.')}</b></p>
-      <p class="setting-help">{tr('문제를 고치는 데만 써요. 쓰신 글과 웹 화면 판이 함께 가요. 로그인했으면 내 계정과 연결돼요.')}</p>
-      <p class="setting-help">{tr('90일 보관하고 탈퇴하면 바로 지워요. 보내지 않으면 아무것도 서버로 가지 않아요.')}</p>
+      <p class="setting-help"><b>{tr('이름, 전화번호 등 개인정보는 적지 마세요.')}</b></p>
+      <p class="setting-help">{tr('신고 내용과 웹 버전을 보내요. 버그를 고치는 데만 써요. 로그인했다면 계정도 함께 저장해요.')}</p>
+      <p class="setting-help">{tr('90일 뒤에 지워요. 탈퇴하면 바로 지워요.')}</p>
     </div>
     <button id="reportSend" class="tf-save" type="submit" disabled={!canSendReport({ text, sent })}>{sending ? tr('보내는 중…') : tr('보내기')}</button>
     <p class="report-result" role="status">{result}</p>

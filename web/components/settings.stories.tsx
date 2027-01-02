@@ -74,7 +74,7 @@ export const 신고_처음:StoryObj = { name: '버그 신고 · 처음', render:
 export const 신고_씀:StoryObj = { name: '버그 신고 · 글 씀', render: () => <Report text={REPORT_SAMPLE} /> };
 export const 신고_보내는중:StoryObj = { name: '버그 신고 · 보내는 중', render: () => <Report text={REPORT_SAMPLE} sent={{ step: 'sending' }} /> };
 export const 신고_접수:StoryObj = { name: '버그 신고 · 접수', render: () => <Report sent={{ step: 'done', id: '20261229-ab' }} /> };
-export const 신고_실패:StoryObj = { name: '버그 신고 · 실패(글 남음)', render: () => <Report text={REPORT_SAMPLE} sent={{ step: 'failed', message: '보내지 못했어요. 연결을 확인해 주세요.' }} /> };
+export const 신고_실패:StoryObj = { name: '버그 신고 · 실패(글 남음)', render: () => <Report text={REPORT_SAMPLE} sent={{ step: 'failed', message: '보내지 못했어요. 인터넷 연결을 확인해 주세요.' }} /> };
 
 export const 위치동의철회:StoryObj = { name: '위치 동의 철회', render: () => <DrawerStage title="위치 동의 철회" back><section class="menu-page"><WithdrawLocation /></section></DrawerStage> };
 export const 출처:StoryObj = { name: '정보 출처', render: () => <DrawerStage title="정보 출처" back><section class="menu-page"><SourceList /></section></DrawerStage> };
