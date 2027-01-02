@@ -10,6 +10,7 @@ import { latinBaseFeatures } from '../web/lib/romanize.mts';
 import { boardAlertText, alightAlertText, waitTitle } from '../web/lib/ride-along.mts';
 import { labelLines } from '../web/bus/mesh.mts';
 import { routeSteps } from '../web/lib/journey-ui.mts';
+import { NEW_NAMES } from '../web/lib/routing.mts';
 import { eventKindLabel } from '../web/map/events.mts';
 import { funPlacePoints, funPlaceRowView, funPlaceView } from '../web/map/fun_places.mts';
 import { readWords } from '../tools/share_meta.mjs';
@@ -34,6 +35,16 @@ test('실시간 자료가 이름표와 다르게 적는 역 이름도 바꾼다(
     assert.equal(stationName('없는역종착'), '없는역종착', '모르는 역은 지어내지 않는다');
   });
   for (const name of feed) assert.equal(stationName(name), name, '한국어 화면은 원문');
+});
+
+test('이름이 바뀐 역(NEW_NAMES)은 새 이름도 옛 이름도 네 언어에 다 있다', () => {
+  // 지도 · 길찾기는 새 이름(이수)을, 사전은 역 자료의 옛 이름(총신대입구)을 열쇠로 쓴다 — 새 이름을 더하면 pipeline/build_station_names.py RENAMED 에도 넣는다
+  for (const code of FOREIGN) within(code, () => {
+    const left = Object.entries(NEW_NAMES).flat().filter(name => HANGUL.test(stationName(name)));
+    assert.deepEqual(left, [], `${code} 에 한글로 남는 역`);
+  });
+  within('en', () => assert.equal(stationName('이수'), 'Isu'));
+  for (const name of Object.values(NEW_NAMES)) assert.equal(stationName(name), name, '한국어 화면은 원문');
 });
 
 test('실시간 상태 · 방향 값은 네 언어에 다 있다', () => {

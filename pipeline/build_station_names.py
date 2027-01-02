@@ -47,8 +47,13 @@ SOURCE_LINES = {f"0{number}호선": f"{number}호선" for number in range(1, 10)
     "우이신설경전철": "우이신설선", "경강선": "경강선", "신림선": "신림선", "김포도시철도": "김포골드라인", "GTX-A": "GTX-A"}
 # 같은 이름 여러 줄의 번역이 다르면 서울 1~9호선 줄 먼저, 그다음 이 차례
 LINE_RANK = list(SOURCE_LINES.values())
-# 우리 역 이름(KTDB 2025) → 출처의 바뀐 이름(서울교통공사 역명 변경 — FR 409 · 728)
-RENAMED = {"당고개": "불암산", "뚝섬유원지": "자양"}
+# 우리 역 이름(KTDB 2025) → 출처의 바뀐 이름. 웹 web/lib/routing.mts NEW_NAMES 와 같은 목록 — 빠지면 외국어 화면에 새 이름이 한글로 남는다(tests/i18n_data_values.test.mjs)
+RENAMED = {"당고개": "불암산", "뚝섬유원지": "자양",
+           "초성리": "청산",
+           "총신대입구": "이수",
+           "화전": "한국항공대",
+           "운동장·송담대": "용인중앙시장",
+           "서구청": "서해구청"}
 # 출처 글 잘못(받은 그대로는 & 가 빠졌다)
 FIXES = {"Dongdaemun History  Culture Park": "Dongdaemun History & Culture Park"}
 # 출처의 역 이름 잘못(다른 역 이름이 들어 있다 — 2026-12-09 리뷰) — 역 이름 → 언어별 바른 이름(zh 는 번체 · 간체로 바꾸기 전 글)

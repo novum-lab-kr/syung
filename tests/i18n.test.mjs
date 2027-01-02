@@ -224,7 +224,7 @@ test('stationName · lineName · liveText: 한국어는 그대로 · 표대로 �
     assert.equal(stationName('가산디지털단지'), 'Gasan Digital Complex');
     assert.equal(stationName('가산디지털단지역'), 'Gasan Digital Complex');   // 끝 「역」 떼기
     assert.equal(stationName('자양'), stationName('뚝섬유원지'));   // stationAliases
-    assert.equal(stationName('화전'), '화전');   // 자료 없는 역은 한국어
+    assert.equal(stationName('차량기지임시승강장'), '차량기지임시승강장');   // 자료 없는 역은 한국어
     assert.equal(lineName('2호선'), 'Line 2');
     assert.equal(lineName('없는선'), '없는선');
     assert.equal(liveText('상행'), 'Up');
@@ -234,7 +234,7 @@ test('stationName · lineName · liveText: 한국어는 그대로 · 표대로 �
     assert.equal(liveText('가산디지털단지행 - 가양방면'), 'To Gasan Digital Complex via Gayang');
     assert.equal(liveText('5분후[3번째 전]'), 'In 5 min [3 stops away]');
     assert.equal(liveText('표에 없는 글'), '표에 없는 글');
-    assert.equal(liveText('화전 도착'), 'At 화전');   // 역 칸만 한국어
+    assert.equal(liveText('차량기지임시승강장 도착'), 'At 차량기지임시승강장');   // 역 칸만 한국어
     assert.equal(towardText('신도림방면 (급행)'), tr('{place} 방면', { place: 'Sindorim' }));   // 급행 꼴도 역 이름만(한국어 안 섞임)
     setLang('ja', {});
     setPublicWords(publicFile('names', 'ja'), publicFile('live', 'ja'));

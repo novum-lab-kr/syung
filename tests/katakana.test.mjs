@@ -7,6 +7,9 @@ import { addressLabel, busLabel, nameReader, placeLabel, placeWords } from '../w
 import { isRomanized, latinBaseFeatures, latinPlaceLabel } from '../web/lib/romanize.mts';
 
 const names = JSON.parse(readFileSync(new URL('../web/i18n/names/ja.json', import.meta.url), 'utf8'));
+// 이름이 바뀐 역은 표의 열쇠가 옛 이름 · 값이 새 이름의 표기다(총신대입구 → イス) — 새 이름으로 읽어 견준다
+const { stationAliases } = JSON.parse(readFileSync(new URL('../web/i18n/live/ja.json', import.meta.url), 'utf8'));
+const newNames = Object.fromEntries(Object.entries(stationAliases).map(([now, old]) => [old, now]));
 const inJapanese = run => { setLang('ja'); setPublicWords(names, null); try { run(); } finally { setPublicWords(null, null); setLang('ko'); } };
 const eachIs = (table, turn = katakanaKorean) => { for (const [ko, kana] of Object.entries(table)) assert.equal(turn(ko), kana, ko); };
 const official = ko => names.stations[ko];
@@ -28,7 +31,7 @@ test('겹홀소리: 화 · 과 · 회 · 원 · 의 · 여', () => {
 
 test('역 이름표 전체와 일치율이 떨어지지 않는다(가타카나로만 적힌 이름)', () => {
   const squeeze = text => text.replace(/[・\s]/g, '');
-  const rows = Object.entries(names.stations).map(([ko, kana]) => [ko, kana].map(text => text.replace(/\([^)]*\)$/, ''))).filter(([, kana]) => /^[ァ-ヺー・]+$/.test(kana));
+  const rows = Object.entries(names.stations).map(([ko, kana]) => [newNames[ko] ?? ko, kana].map(text => text.replace(/\([^)]*\)$/, ''))).filter(([, kana]) => /^[ァ-ヺー・]+$/.test(kana));
   const same = rows.filter(([ko, kana]) => squeeze(katakanaKorean(ko)) === squeeze(kana)).length;
   assert.ok(rows.length > 600);
   assert.ok(same / rows.length >= .91, `${same}/${rows.length}`);
