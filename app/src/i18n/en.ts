@@ -338,6 +338,8 @@ export const en: Record<TextKey, string> = {
   'menu.layers': 'Displayed info',
   'menu.devTools': 'Developer tools',
   'menu.alerts': 'Stop alerts',
+  'menu.rate': 'Rate this app',
+  'menu.rateFailed': 'Couldn\'t open the store. Please try again later.',
   'menu.sources': 'Information sources',
   'report.title': 'Report a bug',
   'report.placeholder': 'What went wrong?',

@@ -349,6 +349,8 @@ export const ko = {
   'menu.layers': '표시 정보',
   'menu.devTools': '개발 도구',
   'menu.alerts': '하차 알림',
+  'menu.rate': '평가하기',
+  'menu.rateFailed': '스토어를 열지 못했어요. 잠시 뒤 다시 해 주세요.',
   'menu.sources': '정보 출처',
   'report.title': '버그 신고',
   'report.placeholder': '어떤 문제가 있었나요?',

@@ -1,5 +1,5 @@
 // 메뉴 서랍: web/index.html #settingsPanel + 본체 setOpen · showPage + syung.css .settings-panel(오른쪽 폭 min(340, 86%) · 0.26초).
-// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 세 묶음(위에 가는 선): 지도(테마(지도 모드) · 표시 정보) · 설정(하차 알림(앱만) · 언어 · 위치 동의 · (개발자 회원만) 개발 도구) · 머리 글씨 없이 버그 신고 · 정보 출처. 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
+// 첫 단계 차례: 테마 칸 → 선 → 로그인(또는 내 정보 · 승차권) → 세 묶음(위에 가는 선): 지도(테마(지도 모드) · 표시 정보) · 설정(하차 알림(앱만) · 언어 · 위치 동의 · (개발자 회원만) 개발 도구) · 머리 글씨 없이 버그 신고 · 정보 출처 · 평가하기(앱만). 로그인 칸은 웹처럼 답이 오기 전 · 연결이 끊겼을 때는 숨긴다.
 import { t } from '../../i18n/t';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, BackHandler, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -15,13 +15,14 @@ import { askMyLocation } from '../../map/useMyLocation';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LocationIcon, LocationOffIcon, LoginGoIcon, SimcityIcon, ReportIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LocationIcon, LocationOffIcon, LoginGoIcon, RateIcon, SimcityIcon, ReportIcon, SourcesIcon, TicketsIcon } from '../Icons';
 import { Alerts } from './Alerts';
 import { Language } from './Language';
 import { DevTools } from './DevTools';
 import { LocationWithdraw } from './LocationWithdraw';
 import { MapLayers } from './MapLayers';
 import { Modes } from './Modes';
+import { openStoreReview } from './rateApp';
 import { Sources } from './Sources';
 import { ThemePick } from './ThemePick';
 
@@ -196,6 +197,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   {/* 버그 신고(모든 사용자 · 로그인 없이도) — 회원 화면 묶음의 /account/report */}
                   {row(t('report.title'), icon(<ReportIcon size={18} color={iconColor} />), onReport)}
                   {row(TITLES.sources, icon(<SourcesIcon size={18} color={iconColor} />), () => go('sources'))}
+                  {row(t('menu.rate'), icon(<RateIcon size={18} color={iconColor} />), () => void openStoreReview())}
                 </View>
               </View>
             ) : null}

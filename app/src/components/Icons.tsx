@@ -34,6 +34,8 @@ export const SketchIcon = (props: IconProps) => <Line {...props} width={1.9}><Pa
 export const WatercolorIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M20 4 11.5 12.5M9.5 12a3 3 0 0 1 3 3c0 3-3.5 5-8 4.5 1.5-1 2-2.5 2-4a3 3 0 0 1 3-3.5zM20 4l-5.5 10.5M20 4 9.5 9.5" /></Line>;
 // 버그 신고(말풍선 + 느낌표)
 export const ReportIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /><Path d="M12 7.5v4M12 14v.01" /></Line>;
+// 평가하기(별) — 앱 메뉴에만 있어 웹 경로가 없다
+export const RateIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12.0 3.3L14.4 9.3L20.8 9.7L15.9 13.9L17.5 20.1L12.0 16.7L6.5 20.1L8.1 13.9L3.2 9.7L9.6 9.3z" /></Line>;
 export const SourcesIcon = (props: IconProps) => <Line {...props} width={1.9}><Ellipse cx={12} cy={5.5} rx={7.5} ry={2.8} /><Path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" /></Line>;
 export function RetroIcon({ size, color }: IconProps) {
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="square" strokeLinejoin="miter"><Path d="M4 4h4v4H4zM10 4h4v4h-4zM16 10h4v4h-4zM10 10h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z" /></Svg>;

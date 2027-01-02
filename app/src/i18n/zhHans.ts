@@ -338,6 +338,8 @@ export const zhHans: Record<TextKey, string> = {
   'menu.layers': '显示信息',
   'menu.devTools': '开发工具',
   'menu.alerts': '下车提醒',
+  'menu.rate': '评价应用',
+  'menu.rateFailed': '无法打开应用商店。请稍后再试。',
   'menu.sources': '信息来源',
   'report.title': '报告问题',
   'report.placeholder': '遇到了什么问题？',

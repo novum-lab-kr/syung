@@ -338,6 +338,8 @@ export const zhHant: Record<TextKey, string> = {
   'menu.layers': '顯示資訊',
   'menu.devTools': '開發工具',
   'menu.alerts': '下車提醒',
+  'menu.rate': '評價應用程式',
+  'menu.rateFailed': '無法開啟應用程式商店。請稍後再試。',
   'menu.sources': '資訊來源',
   'report.title': '回報問題',
   'report.placeholder': '遇到了什麼問題？',

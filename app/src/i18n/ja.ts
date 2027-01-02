@@ -338,6 +338,8 @@ export const ja: Record<TextKey, string> = {
   'menu.layers': '表示情報',
   'menu.devTools': '開発ツール',
   'menu.alerts': '降車のお知らせ',
+  'menu.rate': 'アプリを評価',
+  'menu.rateFailed': 'ストアを開けませんでした。しばらくしてからもう一度お試しください。',
   'menu.sources': '情報の出典',
   'report.title': 'バグを報告',
   'report.placeholder': 'どんな問題がありましたか？',
