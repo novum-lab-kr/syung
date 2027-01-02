@@ -89,7 +89,7 @@ function SettingSwitch({ id, name, note, icon, pressed, disabled, nameId, noteId
 				children: [nameId ? /* @__PURE__ */ a("span", {
 					id: nameId,
 					children: name
-				}) : name, /* @__PURE__ */ a("small", {
+				}) : name, note && /* @__PURE__ */ a("small", {
 					id: noteId,
 					children: note
 				})]

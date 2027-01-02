@@ -56,7 +56,6 @@ import { createPlaceHistory } from "./lib/place-history.mjs";
 import "./components/drawer.mjs";
 import "./components/login_button.mjs";
 import "./user/bug_report.mjs";
-import { browserLocationConsent, markLocationPress } from "./user/location_consent.mjs";
 import "./components/settings.mjs";
 import { settingsMenu } from "./ui/settings_menu.mjs";
 import { createLiveFeed } from "./trains/live_feed.mjs";
@@ -64,6 +63,7 @@ import { createJourneyMap } from "./ui/journey.mjs";
 import { COMPASS_POINTS, headingYaw, isFaint, steadyCompassPoint, turnDeg } from "./lib/heading.mjs";
 import { createCompass } from "./ui/compass.mjs";
 import { createHeadingUp } from "./ui/heading_up.mjs";
+import { browserLocationConsent, markLocationPress } from "./user/location_consent.mjs";
 import { createRideAlong } from "./ui/ride_along.mjs";
 import { forgetRideHere, loadRide, saveRide } from "./lib/ride_resume.mjs";
 import { rideAlertSink } from "./ui/ride_alerts.mjs";
@@ -4629,17 +4629,18 @@ settingsMenu.press("togglePrebuild", prebuildWant());
 settingsMenu.press("toggleSaver", saverOn);
 settingsMenu.press("toggleCrowd", crowdOn);
 settingsMenu.press("toggleShadows", shadowsOn);
+function withdrawLocation() {
+	locationConsent.withdraw();
+	stopHere();
+	forgetSavedHere();
+}
 if (!appMapMode()) {
-	settingsMenu.location(locationConsent.agreed());
-	locationConsent.subscribe((on) => {
-		settingsMenu.location(on);
-		if (!on) leavePage("menuLocation");
-	});
-	settingsMenu.on({ withdrawLocation: () => {
-		locationConsent.withdraw();
-		stopHere();
-		forgetSavedHere();
-	} });
+	settingsMenu.press("toggleLocation", locationConsent.agreed());
+	locationConsent.subscribe((on) => settingsMenu.press("toggleLocation", on));
+	settingsMenu.on({ switches: { toggleLocation: () => {
+		if (locationConsent.agreed()) withdrawLocation();
+		else locationConsent.ensure().then(() => document.getElementById("toggleLocation")?.focus({ preventScroll: true }));
+	} } });
 }
 function stopHere() {
 	const control = geolocate;
@@ -4857,7 +4858,8 @@ var leavePage = (_id) => {};
 			pressKeeps = false;
 			return;
 		}
-		if (isOpen() && !e.composedPath().includes(panel)) setOpen(false);
+		const path = e.composedPath();
+		if (isOpen() && !path.includes(panel) && !path.includes($("locConsentSheet"))) setOpen(false);
 	});
 	document.addEventListener("keydown", (e) => {
 		if (!isOpen()) return;

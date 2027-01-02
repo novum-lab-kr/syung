@@ -5,7 +5,6 @@ import { EVENT_PIN, TICKET } from "./icons.mjs";
 import { MenuItem, SettingSwitch } from "./drawer.mjs";
 import { LoginButton } from "./login_button.mjs";
 import { REPORT_TEXT_MAX, canSendReport } from "../user/bug_report.mjs";
-import { LOCATION_WITHDRAW_TEXT } from "../user/location_consent.mjs";
 // web/components/settings.tsx
 var ICON = {
 	report: /* @__PURE__ */ a("svg", {
@@ -214,7 +213,7 @@ var ICON = {
 		}), /* @__PURE__ */ a("path", { d: "M21 11v2M7 10v4M10 10v4" })]
 	}),
 	tickets: TICKET,
-	locationOff: /* @__PURE__ */ a("svg", {
+	location: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
 		width: "20",
 		height: "20",
@@ -224,15 +223,11 @@ var ICON = {
 		"stroke-linecap": "round",
 		"stroke-linejoin": "round",
 		"aria-hidden": "true",
-		children: [
-			/* @__PURE__ */ a("path", { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" }),
-			/* @__PURE__ */ a("circle", {
-				cx: "12",
-				cy: "10",
-				r: "2.3"
-			}),
-			/* @__PURE__ */ a("path", { d: "M4 4l16 16" })
-		]
+		children: [/* @__PURE__ */ a("path", { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" }), /* @__PURE__ */ a("circle", {
+			cx: "12",
+			cy: "10",
+			r: "2.3"
+		})]
 	}),
 	device: /* @__PURE__ */ a("svg", {
 		viewBox: "0 0 24 24",
@@ -812,7 +807,7 @@ var MenuGroup = ({ id, name, plain = false, children }) => /* @__PURE__ */ a("di
 		children: name
 	}), children]
 });
-var MenuNav = ({ language = true, report = true, developer = false, location = false }) => /* @__PURE__ */ a(M, { children: [
+var MenuNav = ({ language = true, report = true, developer = false, location, onLocation }) => /* @__PURE__ */ a(M, { children: [
 	/* @__PURE__ */ a(MenuGroup, {
 		id: "menuGroupMap",
 		name: tr("지도"),
@@ -836,11 +831,12 @@ var MenuNav = ({ language = true, report = true, developer = false, location = f
 				icon: /* @__PURE__ */ a(Icon, { children: ICON.nation }),
 				hidden: !language
 			}),
-			/* @__PURE__ */ a(MenuItem, {
-				page: "menuLocation",
-				name: LOCATION_WITHDRAW_TEXT.name,
-				icon: /* @__PURE__ */ a(Icon, { children: ICON.locationOff }),
-				hidden: !location
+			location !== void 0 && /* @__PURE__ */ a(SettingSwitch, {
+				id: "toggleLocation",
+				name: tr("위치 동의"),
+				icon: /* @__PURE__ */ a(Icon, { children: ICON.location }),
+				pressed: location,
+				onClick: onLocation
 			}),
 			/* @__PURE__ */ a(MenuItem, {
 				page: "menuDevTools",
@@ -866,21 +862,6 @@ var MenuNav = ({ language = true, report = true, developer = false, location = f
 		})]
 	})
 ] });
-var WithdrawLocation = ({ onWithdraw }) => /* @__PURE__ */ a("div", {
-	class: "report-form",
-	children: [/* @__PURE__ */ a("p", {
-		id: "withdrawNote",
-		class: "setting-help",
-		children: LOCATION_WITHDRAW_TEXT.note
-	}), /* @__PURE__ */ a("button", {
-		id: "withdrawLocation",
-		class: "tf-save",
-		type: "button",
-		"aria-describedby": "withdrawNote",
-		onClick: () => onWithdraw?.(),
-		children: LOCATION_WITHDRAW_TEXT.action
-	})]
-});
 var ReportForm = ({ text, sent, onText, onSend }) => {
 	const sending = sent.step === "sending";
 	let result = "";
@@ -995,4 +976,4 @@ var LanguagePicker = ({ choice, onPick }) => /* @__PURE__ */ a("div", {
 		onPick
 	}, value))]
 });
-export { AccountRows, CityModes, DevTools, ICON, LanguagePicker, MapLayerSettings, MenuNav, ReportForm, SourceList, ThemePicker, WithdrawLocation };
+export { AccountRows, CityModes, DevTools, ICON, LanguagePicker, MapLayerSettings, MenuNav, ReportForm, SourceList, ThemePicker };

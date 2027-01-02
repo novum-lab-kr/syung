@@ -99,6 +99,7 @@ html[data-theme=dark]{--halo:rgba(12,19,23,.95)}
 html[data-theme=dark] .switch{background:#3a3c40}
 .setting-row{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 10px;font-size:var(--text-14);font-weight:var(--weight-semibold)}
 .setting-row[hidden]{display:none}   /* 열차 속도: only while 롤러코스터 is on (display:flex above beat the hidden attribute) */
+.menu-nav .setting-switch{gap:var(--space-3);min-height:56px;font-size:var(--text-16)}   /* 첫 목록 안의 스위치(위치 동의): 위아래 .menu-item 줄과 높이 · 글자 · 간격을 맞춘다 */
 .setting-name small{display:block;white-space:pre-line;margin-top:1px;font-size:var(--text-11);font-weight:var(--weight-medium);color:var(--muted)}
 /* bus: the existing switch, map notice and shared detail sheet use the same theme. */
 .bus-notice{position:absolute;z-index:5;left:12px;bottom:calc(80px + var(--safe-bottom));max-width:calc(100% - 84px);margin:0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-12);background:var(--paper);color:var(--secondary);box-shadow:var(--shadow);font-size:var(--text-12);line-height:1.5;pointer-events:none}

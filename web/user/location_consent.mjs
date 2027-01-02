@@ -13,11 +13,6 @@ var LOCATION_CONSENT_TEXT = Object.freeze({
 	agree: tr("동의하고 계속"),
 	cancel: tr("취소")
 });
-var LOCATION_WITHDRAW_TEXT = Object.freeze({
-	name: tr("위치 동의 철회"),
-	note: tr("이 기기에서 위치 받기를 멈추고 동의를 거둬요"),
-	action: tr("동의 철회")
-});
 function createLocationConsent(deps) {
 	const read = () => {
 		try {
@@ -130,4 +125,4 @@ function markLocationPress() {
 	globalThis.__syungGeo?.press?.();
 }
 var browserDeviceConsentRecord = () => deviceConsentRecord(browserStorage());
-export { LOCATION_CONSENT_EVENT, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_DECLINED_KEY, LOCATION_TERMS_VERSION, LOCATION_WITHDRAW_TEXT, browserDeviceConsentRecord, browserLocationConsent, createLocationConsent, deviceConsentRecord, markLocationPress };
+export { LOCATION_CONSENT_EVENT, LOCATION_CONSENT_KEY, LOCATION_CONSENT_TERMS, LOCATION_CONSENT_TEXT, LOCATION_DECLINED_KEY, LOCATION_TERMS_VERSION, browserDeviceConsentRecord, browserLocationConsent, createLocationConsent, deviceConsentRecord, markLocationPress };
