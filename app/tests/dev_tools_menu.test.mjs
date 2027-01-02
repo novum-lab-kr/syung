@@ -1,4 +1,4 @@
-// 메뉴 「개발 도구」(2026-12-29): 개발자 회원에게만 · 절전 · 미리 짓기는 지도가 개발자 값을 적용한 뒤에만 · 위치 동의 줄은 「언어」 아래(철회는 동의한 사람에게만) · 맨 아래 묶음은 머리 글씨 없이.
+// 메뉴 「개발 도구」(2026-12-29): 개발자 회원에게만 · 절전 · 미리 짓기는 지도가 개발자 값을 적용한 뒤에만 · 위치 동의 스위치는 「언어」 아래(늘 보임) · 맨 아래 묶음은 머리 글씨 없이.
 // 화면 조각(.tsx)은 Node 가 못 그려 소스의 조건을 본다 — 실제 모양은 시뮬레이터로 확인한다.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,25 +24,16 @@ test('절전 · 미리 짓기 스위치는 prefs.devTools 가 true 일 때만(�
   assert.doesNotMatch(tools, /\?\? false/);
 });
 
-test('위치 동의 자리는 「언어」 바로 아래 한 곳 — 「언어」와 같은 줄 부품이고 「표시 정보」 쪽에는 없다', () => {
-  assert.match(menu, /\{row\(TITLES\.language,.*\n.*\n {18}\{agreed\n\s*\? row\(TITLES\.location,.*\n\s*: row\(t\('menu\.locationAgree'\),/);
-  assert.equal(menu.split('row(TITLES.location,').length, 2);
-  assert.doesNotMatch(menu, /locationWithdrawNote/);
+test('위치 동의는 「언어」 바로 아래 스위치 한 곳 — 동의 여부와 상관없이 보이고 「표시 정보」 쪽에는 없다', () => {
+  assert.match(menu, /\{row\(TITLES\.language,.*\n.*\n {18}\{switchRow\(t\('menu\.locationConsent'\), icon\(/);
+  assert.equal(menu.split("t('menu.locationConsent')").length, 2);
   assert.doesNotMatch(layers, /[lL]ocation/);
 });
 
-test('「위치 동의 철회」 줄은 이 기기에서 동의한 동안만(로그인과 무관) · 누르면 쪽만 열리고, 동의가 거둬지면 첫 단계로', () => {
+test('위치 동의 스위치: 눌림은 이 기기의 동의 기록을 따르고 · 끄면 바로 철회 · 켜면 동의 시트 길', () => {
   assert.match(menu, /const agreed = useLocationConsent\(\);/);
-  assert.match(menu, /\? row\(TITLES\.location,.*\(\) => go\('location'\)\)/);
-  assert.match(menu, /if \(page === 'location' && !agreed\) setPage\(null\);/);
-  assert.doesNotMatch(menu, /withdrawConsent/);
-});
-
-test('철회는 쪽의 [동의 철회] 단추에서만 하고, 한 뒤 첫 단계로 돌아간다', () => {
-  const page = read('LocationWithdraw');
-  assert.equal(page.split('withdrawConsent()').length, 2);
-  assert.match(page, /onPress=\{\(\) => \{ withdrawConsent\(\); onDone\(\); \}\}/);
-  assert.match(menu, /<LocationWithdraw onDone=\{\(\) => go\(null\)\} \/>/);
+  assert.match(menu, /, agreed, \(\) => \{ if \(agreed\) withdrawConsent\(\); else void askMyLocation\(\); \}\)\}/);
+  assert.match(menu, /accessibilityRole="switch" accessibilityState=\{\{ checked: on \}\}/);
 });
 
 test('「표시 정보」 줄은 보여 줄 스위치가 하나도 없으면 숨긴다(빈 쪽을 열지 않게)', () => {

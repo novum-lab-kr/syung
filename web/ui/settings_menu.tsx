@@ -7,33 +7,32 @@ import { tr } from '../i18n/index.mts';
 import { render } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { DrawerHead } from '../components/drawer.tsx';
-import { AccountRows, CityModes, DevTools, LanguagePicker, MapLayerSettings, MenuNav, ReportForm, SourceList, ThemePicker, WithdrawLocation } from '../components/settings.tsx';
+import { AccountRows, CityModes, DevTools, LanguagePicker, MapLayerSettings, MenuNav, ReportForm, SourceList, ThemePicker } from '../components/settings.tsx';
 import type { ModeRowId, ModeSwitchId } from '../components/settings.tsx';
 import { createBugReport } from '../user/bug_report.mts';
 import type { ReportState } from '../user/bug_report.mts';
 
-type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleFps' | 'toggleCrowd' | 'toggleShadows' | 'toggleDevMode';
+type SwitchId = ModeSwitchId | 'togglePrebuild' | 'toggleSaver' | 'toggleFps' | 'toggleCrowd' | 'toggleShadows' | 'toggleDevMode' | 'toggleLocation';
 type RowId = ModeRowId;
 interface Handlers {
   switches:Partial<Record<SwitchId, () => void>>;
-  race?:(race:string) => void; nation?:(nation:string) => void; speed?:(speed:number) => void; theme?:(choice:string) => void; language?:(choice:string) => void; withdrawLocation?:() => void;
+  race?:(race:string) => void; nation?:(nation:string) => void; speed?:(speed:number) => void; theme?:(choice:string) => void; language?:(choice:string) => void;
 }
 interface MenuState {
   pressed:Record<SwitchId, boolean>; hidden:Record<RowId, boolean>;
   race?:string; nation?:string; speed?:number; speedNote:string;   // 눌림 기준값(그 값과 같은 버튼이 눌림 · 없으면 aria-pressed 없음)
   icons:{ coaster:string; speed:string };   // 롤코 · 속도 아이콘(본체 ICONS 의 SVG 글자)
-  location:boolean;   // 위치에 동의한 기기인가(위치 동의 철회 줄 — 동의했을 때만 보인다 · 앱 지도 모드는 늘 false)
   theme?:string; sky:{ html:string; night:boolean; label?:string };   // label: 날씨 한 줄(있으면 하늘 그림이 그림 역할 aria-label)
   developer:boolean;   // 개발자 회원인가(개발 도구 줄 · 테마 쪽의 숨긴 모드)
   report:ReportState;   // 버그 신고 쪽(쓴 글 · 보내기 결과)
   language:string;   // 언어 쪽에서 고른 값(auto · 언어 코드)
 }
 
-const SWITCHES:SwitchId[] = ['toggleFlat', 'toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleColorpen', 'toggleSketch', 'toggleWatercolor', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleFps', 'toggleCrowd', 'toggleShadows', 'toggleDevMode'];
+const SWITCHES:SwitchId[] = ['toggleFlat', 'toggleSimcity', 'toggleJoseon', 'toggleStarcraft', 'toggleRetro', 'toggleColorpen', 'toggleSketch', 'toggleWatercolor', 'toggleNation', 'toggleCoaster', 'togglePrebuild', 'toggleSaver', 'toggleFps', 'toggleCrowd', 'toggleShadows', 'toggleDevMode', 'toggleLocation'];
 let state:MenuState = {
   pressed: Object.fromEntries(SWITCHES.map(id => [id, false])) as Record<SwitchId, boolean>,
   hidden: { starcraftRace: true, nationRow: true, coasterSpeed: true },
-  speedNote: tr('실시간'), icons: { coaster: '', speed: '' }, location: false, sky: { html: '', night: false }, developer: false, report: { text: '', sent: { step: 'idle' } }, language: 'auto',
+  speedNote: tr('실시간'), icons: { coaster: '', speed: '' }, sky: { html: '', night: false }, developer: false, report: { text: '', sent: { step: 'idle' } }, language: 'auto',
 };
 const handlers:Handlers = { switches: {} };
 
@@ -42,10 +41,8 @@ const Modes = () => <CityModes developer={state.developer} pressed={state.presse
 const Tools = () => <DevTools prebuild={state.pressed.togglePrebuild} saver={state.pressed.toggleSaver} fps={state.pressed.toggleFps} devMode={state.pressed.toggleDevMode} speedIcon={state.icons.speed}
   onPrebuild={() => handlers.switches.togglePrebuild?.()} onSaver={() => handlers.switches.toggleSaver?.()} onFps={() => handlers.switches.toggleFps?.()} onDevMode={() => handlers.switches.toggleDevMode?.()} />;
 const MapLayers = () => <MapLayerSettings crowd={state.pressed.toggleCrowd} shadows={state.pressed.toggleShadows} onCrowd={() => handlers.switches.toggleCrowd?.()} onShadows={() => handlers.switches.toggleShadows?.()} />;
-// 철회하면 본체가 목록으로 돌려보내고 철회 줄은 사라진다 — 초점이 서랍 밖으로 새지 않게 바로 위 「언어」 줄로
-const withdraw = () => { handlers.withdrawLocation?.(); document.querySelector<HTMLElement>('#menuRoot [data-menu-page=menuLanguage]')?.focus({ preventScroll: true }) };
 const Nav = () => <MenuNav language={document.documentElement.dataset.app !== 'map'} report={document.documentElement.dataset.app !== 'map'} developer={state.developer}   // 앱 지도 모드는 앱이 언어를 정하고(?lang) 버그 신고도 앱 화면으로 받는다
-  location={state.location} />;
+  location={document.documentElement.dataset.app !== 'map' ? state.pressed.toggleLocation : undefined} onLocation={() => handlers.switches.toggleLocation?.()} />;
 const Theme = () => <ThemePicker theme={state.theme} sky={state.sky} onPick={choice => handlers.theme?.(choice)} />;
 const Language = () => <LanguagePicker choice={state.language} onPick={choice => handlers.language?.(choice)} />;
 
@@ -60,7 +57,6 @@ const roots:[Element | null, () => ComponentChildren][] = [
   [document.getElementById('menuMapShow'), () => <MapLayers />],
   [document.getElementById('menuLanguage'), () => <Language />],
   [document.getElementById('menuReport'), () => <Report />],
-  [document.getElementById('menuLocation'), () => <WithdrawLocation onWithdraw={withdraw} />],
 ];
 function paint(patch:Partial<MenuState>) {
   state = { ...state, ...patch };
@@ -78,7 +74,6 @@ export const settingsMenu = {
   theme(choice:string) { paint({ theme: choice }) },
   language(choice:string) { paint({ language: choice }) },
   developer(on:boolean) { paint({ developer: on }) },
-  location(agreed:boolean) { paint({ location: agreed }) },
   sky(html:string, night:boolean, label?:string) { paint({ sky: { html, night, label } }) },
   // 누르면 부를 함수(여러 번 불러 더한다 — 모드 · 미리 짓기 · 절전 · 테마가 따로 건다)
   on(more:Partial<Handlers>) {
@@ -88,7 +83,6 @@ export const settingsMenu = {
     if (more.speed) handlers.speed = more.speed;
     if (more.theme) handlers.theme = more.theme;
     if (more.language) handlers.language = more.language;
-    if (more.withdrawLocation) handlers.withdrawLocation = more.withdrawLocation;
   },
 };
 export type SettingsMenu = typeof settingsMenu;

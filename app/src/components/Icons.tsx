@@ -49,9 +49,8 @@ export const CrowdIcon = (props: IconProps) => <Line {...props} width={1.9}><Cir
 // 해 그림자(웹 components/settings.tsx ICON.shadow)
 export const ShadowIcon = (props: IconProps) => <Line {...props} width={1.9}><Circle cx={18.5} cy={5.5} r={2.2} /><Path d="M5 20V9h5v11" /><Path d="M10 20h9.5l-4-5H10" /></Line>;
 export const DeviceIcon = (props: IconProps) => <Line {...props} width={1.9}><Rect x={6} y={2} width={12} height={20} rx={2.5} /><Path d="M11 18h2" /></Line>;
-// 위치 동의하기(설정 · 동의 전): LocationOffIcon 에서 빗금만 뺀 핀
+// 위치 동의(설정) 핀
 export const LocationIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Circle cx={12} cy={10} r={2.3} /></Line>;
-export const LocationOffIcon = (props: IconProps) => <Line {...props} width={1.9}><Path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><Circle cx={12} cy={10} r={2.3} /><Path d="M4 4l16 16" /></Line>;
 // 타고 가기 「안내 종료」(웹 ride_card.tsx RideEndIcon · 값 RIDE_END_ICON): 경로 선 · 끝 점 둘 → 빗금.
 //  빗금 틈은 칠하지 않고 도려낸다(Mask) — 판이 반투명이라 판 색으로 칠하면 띠가 보인다
 export function RideEndIcon({ size, color }: IconProps) {

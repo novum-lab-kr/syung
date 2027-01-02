@@ -9,25 +9,25 @@ import { bootSession, useSession } from '../../account/session';
 import { useDiagScreen } from '../../diag/screen';
 import { diag } from '../../diag/store';
 import { useDevMode } from '../../map/devMode';
-import { useLocationConsent } from '../../map/locationConsent';
+import { useLocationConsent, withdrawConsent } from '../../map/locationConsent';
 import { stopAlertHere } from '../../map/stopAlarm';
 import { askMyLocation } from '../../map/useMyLocation';
 import type { PrefsState, SkyState, ThemeChoice, ThemeState } from '../../map/bridge';
 import { tokens } from '../../theme/tokens';
 import { useReducedMotion, useTheme } from '../../theme/useTheme';
-import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LocationIcon, LocationOffIcon, LoginGoIcon, RateIcon, SimcityIcon, ReportIcon, SourcesIcon, TicketsIcon } from '../Icons';
+import { BackIcon, BellIcon, ChevronIcon, CloseIcon, DeviceIcon, EventsIcon, LanguageIcon, LocationIcon, LoginGoIcon, RateIcon, SimcityIcon, ReportIcon, SourcesIcon, TicketsIcon } from '../Icons';
 import { Alerts } from './Alerts';
 import { Language } from './Language';
 import { DevTools } from './DevTools';
-import { LocationWithdraw } from './LocationWithdraw';
 import { MapLayers } from './MapLayers';
 import { Modes } from './Modes';
 import { openStoreReview } from './rateApp';
 import { Sources } from './Sources';
+import { SwitchTrack } from './Switch';
 import { ThemePick } from './ThemePick';
 
-type Page = 'modes' | 'layers' | 'devTools' | 'alerts' | 'sources' | 'language' | 'location';
-const TITLES: Record<Page, string> = { modes: t('menu.modes'), layers: t('menu.layers'), devTools: t('menu.devTools'), alerts: t('menu.alerts'), sources: t('menu.sources'), language: t('menu.language'), location: t('menu.locationWithdraw') };
+type Page = 'modes' | 'layers' | 'devTools' | 'alerts' | 'sources' | 'language';
+const TITLES: Record<Page, string> = { modes: t('menu.modes'), layers: t('menu.layers'), devTools: t('menu.devTools'), alerts: t('menu.alerts'), sources: t('menu.sources'), language: t('menu.language') };
 const [x1, y1, x2, y2] = tokens.ease.standard;
 const STANDARD = Easing.bezier(x1, y1, x2, y2);
 
@@ -61,9 +61,7 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
   const developer = useDevMode().allowed;
   if (page === 'devTools' && !developer) setPage(null);
 
-  // 위치 동의(이 기기 기록 · 로그인과 무관): 철회 쪽을 연 채 동의가 거둬지면 첫 단계로
-  const agreed = useLocationConsent();
-  if (page === 'location' && !agreed) setPage(null);
+  const agreed = useLocationConsent();   // 위치 동의(이 기기 기록 · 로그인과 무관)
 
   useDiagScreen(open && page ? `menu.${page}` : null);   // 진단 기록 — 메뉴 안 쪽(서랍 자체는 지도 화면이 남긴다)
 
@@ -123,6 +121,15 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
       <ChevronIcon size={20} color={theme.color.muted} />
     </Pressable>
   );
+  // row 와 같은 칸 · 글자에 꺾쇠 대신 스위치(줄 높이 · 이름 크기가 위아래 줄과 나란하게)
+  const switchRow = (name: string, icon: ReactNode, on: boolean, onPress: () => void) => (
+    <Pressable key={name} onPress={onPress} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={name}
+      style={({ pressed }) => [styles.item, pressed && { backgroundColor: theme.color.selected }]}>
+      {icon}
+      <Text numberOfLines={1} style={[styles.itemName, { color: theme.color.ink, fontFamily: theme.font.body }]}>{name}</Text>
+      <SwitchTrack pressed={on} />
+    </Pressable>
+  );
   const groupName = (name: string) => (
     <Text accessibilityRole="header" style={[styles.groupName, { color: theme.color.muted, fontFamily: theme.font.body }]}>{name}</Text>
   );
@@ -159,7 +166,6 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
             {page === 'alerts' ? <Alerts /> : null}
             {page === 'sources' ? <Sources /> : null}
             {page === 'language' ? <Language /> : null}
-            {page === 'location' ? <LocationWithdraw onDone={() => go(null)} /> : null}
             {page === null ? (
               <View>
                 <ThemePick sky={sky} state={themeState} onChoose={onTheme} />
@@ -187,10 +193,8 @@ export function Menu({ open, covered, aside, onClose, wantedMode, onPickMode, on
                   {groupName(t('menu.groupSettings'))}
                   {stopAlertHere() ? row(TITLES.alerts, icon(<BellIcon size={18} color={iconColor} />), () => go('alerts')) : null}
                   {row(TITLES.language, icon(<LanguageIcon size={18} color={iconColor} />), () => go('language'))}
-                  {/* 위치 동의(2026-12-29 사용자 — 「언어」와 같은 줄): 동의한 동안만 철회 쪽을 여는 줄, 아직이면 「위치 동의하기」(앱에만 · 2026-12-03 ⑥) — 동의 시트 → OS 권한(거절 뒤면 설정 앱 안내) → 내 위치 한 번 받기 */}
-                  {agreed
-                    ? row(TITLES.location, icon(<LocationOffIcon size={18} color={iconColor} />), () => go('location'))
-                    : row(t('menu.locationAgree'), icon(<LocationIcon size={18} color={iconColor} />), () => void askMyLocation())}
+                  {/* 위치 동의(2027-01-02 사용자 — 쪽을 여는 줄이 메뉴처럼 보여 스위치로): 끄면 바로 철회, 켜면 동의 시트 → OS 권한(거절 뒤면 설정 앱 안내) → 내 위치 한 번 받기. 눌림은 동의 기록을 따르니 시트에서 취소하면 꺼짐 그대로다 */}
+                  {switchRow(t('menu.locationConsent'), icon(<LocationIcon size={18} color={iconColor} />), agreed, () => { if (agreed) withdrawConsent(); else void askMyLocation(); })}
                   {developer ? row(TITLES.devTools, icon(<DeviceIcon size={18} color={iconColor} />), () => go('devTools')) : null}
                 </View>
                 <View style={[styles.section, rule]}>

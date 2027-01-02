@@ -1037,7 +1037,7 @@ let devRideLog:RideLog|null=null,rideDeveloper=false,rideDeveloperKnown=false;
 let appRideLogAnswered:((id:string,status:number)=>void)|null=null,appRideLogAsked=false;
 function appRideLogDeveloper(on:boolean){rideDeveloper=on;rideDeveloperKnown=true;devRideLog?.setDeveloper(on);rideAlong.logReady();const bridge=appBridge;if(!on||appRideLogAsked||!bridge)return;appRideLogAsked=true;
   import('./user/dev_ride_log.mts').then(m=>{const sender=m.bridgeSender((id,events)=>bridge.rideLogSend(id,events));const log=m.browserRideLog(()=>{if(devRideLog===log){devRideLog=null;appRideLogAnswered=null;appRideLogAsked=false}},sender.send,fakeGpsSending);log.setDeveloper(rideDeveloper);appRideLogAnswered=sender.answered;devRideLog=log;rideAlong.logReady()}).catch(()=>{appRideLogAsked=false})}
-// 위치 동의 철회(웹 설정 줄 · 앱 다리 forgetHere): 아직 보내지 않은 개발자 타고 가기 기록의 좌표를 비운다. 기록기가 없으면(아직 안 만듦 · 떼어 냄) 기기에 쌓인 글만
+// 위치 동의 철회(웹 설정 스위치 · 앱 다리 forgetHere): 아직 보내지 않은 개발자 타고 가기 기록의 좌표를 비운다. 기록기가 없으면(아직 안 만듦 · 떼어 냄) 기기에 쌓인 글만
 function forgetRideLog(){if(devRideLog)devRideLog.forgetHere();else void import('./user/dev_ride_log.mts').then(m=>devRideLog?devRideLog.forgetHere():m.forgetRideLogHere(rideStore)).catch(()=>{})}
 // 타는 동안(도착 전 카드마다) 도착 연기 자료를 미리 받아 둔다(components/ride_arrival warmArrival — 받아 뒀으면 그대로) — 도착 순간에 처음 받다 못 받으면 「슝 도착!」 말풍선으로 떨어졌다(2026-12-04 앱 · 폰 잠금 뒤 앱 속 지도 서버)
 // 앱 지도 모드의 타고 가기 카드(←10): 웹 카드는 그리지 않고 글을 앱에 보낸다 — 단 도착(view.arrival)은 웹과 똑같이 지도 속 도착 연기(components/ride_arrival MapArrival · 내 위치 캐릭터 숨김 · 지도 누르면 끝 · 연기 끝 5초 뒤 닫힘)를 웹이 그린다(2026-12-01 사용자 ㉯ — 앱은 rideCard 의 view.arrival 을 보고 제 카드를 숨긴다) · 단추 묶음은 rideAct 가 쓴다 · 내릴 곳 날씨는 웹이 받아(watchSky) 보낸다(늦게 온 옛 자리 답은 버린다)
@@ -1580,10 +1580,13 @@ function showFunPlace(place:FunPlace,others:FunPlace[]){clearFunPlaceModal(event
   draw(null);void funLayer?.detail(place.id).then(detail=>{if(funShown===place)draw(detail)})}
 function prefsState(){return {devTools,prebuild:prebuildWant(),saver:saverOn,speed:modeCtl.speed,speedNote:speedNote(),events:eventsOn,funPlaces:funOn,crowd:crowdOn,shadows:shadowsOn}}
 menu.press('togglePrebuild',prebuildWant());menu.press('toggleSaver',saverOn);menu.press('toggleCrowd',crowdOn);menu.press('toggleShadows',shadowsOn);
-// 설정의 「위치 동의 철회」 쪽(앱 지도 모드는 앱 메뉴에 있다): 동의 기록을 지우고 위치 받기를 멈춘다(내 위치 점 · 단추 끔) — 다음에 위치를 쓰면 다시 동의 시트
-if(!appMapMode()){menu.location(locationConsent.agreed());locationConsent.subscribe(on=>{menu.location(on);if(!on)leavePage('menuLocation')});menu.on({withdrawLocation:()=>{
+// 설정의 「위치 동의」 스위치(앱 지도 모드는 앱 메뉴에 있다). 끄기: 동의 기록을 지우고 위치 받기를 멈춘다(내 위치 점 · 단추 끔). 켜기: 동의 시트 — 취소하면 꺼짐 그대로, 답하면 초점을 스위치로 돌려준다
+function withdrawLocation(){
   locationConsent.withdraw();stopHere();forgetSavedHere();
-}})}
+}
+if(!appMapMode()){menu.press('toggleLocation',locationConsent.agreed());locationConsent.subscribe(on=>menu.press('toggleLocation',on));menu.on({switches:{toggleLocation:()=>{
+  if(locationConsent.agreed())withdrawLocation();else void locationConsent.ensure().then(()=>document.getElementById('toggleLocation')?.focus({preventScroll:true}));
+}}})}
 // 위치 받기를 멈추고 지도에서 내 위치를 지운다(웹 철회 · 앱 다리 forgetHere). 타고 가는 중인 안내는 그대로 둔다
 function stopHere(){
   const control=geolocate as unknown as {_watchState:string;_clearWatch():void};
@@ -1640,7 +1643,7 @@ let leavePage=(_id:string)=>{};
   };
   for(const item of root.querySelectorAll<HTMLElement>('[data-menu-page]'))item.onclick=()=>{pageFrom=item;showPage(item.dataset.menuPage);if(item.dataset.menuPage==='menuModes')coasterEnter.warm()};   // 모드 메뉴를 연 사람만 롤코 자료를 미리 받는다
   back.onclick=()=>showPage(null);
-  leavePage=id=>{if($(id).hidden)return;showPage(null,false);if(isOpen())$('settingsClose').focus({preventScroll:true})};   // 연 쪽의 줄이 사라지면(개발자가 아니게 됨 · 위치 동의 철회) 목록으로
+  leavePage=id=>{if($(id).hidden)return;showPage(null,false);if(isOpen())$('settingsClose').focus({preventScroll:true})};   // 연 쪽의 줄이 사라지면(개발자가 아니게 됨) 목록으로
   const slideMs=matchMedia('(prefers-reduced-motion: reduce)').matches?0:260;let closeTimer=0;
   const setOpen=(o:boolean)=>{
     clearTimeout(closeTimer);btn.setAttribute('aria-expanded',String(o));
@@ -1672,7 +1675,7 @@ let leavePage=(_id:string)=>{};
   document.addEventListener('pointerdown',e=>{const at=e.target as Element|null;pressKeeps=panel.classList.contains('with-map')&&!!at&&(panel.contains(at)||map.getCanvasContainer().contains(at)||!!at.closest?.('.maplibregl-ctrl,.sheet'))},true);
   document.addEventListener('pointerup',()=>setTimeout(()=>{pressKeeps=false}),true);   // click 은 손을 뗀 바로 뒤에 오므로 그 뒤에 푼다(끌기만 하고 click 이 안 와도 남지 않게)
   // 안쪽인지는 composedPath(누른 순간의 길)로 본다 — 서랍 안 단추의 click 처리가 자기 목록을 다시 그리면 누른 요소가 문서에서 빠져 panel.contains 가 거짓이 된다
-  document.addEventListener('click',e=>{if(pressKeeps){pressKeeps=false;return}if(isOpen()&&!e.composedPath().includes(panel))setOpen(false)});   // 뒤 가림막(.menu-scrim)을 누르면 여기로 온다
+  document.addEventListener('click',e=>{if(pressKeeps){pressKeeps=false;return}const path=e.composedPath();if(isOpen()&&!path.includes(panel)&&!path.includes($('locConsentSheet')))setOpen(false)});   // 뒤 가림막(.menu-scrim)을 누르면 여기로 온다. 「위치 동의」 스위치가 서랍 위에 띄운 동의 시트에서 답해도 서랍은 그대로다
   document.addEventListener('keydown',e=>{
     if(!isOpen())return;
     if(e.key==='Escape'){close();return}

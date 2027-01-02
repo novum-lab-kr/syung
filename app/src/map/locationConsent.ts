@@ -74,7 +74,7 @@ export function answerConsent(ok: boolean) {
   done(ok);
 }
 
-// 설정의 「위치 동의 철회」: 이 기기의 동의를 지운다. 위치 받기를 멈추는 일은 알림을 듣는 쪽(useMyLocation · webGeolocation)이 한다. 다음에 위치를 쓰면 다시 동의 시트가 뜬다.
+// 설정의 「위치 동의」 스위치 끄기: 이 기기의 동의를 지운다. 위치 받기를 멈추는 일은 알림을 듣는 쪽(useMyLocation · webGeolocation)이 한다. 다음에 위치를 쓰면 다시 동의 시트가 뜬다.
 export function withdrawConsent() {
   if (!agreed) return;
   agreed = false;

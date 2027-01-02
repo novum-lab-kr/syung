@@ -70,7 +70,7 @@ export async function quietFix(): Promise<LngLat | null> {
   }
 }
 
-// 위치 기능을 손으로 눌렀을 때(길찾기 「내 위치」 · 승차권 📍 · 설정 「위치 동의하기」): 동의 시트 → OS 권한(거절 뒤면 설정 안내) → 한 번 받기.
+// 위치 기능을 손으로 눌렀을 때(길찾기 「내 위치」 · 승차권 📍 · 설정 「위치 동의」 켜기): 동의 시트 → OS 권한(거절 뒤면 설정 안내) → 한 번 받기.
 // 받으면 지도 화면의 useMyLocation 도 다시 따라가게 알린다. 수도권 밖이어도 돌려준다(따라가기는 수도권 안에서만)
 export async function askMyLocation(): Promise<LngLat | null> {
   const fix = await askFix(true);

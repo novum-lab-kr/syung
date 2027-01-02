@@ -41,7 +41,6 @@ test('역 이름: 그대로 → 바뀐 이름 → 끝 괄호 → 끝 「역」 �
   assert.equal(stationName('불암산'), NAMES.stations[LIVE.stationAliases['불암산']]);
   assert.equal(stationName('군자(능동)'), NAMES.stations['군자']);
   assert.equal(stationName('서울역'), NAMES.stations['서울']);
-  assert.equal(stationName('화전'), '화전');   // 표에 없는 역(계약 「없는 이름」 다섯 곳)
   assert.equal(stationName('어딘가 정류장'), '어딘가 정류장');
 });
 

@@ -21,7 +21,7 @@ export const MenuItem = ({ page, icon, name, id, nameId, hidden, disabled }:Menu
 </button>;
 
 export interface SettingSwitchProps {
-  id:string; name:string; note:string; icon:ComponentChildren; pressed:boolean; disabled?:boolean;
+  id:string; name:string; note?:string; icon:ComponentChildren; pressed:boolean; disabled?:boolean;
   nameId?:string; noteId?:string; describedBy?:string; controls?:string;   // 도시 모드 줄처럼 이름 · 설명을 따로 읽어 줄 때
   onClick?:() => void;
 }
@@ -29,7 +29,7 @@ export interface SettingSwitchProps {
 export function SettingSwitch({ id, name, note, icon, pressed, disabled, nameId, noteId, describedBy, controls, onClick }:SettingSwitchProps) {
   return <button id={id} class="setting-switch" type="button" aria-pressed={pressed ? 'true' : 'false'} aria-labelledby={nameId} aria-describedby={describedBy} aria-controls={controls} disabled={disabled} onClick={() => onClick?.()}>
     {icon}
-    <span class="setting-name">{nameId ? <span id={nameId}>{name}</span> : name}<small id={noteId}>{note}</small></span>
+    <span class="setting-name">{nameId ? <span id={nameId}>{name}</span> : name}{note && <small id={noteId}>{note}</small>}</span>
     <i class="switch" aria-hidden="true"></i>
   </button>;
 }

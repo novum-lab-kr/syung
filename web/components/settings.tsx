@@ -8,7 +8,6 @@ import { EVENT_PIN, TICKET } from './icons.tsx';
 import { LoginButton } from './login_button.tsx';
 import { canSendReport, REPORT_TEXT_MAX } from '../user/bug_report.mts';
 import type { ReportState } from '../user/bug_report.mts';
-import { LOCATION_WITHDRAW_TEXT } from '../user/location_consent.mts';
 
 export const ICON = {
   report: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M12 7.5v4M12 14v.01"/></svg>,
@@ -26,7 +25,7 @@ export const ICON = {
   prebuild: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V9l5-3v15M9 21V4h8v17M3 21h18M13 2l-2 4h4l-2 4"/></svg>,
   saver: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M10 10v4"/></svg>,
   tickets: TICKET,
-  locationOff: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/><path d="M4 4l16 16"/></svg>,
+  location: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>,
   device: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>,
   crowd: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.3a5.2 5.2 0 0 1 3 5.2"/></svg>,
   // 해 그림자: 해 · 건물 · 땅에 비스듬히 누운 그림자
@@ -153,18 +152,18 @@ export const AccountRows = () => <>
 const MenuGroup = ({ id, name, plain = false, children }:{ id:string; name:string; plain?:boolean; children:ComponentChildren }) =>
   <div class="menu-group" role="group" aria-label={plain ? name : undefined} aria-labelledby={plain ? undefined : id}>{!plain && <h3 id={id}>{name}</h3>}{children}</div>;
 // language: 언어 줄을 보일지(앱 지도 모드는 앱이 언어를 정해 ?lang 로 넘기니 숨김)
-// location: 위치 동의 철회 줄(언어 바로 아래 · 2026-12-29 사용자 — 위치에 동의한 기기에만 보인다 · 앱 지도 모드는 앱 메뉴에 있어 숨김). 누르면 WithdrawLocation 쪽
+// location: 「위치 동의」 스위치(언어 바로 아래 · 2027-01-02 사용자 — 철회 줄이 하위 메뉴처럼 보여 스위치로). 켜짐 = 동의함 · 값이 없으면 줄이 없다(앱 지도 모드는 앱 메뉴에 있다)
 // report: 버그 신고 줄(누구나 · 앱 지도 모드는 앱 메뉴에 있어 숨김)
 // developer: 개발 도구 줄(개발자 회원만)
-export interface MenuNavProps { language?:boolean; report?:boolean; developer?:boolean; location?:boolean }
-export const MenuNav = ({ language = true, report = true, developer = false, location = false }:MenuNavProps) => <>
+export interface MenuNavProps { language?:boolean; report?:boolean; developer?:boolean; location?:boolean; onLocation?:() => void }
+export const MenuNav = ({ language = true, report = true, developer = false, location, onLocation }:MenuNavProps) => <>
   <MenuGroup id="menuGroupMap" name={tr('지도')}>
     <MenuItem page="menuModes" name={tr('테마')} icon={<Icon>{ICON.simcity}</Icon>} />
     <MenuItem page="menuMapShow" name={tr('표시 정보')} icon={<Icon>{ICON.events}</Icon>} />
   </MenuGroup>
   <MenuGroup id="menuGroupSettings" name={tr('설정')}>
     <MenuItem page="menuLanguage" name={tr('언어')} icon={<Icon>{ICON.nation}</Icon>} hidden={!language} />
-    <MenuItem page="menuLocation" name={LOCATION_WITHDRAW_TEXT.name} icon={<Icon>{ICON.locationOff}</Icon>} hidden={!location} />
+    {location !== undefined && <SettingSwitch id="toggleLocation" name={tr('위치 동의')} icon={<Icon>{ICON.location}</Icon>} pressed={location} onClick={onLocation} />}
     <MenuItem page="menuDevTools" name={tr('개발 도구')} icon={<Icon>{ICON.device}</Icon>} hidden={!developer} />
   </MenuGroup>
   <MenuGroup id="menuGroupHelp" name={tr('도움말')} plain>
@@ -172,12 +171,6 @@ export const MenuNav = ({ language = true, report = true, developer = false, loc
     <MenuItem page="menuSources" name={tr('정보 출처')} icon={<Icon>{ICON.sources}</Icon>} />
   </MenuGroup>
 </>;
-
-// ---- 위치 동의 철회 쪽(2026-12-29): 설명 한 줄 · 철회 단추. 칸 모양은 버그 신고 쪽과 같이 쓴다. 철회 뒤 목록으로 돌아가기는 본체 ----
-export const WithdrawLocation = ({ onWithdraw }:{ onWithdraw?:() => void }) => <div class="report-form">
-  <p id="withdrawNote" class="setting-help">{LOCATION_WITHDRAW_TEXT.note}</p>
-  <button id="withdrawLocation" class="tf-save" type="button" aria-describedby="withdrawNote" onClick={() => onWithdraw?.()}>{LOCATION_WITHDRAW_TEXT.action}</button>
-</div>;
 
 // ---- 버그 신고 쪽(2026-12-29): 글 칸 · 안내 · 보내기 · 결과 한 줄. 상태와 보내기는 user/bug_report.mts. 안내는 웹이 실제로 보내는 것만 적는다(앱은 사용 기록도 보내 글이 다르다) ----
 export const ReportForm = ({ text, sent, onText, onSend }:ReportState & { onText?:(text:string) => void; onSend?:() => void }) => {

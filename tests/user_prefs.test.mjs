@@ -86,15 +86,36 @@ test('메뉴: 개발 도구 줄의 hidden 이 .menu-item 의 display:flex 에 �
   assert.match(css,/^\.menu-item\[hidden\]\{display:none\}/m);
 });
 
-test('메뉴: 위치 동의 철회 줄은 「설정」 묶음의 「언어」 바로 아래 · 표시 정보 쪽에는 없다', async () => {
-  const fs = await import('node:fs'), settings = fs.readFileSync(new URL('../web/components/settings.tsx', import.meta.url), 'utf8');
+test('메뉴: 「위치 동의」 스위치는 「설정」 묶음의 「언어」 바로 아래 · 동의 전에도 보이고 안쪽 쪽은 없다', async () => {
+  const fs = await import('node:fs'), read = name => fs.readFileSync(new URL(`../web/${name}`, import.meta.url), 'utf8');
+  const settings = read('components/settings.tsx'), menu = read('ui/settings_menu.tsx'), main = read('maplibre_runtime.mts');
   const nav = settings.slice(settings.indexOf('export const MenuNav ='), settings.indexOf('// ---- 언어 쪽'));
-  const [language, withdraw, tools] = ['menuLanguage', 'page="menuLocation"', 'menuDevTools'].map(word => nav.indexOf(word));
-  assert.ok(nav.indexOf('menuGroupSettings') < language && language < withdraw && withdraw < tools);
-  assert.equal(settings.split('id="withdrawLocation"').length, 2, '철회 단추는 쪽 안에 하나뿐');
-  assert.match(nav, /<MenuItem page="menuLocation"[^\n]*hidden=\{!location\} \/>/, '다른 줄과 같은 부품 · 늘 그리고 숨기기만(누름은 본체가 처음 한 번만 건다)');
-  const menu = fs.readFileSync(new URL('../web/ui/settings_menu.tsx', import.meta.url), 'utf8');
-  assert.match(menu, /location=\{state\.location\}/, '동의한 기기에만 줄이 보인다');
+  const [language, location, tools] = ['menuLanguage', 'id="toggleLocation"', 'menuDevTools'].map(word => nav.indexOf(word));
+  assert.ok(nav.indexOf('menuGroupSettings') < language && language < location && location < tools);
+  assert.match(nav, /\{location !== undefined && <SettingSwitch id="toggleLocation"[^\n]*pressed=\{location\}/, '동의 안 함(false)이어도 꺼진 스위치로 보인다');
+  assert.doesNotMatch(nav.match(/<SettingSwitch id="toggleLocation"[^\n]*/)[0], /note/, '설명 없이 이름만(철회 안내는 처리방침 · 위치 약관에 있다)');
+  assert.match(menu, /location=\{document\.documentElement\.dataset\.app !== 'map' \? state\.pressed\.toggleLocation : undefined\}/, '앱 지도 모드는 앱 메뉴에 있어 숨긴다');
+  assert.doesNotMatch(read('index.html') + settings + menu + main, /menuLocation/);
+  assert.match(main, /!path\.includes\(panel\)&&!path\.includes\(\$\('locConsentSheet'\)\)\)setOpen\(false\)/, '서랍 위 동의 시트에서 취소 · 동의를 눌러도 서랍은 닫히지 않는다');
+});
+
+test('메뉴: 「위치 동의」를 끄면 바로 철회하고 · 켜면 동의 시트 답에 따른다(취소면 꺼짐 그대로)', async () => {
+  const fs = await import('node:fs'), {createLocationConsent} = await import('../web/user/location_consent.mts');
   const main = fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8');
-  assert.match(main, /if\(!on\)leavePage\('menuLocation'\)/, '철회하면 쪽을 닫고 목록으로');
+  const from = main.indexOf("if(!appMapMode()){menu.press('toggleLocation'"), code = main.slice(from, main.indexOf('\n}}})}', from) + 6);
+  assert.ok(from > 0 && code.length < 800);
+  const answers = [false, true], shown = [], seen = {asked: 0, withdrawn: 0, focused: 0};
+  const locationConsent = createLocationConsent({appMode: false, now: () => 0, storage: null, ask: async () => { seen.asked++; return answers.shift(); }});
+  let press;
+  const menu = {press: (id, on) => shown.push(on), on: more => { press = more.switches.toggleLocation; }};
+  new Function('appMapMode', 'menu', 'locationConsent', 'withdrawLocation', 'document', code)(() => false, menu, locationConsent,
+    () => { seen.withdrawn++; locationConsent.withdraw(); }, {getElementById: () => ({focus: () => { seen.focused++; }})});
+  const settle = () => new Promise(done => setTimeout(done));
+  assert.deepEqual(shown, [false]);
+  press(); await settle();
+  assert.deepEqual([shown, seen], [[false], {asked: 1, withdrawn: 0, focused: 1}]);
+  press(); await settle();
+  assert.deepEqual([shown, seen], [[false, true], {asked: 2, withdrawn: 0, focused: 2}]);
+  press();
+  assert.deepEqual([shown, seen], [[false, true, false], {asked: 2, withdrawn: 1, focused: 2}]);
 });

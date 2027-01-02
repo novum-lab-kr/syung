@@ -31,13 +31,6 @@ export const LOCATION_CONSENT_TEXT = Object.freeze({
   cancel: tr('취소'),
 });
 
-// 설정의 「위치 동의 철회」 줄 · 쪽 글(name 은 줄과 쪽 제목 · note 와 action 은 쪽의 설명과 단추 — 앱 app/src/components/menu/Device.tsx 와 같은 글 — 2026-12-01 결정 R3)
-export const LOCATION_WITHDRAW_TEXT = Object.freeze({
-  name: tr('위치 동의 철회'),
-  note: tr('이 기기에서 위치 받기를 멈추고 동의를 거둬요'),
-  action: tr('동의 철회'),
-});
-
 export interface LocationConsentDeps {
   storage:{ getItem(key:string):string | null; setItem(key:string, value:string):void; removeItem?(key:string):void } | null;
   now:() => number;
@@ -72,7 +65,7 @@ export function createLocationConsent(deps:LocationConsentDeps) {
   };
   return {
     agreed: () => agreed,
-    // 동의 상태가 바뀔 때마다 부른다(설정의 철회 줄 표시)
+    // 동의 상태가 바뀔 때마다 부른다(설정의 「위치 동의」 스위치)
     subscribe(listener:(on:boolean) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     // 동의 철회: 이 기기의 동의 기록을 지운다(앱 지도 모드는 앱이 쥔 동의라 여기서는 아무것도 안 한다) — 위치 받기를 멈추는 것은 부르는 쪽
     withdraw() {

@@ -245,7 +245,7 @@ test('철회해도 손으로 고른 출발 · 도착은 그대로 다시 찾는�
 
 test('본체: 동의를 철회하면 길찾기가 쥔 내 위치도 비우고, 받는 중이던 조용한 위치는 버린다', () => {
   const main = fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8');
-  const withdraw = main.slice(main.indexOf('withdrawLocation:()=>{'), main.indexOf('// 개발자 모드(앱 map/devMode.ts'));
+  const withdraw = main.slice(main.indexOf('function withdrawLocation(){'), main.indexOf('// 개발자 모드(앱 map/devMode.ts'));
   assert.match(withdraw, /journey\.forgetHere\(\)/);
   assert.match(withdraw, /me\.clear\(\);trainFrameSoon\(0\)/, '지도에 그린 내 위치 캐릭터도 바로 지운다');
   assert.match(withdraw, /geolocateButton\?\.classList\.remove\('maplibregl-ctrl-geolocate-active'/, '철회하면 내 위치 단추의 켜진 모양도 뗀다(남으면 다시 눌러도 동의 시트가 안 뜬다)');
@@ -302,7 +302,7 @@ function memoryStore() {
 // 본체의 철회 처리만 잘라 진짜 길찾기 · 가짜 저장소로 돌린다
 function withdrawInBody(journey, rideStore, devRideLog = null) {
   const main = stripTypeScriptTypes(fs.readFileSync(new URL('../web/maplibre_runtime.mts', import.meta.url), 'utf8'));
-  const head = 'withdrawLocation:()=>{', from = main.indexOf(head) + head.length, code = main.slice(from, main.indexOf('}})}', from));
+  const head = 'function withdrawLocation(){', from = main.indexOf(head) + head.length, code = main.slice(from, main.indexOf('\n}', from));
   const helpers = main.slice(main.indexOf('function stopHere('), main.indexOf('// 개발자 모드(앱 map/devMode.ts'));   // 웹 · 앱 철회가 같이 부르는 두 함수
   const forget = main.slice(main.indexOf('function forgetRideLog('), main.indexOf('\n', main.indexOf('function forgetRideLog('))) + '\n' + helpers;
   assert.ok(from > head.length && code.length < 1500 && forget);
