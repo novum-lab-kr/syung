@@ -2,9 +2,9 @@
 // 웹처럼 열면 그 열차를 따라가고(watchTrain · followTrain), 닫으면 놓는다(unwatchTrain). 첫 trainUpdate 는 watchTrain 바로 뒤에 오므로 그때 시트를 올린다.
 // 열차가 없어지면(trainGone) 부모가 이 시트를 내린다.
 import { lineName, liveText, stationName } from '../i18n/names';
-import { t } from '../i18n/t';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { LANG, t } from '../i18n/t';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FollowButton, Sheet } from '../components/Sheet';
 import type { TrainInfo } from '../map/bridge';
 import { tokens } from '../theme/tokens';
@@ -90,30 +90,45 @@ function Section({ theme, title, note }: { theme: Theme; title: string; note?: s
   );
 }
 
+// 이름 칸은 웹처럼 그 열에서 가장 긴 이름 폭(옆의 키 0 글이 폭만 잡는다) — 언어 · 글자 크기가 달라도 낱말이 끊기지 않는다
 function Raw({ theme, raw }: { theme: Theme; raw: TrainRaw }) {
+  const { width, fontScale } = useWindowDimensions();
   const label = [styles.key, { color: theme.color.muted, fontFamily: theme.font.body }];
   const value = [styles.value, { color: theme.color.ink, fontFamily: theme.font.body }];
+  const items: readonly { name: string; text: ReactNode }[] = [
+    { name: t('train.rawStation'), text: stationName(raw.station) },
+    { name: t('train.rawStatus'), text: liveText(raw.status) },
+    { name: t('train.rawDirection'), text: liveText(raw.direction) },
+    { name: t('train.rawDestination'), text: stationName(raw.destination) },
+    { name: t('train.rawRecorded'), text: <>{`${raw.recorded} `}<Text style={[styles.valueNote, { color: theme.color.muted }]}>{`(${t('unit.secAgo', { n: raw.ageSec })})`}</Text></> },
+    { name: t('train.rawFetched'), text: raw.fetched },
+  ];
+  const perRow = LANG === 'en' && width / fontScale < EN_PAIR_WIDTH ? 1 : 2;
+  const columns = numbers(perRow).map((column) => items.filter((_item, index) => index % perRow === column - 1));
+  const longest = columns.map((column) => column.map((item) => item.name).join('\n'));
   return (
     <View style={styles.table}>
-      <View style={styles.tableRow}>
-        <Text style={label}>{t('train.rawStation')}</Text><Text style={value}>{stationName(raw.station)}</Text>
-        <Text style={label}>{t('train.rawStatus')}</Text><Text style={value}>{liveText(raw.status)}</Text>
-      </View>
-      <View style={styles.tableRow}>
-        <Text style={label}>{t('train.rawDirection')}</Text><Text style={value}>{liveText(raw.direction)}</Text>
-        <Text style={label}>{t('train.rawDestination')}</Text><Text style={value}>{stationName(raw.destination)}</Text>
-      </View>
-      <View style={styles.tableRow}>
-        <Text style={label}>{t('train.rawRecorded')}</Text>
-        <Text style={value}>{`${raw.recorded} `}<Text style={[styles.valueNote, { color: theme.color.muted }]}>{`(${t('unit.secAgo', { n: raw.ageSec })})`}</Text></Text>
-        <Text style={label}>{t('train.rawFetched')}</Text><Text style={value}>{raw.fetched}</Text>
-      </View>
+      {numbers(items.length / perRow).map((row) => (
+        <View key={row} style={styles.tableRow}>
+          {items.slice((row - 1) * perRow, row * perRow).map((item, column) => (
+            <Fragment key={item.name}>
+              <View style={styles.keyCell}>
+                <Text style={label}>{item.name}</Text>
+                <Text style={[label, styles.keySizer]} accessibilityElementsHidden importantForAccessibility="no">{longest[column]}</Text>
+              </View>
+              <Text style={value}>{item.text}</Text>
+            </Fragment>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
 
-// .sheet .kv 의 auto 칸 — 가장 긴 이름("기록 시각" 13px) 폭. RN 은 grid 가 없어 줄마다 같은 폭으로 맞춘다
-const KEY_WIDTH = 49;   // 웹은 칸 폭이 글자 폭(기록 시각 13px = 48.3)
+// .sheet .kv 의 auto 칸 최소 폭 — 한국어에서 가장 긴 이름("기록 시각" 13px = 48.4)
+const KEY_WIDTH = 49;
+// 영어는 이름이 길어 이보다 좁은 화면(iPhone SE · mini 375)에서 두 항목을 나란히 두면 값 칸에서 긴 역 이름(Cheongnyangni)이 끊긴다 — 한 줄에 하나씩
+const EN_PAIR_WIDTH = 390;
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -138,7 +153,9 @@ const styles = StyleSheet.create({
   goText: { fontSize: tokens.text[16] },
   table: { gap: 6, marginTop: tokens.space[2] },
   tableRow: { flexDirection: 'row', alignItems: 'baseline', columnGap: tokens.space[3] },
-  key: { width: KEY_WIDTH, fontSize: tokens.text[13], lineHeight: 16, fontWeight: tokens.weight.semibold },
+  keyCell: { minWidth: KEY_WIDTH },
+  keySizer: { height: 0, opacity: 0 },
+  key: { fontSize: tokens.text[13], lineHeight: 16, fontWeight: tokens.weight.semibold },
   value: { flex: 1, fontSize: tokens.text[13], lineHeight: 16, fontWeight: tokens.weight.semibold },
   valueNote: { fontWeight: tokens.weight.medium },
 });
